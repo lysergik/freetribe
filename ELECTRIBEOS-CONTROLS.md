@@ -80,6 +80,7 @@ layer — it is the second function of the control under your finger.
 | `GATE_ARP` | Held pads retrigger on every beat while it is lit |
 | `SHIFT` (held) | Arms the fill steps |
 | `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps |
+| `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
 | Knobs (sequencer) | Write a parameter lock on the focused step |
 | `PART_ERASE` (sequencer) | Clear the focused step's locks |
 | `ENTER` (sequencer) | Copy the focused step's locks |

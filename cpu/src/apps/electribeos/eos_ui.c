@@ -316,6 +316,16 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         /* In the sequencer this button switches the pads to fill marking. */
         if (ui->layer == EOS_LAYER_SEQUENCER) {
             ui->fill_edit = !ui->fill_edit;
+            ui->slide_edit = false;
+        }
+        return false;
+
+    case EOS_BTN_MASTER_FX:
+
+        /* In the sequencer this one switches the pads to slide marking. */
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+            ui->slide_edit = !ui->slide_edit;
+            ui->fill_edit = false;
         }
         return false;
 
@@ -465,6 +475,17 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
                 step->flags &= (uint8_t)~EOS_STEP_FILL;
             } else {
                 step->flags |= EOS_STEP_FILL;
+            }
+
+            return true;
+        }
+
+        if (ui->slide_edit) {
+
+            if (step->flags & EOS_STEP_SLIDE) {
+                step->flags &= (uint8_t)~EOS_STEP_SLIDE;
+            } else {
+                step->flags |= EOS_STEP_SLIDE;
             }
 
             return true;

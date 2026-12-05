@@ -48,6 +48,7 @@
 #include "eos_fx_engine.h"
 #include "eos_live.h"
 #include "eos_pattern.h"
+#include "eos_glide.h"
 #include "eos_playhead.h"
 #include "eos_sample_arena.h"
 #include "eos_sample_bank.h"
@@ -94,6 +95,8 @@ typedef struct {
     uint16_t karplus_pos;
     float gain;
     float pan;
+    float glide;      ///< Frequency scale, 1.0 when not gliding.
+    float glide_step;
 } t_voice;
 
 typedef struct {
@@ -101,6 +104,8 @@ typedef struct {
     float cutoff_g;
     float cutoff_damp;
     float amp;
+    uint8_t last_note; ///< Note the part played last, for SLIDE.
+    uint8_t have_last;
 } t_part;
 
 /*----- Static variable definitions ----------------------------------*/
@@ -596,6 +601,24 @@ static void _trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
     }
 
     _voice_start(voice, part, note, vel, gate_frames);
+
+    /* SLIDE steps start at the previous note and glide up or down. */
+    if ((flags & EOS_DSP_STEP_SLIDE) != 0) {
+
+        uint32_t glide_ms = 1u +
+                            (uint32_t)(_param_norm(part, EOS_P_GLIDE) *
+                                       500.0f);
+        uint32_t frames =
+            (glide_ms * (uint32_t)g_sample_rate) / 1000u;
+
+        if (g_part[part].have_last && (g_part[part].last_note != note)) {
+            voice->glide = eos_glide_ratio(g_part[part].last_note, note);
+            voice->glide_step = eos_glide_increment(frames);
+        }
+    }
+
+    g_part[part].last_note = note;
+    g_part[part].have_last = 1;
 }
 
 static int16_t _alloc_voice(uint8_t part, uint8_t note) {
@@ -711,6 +734,8 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->phase1 = 0.0f;
     voice->phase2 = 0.25f;
     voice->phase3 = 0.5f;
+    voice->glide = 1.0f;
+    voice->glide_step = 1.0f;
 
     voice->inc1 = _note_hz(note,
                            (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
@@ -1076,9 +1101,17 @@ static void _render(float *left, float *right) {
                        part) *
                   _param_norm(part, EOS_P_OSC3_LEVEL);
 
-        voice->phase1 += voice->inc1 * g_mod_pitch[part];
-        voice->phase2 += voice->inc2 * g_mod_pitch[part];
-        voice->phase3 += voice->inc3 * g_mod_pitch[part];
+        if (voice->glide < 1.0f) {
+            voice->glide += voice->glide_step;
+
+            if (voice->glide > 1.0f) {
+                voice->glide = 1.0f;
+            }
+        }
+
+        voice->phase1 += voice->inc1 * g_mod_pitch[part] * voice->glide;
+        voice->phase2 += voice->inc2 * g_mod_pitch[part] * voice->glide;
+        voice->phase3 += voice->inc3 * g_mod_pitch[part] * voice->glide;
 
         sample *= g_mod_amp[part] * g_scene_gain[part];
 

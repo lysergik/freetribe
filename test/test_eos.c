@@ -45,6 +45,7 @@
 #include "eos_wav.h"
 #include "eos_lock.h"
 #include "eos_chain.h"
+#include "eos_glide.h"
 #include "eos_mod.h"
 #include "eos_sync.h"
 #include "eos_ui.h"
@@ -490,6 +491,18 @@ static void test_ui(void) {
 
     eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
     check(!ui.fill_edit, "fill edit switches off", __LINE__);
+
+    /* MASTER_FX marks slide steps the same way, one mode at a time. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_MASTER_FX, true);
+    check(ui.slide_edit, "slide edit switches on", __LINE__);
+    check(eos_ui_pad(&ui, &pattern, 7, true), "marking a slide step", __LINE__);
+    check((pattern.pattern[ui.part].steps[7].flags & EOS_STEP_SLIDE) != 0,
+          "slide flag set", __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+    check(ui.fill_edit && !ui.slide_edit, "fill takes over from slide",
+          __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
     ui.layer = EOS_LAYER_PERFORM;
 
     check(!ui.gate_arp, "gate arp starts off", __LINE__);
@@ -1534,6 +1547,31 @@ static void test_sample_range(void) {
           "unused slot is silent", __LINE__);
 }
 
+static void test_glide(void) {
+
+    float ratio;
+
+    ratio = eos_glide_ratio(60, 60);
+    check(ratio > 0.999f && ratio < 1.001f, "same note does not glide",
+          __LINE__);
+
+    ratio = eos_glide_ratio(60, 72);
+    check(ratio > 0.49f && ratio < 0.51f, "an octave up starts half speed",
+          __LINE__);
+
+    ratio = eos_glide_ratio(72, 60);
+    check(ratio > 1.99f && ratio < 2.01f, "an octave down starts double",
+          __LINE__);
+
+    ratio = eos_glide_ratio(0, 127);
+    check(ratio >= 0.0625f, "huge rises clamp", __LINE__);
+
+    check(eos_glide_increment(0) == 1.0f, "zero frames snaps", __LINE__);
+    check(eos_glide_increment(100) > 0.009f &&
+              eos_glide_increment(100) < 0.011f,
+          "a hundred frames lands in a hundred steps", __LINE__);
+}
+
 static void test_scene_fade(void) {
 
     static t_eos_shared shared;
@@ -1735,6 +1773,7 @@ int main(void) {
     test_seek();
     test_modulation();
     test_chain();
+    test_glide();
     test_scene_fade();
     test_lock_clipboard();
     test_lock_modes();

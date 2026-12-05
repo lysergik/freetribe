@@ -32,6 +32,7 @@ SOURCES := test_eos.c \
            $(SHARED_DIR)/eos_param.c \
            $(SHARED_DIR)/eos_fx.c \
            $(SHARED_DIR)/eos_mod.c \
+           $(SHARED_DIR)/eos_glide.c \
            $(APP_DIR)/eos_scene.c \
            $(APP_DIR)/eos_seq.c \
            $(APP_DIR)/eos_storage.c

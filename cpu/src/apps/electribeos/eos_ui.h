@@ -103,6 +103,7 @@ typedef struct {
     bool chord_latch; ///< Pads keep sounding after release.
     bool gate_arp;    ///< Held pads retrigger on each beat.
     bool fill_edit;   ///< Pads toggle the fill flag instead of the step.
+    bool slide_edit;  ///< Pads toggle the slide flag instead of the step.
     bool lock_focus;  ///< A step is focused for parameter locks.
     uint8_t lock_step; ///< That step, 0..127.
     t_eos_lock lock_clip[EOS_STEP_LOCK_COUNT]; ///< Copied locks.
