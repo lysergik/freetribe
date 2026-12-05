@@ -102,11 +102,11 @@ judgements, not coverage numbers.
 | Effects (16) | 85% | panel routing for inserts |
 | Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
 | Panel workflow and LEDs | 84% | per-layer detail, scene copy |
-| Sampler | 78% | hardware verification, sample-end |
+| Sampler | 84% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 87%.**
+**Overall: about 88%.**
 
 ## Status
 

@@ -88,6 +88,8 @@ static bool _ipc_send(void *ctx, uint32_t address, const uint32_t *words,
                       uint16_t count);
 static int _file_read(void *ctx, uint8_t *data, uint32_t length);
 static void _import_sample(void);
+static void _import_sample_slot(uint8_t slot, bool quiet);
+static void _import_pattern_samples(void);
 static void _dsp_send(void *ctx, uint16_t index, uint16_t value);
 
 /*----- Extern function implementations ------------------------------*/
@@ -128,6 +130,9 @@ bool app_init(void) {
 
     _publish_all();
     _paint_leds();
+
+    /* A pattern saved with sampler parts gets its samples back on boot. */
+    _import_pattern_samples();
 
     ft_print("ElectribeOS ready. DSP owns the clock.");
 
@@ -228,6 +233,7 @@ void app_run(void) {
                 g_dirty = 1;
                 eos_sync_all(&g_sync, &g_pattern);
                 eos_sync_master(&g_sync, &g_pattern);
+                _import_pattern_samples();
                 eos_publish_seek(&g_publish, 0);
             }
         }
@@ -376,6 +382,7 @@ static void _button_callback(uint8_t index, bool state) {
             g_dirty = 1;
             eos_sync_all(&g_sync, &g_pattern);
             eos_sync_master(&g_sync, &g_pattern);
+            _import_pattern_samples();
         }
         return;
     }
@@ -497,13 +504,16 @@ static int _file_read(void *ctx, uint8_t *data, uint32_t length) {
 }
 
 /**
- * @brief   Import the WAV that belongs to the selected part's sample slot.
+ * @brief   Load one WAV from the card into a sample slot.
  *
  * The card holds source WAVs next to the patterns (`/EOS/SMP_nnn.wav`).
  * The header is read once to size the arena allocation, then the file is
  * streamed straight into DSP memory and the registry entry is published.
+ *
+ * `quiet` keeps a boot or pattern load from filling the console with the
+ * slots a pattern names but never stored on the card.
  */
-static void _import_sample(void) {
+static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     const t_eos_storage *storage = eos_storage_fatfs();
     volatile t_eos_shared *shared = eos_shared_cpu();
@@ -511,25 +521,25 @@ static void _import_sample(void) {
     t_eos_sample_header header;
     t_eos_file *file;
     char path[EOS_STORAGE_PATH_LEN];
-    uint8_t slot;
     uint32_t bytes;
     uint32_t offset;
     int uploaded;
 
     if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
-        ft_print("sample: no card");
+        if (!quiet) {
+            ft_print("sample: no card");
+        }
         return;
     }
-
-    slot = (uint8_t)(g_pattern.part[g_ui.part].p[EOS_P_SAMPLE_SLOT] &
-                     (EOS_SAMPLE_BANK_SLOTS - 1u));
 
     eos_storage_sample_path(path, sizeof(path), slot);
 
     file = storage->open(0, path, false);
 
     if (file == 0) {
-        ft_printf("sample: no %s", path);
+        if (!quiet) {
+            ft_printf("sample: no %s", path);
+        }
         return;
     }
 
@@ -537,7 +547,9 @@ static void _import_sample(void) {
 
     if (eos_wav_parse(_file_read, file, &info) != 0) {
         storage->close(file);
-        ft_print("sample: bad wav");
+        if (!quiet) {
+            ft_print("sample: bad wav");
+        }
         return;
     }
 
@@ -550,14 +562,18 @@ static void _import_sample(void) {
         (const t_eos_sample_registry *)&shared->samples, bytes);
 
     if (offset == 0) {
-        ft_print("sample: arena full");
+        if (!quiet) {
+            ft_print("sample: arena full");
+        }
         return;
     }
 
     file = storage->open(0, path, false);
 
     if (file == 0) {
-        ft_print("sample: reopen failed");
+        if (!quiet) {
+            ft_print("sample: reopen failed");
+        }
         return;
     }
 
@@ -568,17 +584,62 @@ static void _import_sample(void) {
     storage->close(file);
 
     if (uploaded <= 0) {
-        ft_printf("sample: import %d", uploaded);
+        if (!quiet) {
+            ft_printf("sample: import %d", uploaded);
+        }
         return;
     }
 
     if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
                              &header, offset)) {
-        ft_print("sample: register failed");
+        if (!quiet) {
+            ft_print("sample: register failed");
+        }
         return;
     }
 
-    ft_printf("sample %d: %d bytes", (int)slot, uploaded);
+    if (!quiet) {
+
+        ft_printf("sample %d: %d bytes", (int)slot, uploaded);
+    }
+}
+
+/** Import the WAV that belongs to the selected part's sample slot. */
+static void _import_sample(void) {
+
+    uint8_t slot = (uint8_t)(eos_patch_get(&g_pattern.part[g_ui.part],
+                                           EOS_P_SAMPLE_SLOT) &
+                             (EOS_SAMPLE_BANK_SLOTS - 1u));
+
+    _import_sample_slot(slot, false);
+}
+
+/** Load every sample the pattern's parts name, skipping what is loaded. */
+static void _import_pattern_samples(void) {
+
+    const volatile t_eos_sample_registry *registry =
+        &eos_shared_cpu()->samples;
+    uint8_t part;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        uint8_t slot;
+
+        if (eos_patch_get(&g_pattern.part[part], EOS_P_OSC1_TYPE) !=
+            EOS_OSC_SAMPLE) {
+            continue;
+        }
+
+        slot = (uint8_t)(eos_patch_get(&g_pattern.part[part],
+                                       EOS_P_SAMPLE_SLOT) &
+                         (EOS_SAMPLE_BANK_SLOTS - 1u));
+
+        if (registry->entry[slot].used) {
+            continue;
+        }
+
+        _import_sample_slot(slot, true);
+    }
 }
 
 static void _dsp_send(void *ctx, uint16_t index, uint16_t value) {
