@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-588 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+594 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -98,7 +98,7 @@ judgements, not coverage numbers.
 | --- | ---: | --- |
 | Pattern format, playhead, seek | 95% | nothing known |
 | Locks | 97% | lock pages, clear-all |
-| DSP engine (voices, osc, filter, EG) | 92% | built/run on hardware, sample-end |
+| DSP engine (voices, osc, filter, EG) | 95% | built/run on hardware, pitch EG |
 | Effects (16) | 85% | panel routing for inserts |
 | Mod matrix, scenes | 96% | scene names, modwheel and aftertouch |
 | Panel workflow and LEDs | 84% | per-layer detail, scene copy |
@@ -106,7 +106,7 @@ judgements, not coverage numbers.
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 84%.**
+**Overall: about 85%.**
 
 ## Status
 
@@ -164,6 +164,8 @@ Verified on host:
   mark and unmark from the sequencer
 * filter keys: LPF, HPF and BPF select the part's filter model, and IFX_ON
   bypasses the insert and brings it back
+* filter envelope: the coefficient ignores it at zero, opens with a positive
+  amount, closes with a negative one, and is clamped either way
 * lock modes: reverse, ping pong and forward indices agree with the playhead,
   and a reverse part's locks reach the ring
 * lock editing: a focused step takes the knob instead of the part, a repeated

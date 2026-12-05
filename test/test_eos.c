@@ -45,6 +45,7 @@
 #include "eos_wav.h"
 #include "eos_lock.h"
 #include "eos_chain.h"
+#include "eos_env.h"
 #include "eos_glide.h"
 #include "eos_mod.h"
 #include "eos_sync.h"
@@ -1575,6 +1576,27 @@ static void test_sample_range(void) {
           "unused slot is silent", __LINE__);
 }
 
+static void test_filter_env(void) {
+
+    float gain;
+
+    check(eos_env_filter_gain(0.5f, 0.5f, 0.0f) == 0.5f,
+          "no envelope leaves the cutoff alone", __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, 0.5f, 1.0f);
+    check(gain > 0.5f, "a positive amount opens the filter", __LINE__);
+    check(gain <= 1.4f, "the coefficient stays stable", __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, -0.5f, 1.0f);
+    check(gain < 0.5f, "a negative amount closes it", __LINE__);
+    check(gain >= 0.02f, "the coefficient never collapses", __LINE__);
+
+    /* The envelope is clamped, so an overshoot cannot drive the filter. */
+    check(eos_env_filter_gain(0.5f, 1.0f, 5.0f) ==
+              eos_env_filter_gain(0.5f, 1.0f, 1.0f),
+          "envelope clamps at one", __LINE__);
+}
+
 static void test_glide(void) {
 
     float ratio;
@@ -1801,6 +1823,7 @@ int main(void) {
     test_seek();
     test_modulation();
     test_chain();
+    test_filter_env();
     test_glide();
     test_scene_fade();
     test_lock_clipboard();

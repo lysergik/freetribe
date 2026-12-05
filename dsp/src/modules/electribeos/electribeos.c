@@ -48,6 +48,7 @@
 #include "eos_fx_engine.h"
 #include "eos_live.h"
 #include "eos_pattern.h"
+#include "eos_env.h"
 #include "eos_glide.h"
 #include "eos_playhead.h"
 #include "eos_sample_arena.h"
@@ -97,6 +98,13 @@ typedef struct {
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
     float glide_step;
+    float fenv;       ///< Filter envelope, 0..1.
+    float fatk;
+    float fdec;
+    float fsus;
+    float frel;
+    float famount;    ///< -1..1 from FILTER_EG_AMOUNT.
+    uint8_t fstage;
 } t_voice;
 
 typedef struct {
@@ -146,7 +154,7 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 static void _voice_release(t_voice *voice);
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                   float fm_depth, t_voice *voice, uint8_t part);
-static float _filter(t_voice *voice, uint8_t part, float input);
+static float _filter(t_voice *voice, uint8_t part, float input, float g);
 static void _update_coefficients(uint8_t part);
 static void _apply_cutoff(uint8_t part, int32_t cutoff);
 static void _modulate(void);
@@ -737,6 +745,38 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->glide = 1.0f;
     voice->glide_step = 1.0f;
 
+    /* Filter envelope: same four stages, its own times. */
+    {
+        float fatk_ms = 1.0f + (_param_norm(part, EOS_P_FILTER_ATTACK) *
+                                4000.0f);
+        float fdec_ms = 1.0f + (_param_norm(part, EOS_P_FILTER_DECAY) *
+                                4000.0f);
+        float frel_ms = 1.0f + (_param_norm(part, EOS_P_FILTER_RELEASE) *
+                                4000.0f);
+
+        voice->fenv = 0.0f;
+        voice->fstage = ENV_ATTACK;
+        voice->fsus = _param_norm(part, EOS_P_FILTER_SUSTAIN);
+        voice->fatk = 1.0f / ((fatk_ms / 1000.0f) * sr);
+        voice->fdec = (1.0f - voice->fsus) /
+                      ((fdec_ms / 1000.0f) * sr);
+        voice->frel = voice->fsus / ((frel_ms / 1000.0f) * sr);
+        voice->famount =
+            (_param_norm(part, EOS_P_FILTER_EG_AMOUNT) * 2.0f) - 1.0f;
+
+        if (voice->fatk < 1.0e-7f) {
+            voice->fatk = 1.0e-7f;
+        }
+
+        if (voice->fdec < 1.0e-7f) {
+            voice->fdec = 1.0e-7f;
+        }
+
+        if (voice->frel < 1.0e-7f) {
+            voice->frel = 1.0e-7f;
+        }
+    }
+
     voice->inc1 = _note_hz(note,
                            (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
                                (EOS_PARAM_MAX / 2),
@@ -806,6 +846,7 @@ static void _voice_release(t_voice *voice) {
 
     if (voice->stage != ENV_RELEASE) {
         voice->stage = ENV_RELEASE;
+        voice->fstage = ENV_RELEASE;
         voice->release_step = voice->env / (0.1f * (float)g_sample_rate);
 
         if (voice->release_step < 1.0e-7f) {
@@ -883,9 +924,8 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
     return value;
 }
 
-static float _filter(t_voice *voice, uint8_t part, float input) {
+static float _filter(t_voice *voice, uint8_t part, float input, float g) {
 
-    float g = g_part[part].cutoff_g;
     float damp = g_part[part].cutoff_damp;
     float high;
 
@@ -998,6 +1038,7 @@ static void _render(float *left, float *right) {
     uint8_t part;
     float sum_l = 0.0f;
     float sum_r = 0.0f;
+    float fgain;
 
     memset(bus, 0, sizeof(bus));
 
@@ -1060,6 +1101,42 @@ static void _render(float *left, float *right) {
                 _voice_release(voice);
             }
         }
+
+        switch (voice->fstage) {
+
+        case ENV_ATTACK:
+            voice->fenv += voice->fatk;
+
+            if (voice->fenv >= 1.0f) {
+                voice->fenv = 1.0f;
+                voice->fstage = ENV_DECAY;
+            }
+            break;
+
+        case ENV_DECAY:
+            voice->fenv -= voice->fdec;
+
+            if (voice->fenv <= voice->fsus) {
+                voice->fenv = voice->fsus;
+                voice->fstage = ENV_SUSTAIN;
+            }
+            break;
+
+        case ENV_SUSTAIN:
+            voice->fenv = voice->fsus;
+            break;
+
+        default:
+            voice->fenv -= voice->frel;
+
+            if (voice->fenv < 0.0f) {
+                voice->fenv = 0.0f;
+            }
+            break;
+        }
+
+        fgain = eos_env_filter_gain(g_part[part].cutoff_g, voice->famount,
+                                    voice->fenv);
 
         type1 = (uint8_t)_param(part, EOS_P_OSC1_TYPE);
         type2 = (uint8_t)_param(part, EOS_P_OSC2_TYPE);
@@ -1127,7 +1204,7 @@ static void _render(float *left, float *right) {
             voice->phase3 -= 1.0f;
         }
 
-        sample = _filter(voice, part, sample);
+        sample = _filter(voice, part, sample, fgain);
 
         bus[part] += sample * voice->env * voice->gain;
     }
