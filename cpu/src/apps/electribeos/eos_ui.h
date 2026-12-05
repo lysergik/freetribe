@@ -100,6 +100,7 @@ typedef struct {
     uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
     uint8_t browse_slot;  ///< 0..15 inside the page.
     uint8_t part_page;    ///< 0..EOS_PART_PAGES-1, knob target row.
+    bool master_edit;     ///< The knobs edit the master effect.
     bool shift;
     bool recording;
     bool mute_armed;
@@ -154,6 +155,15 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state);
  */
 bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                       uint16_t value);
+
+/**
+ * @brief   Edit the master effect with a knob.
+ *
+ * Only does anything while the master edit key is lit; knob 1..4 select
+ * mix, A, B and C.
+ */
+bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
+                        uint16_t value);
 
 /** Clear every lock on the focused sequencer step. */
 bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern);

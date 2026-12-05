@@ -426,6 +426,22 @@ static void test_ui(void) {
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
     check(ui.part_page == 0, "the pages wrap", __LINE__);
 
+    /* MFX_HOLD lets the first four knobs edit the master effect. */
+    check(!eos_ui_master_knob(&ui, &pattern, 0, 200),
+          "the master stays locked until the key is lit", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_MFX_HOLD, true);
+    check(ui.master_edit, "mfx hold lights the master edit", __LINE__);
+    check(eos_ui_master_knob(&ui, &pattern, 0, 200), "knob one edits the mix",
+          __LINE__);
+    check(pattern.master[EOS_M_FX_MIX] == 200, "mix stored", __LINE__);
+    check(eos_ui_master_knob(&ui, &pattern, 2, 900), "knob three edits B",
+          __LINE__);
+    check(pattern.master[EOS_M_FX_B] == 900, "B stored", __LINE__);
+    check(!eos_ui_master_knob(&ui, &pattern, 4, 400),
+          "the fifth knob is not a master target", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_MFX_HOLD, true);
+    check(!ui.master_edit, "mfx hold releases", __LINE__);
+
     /* MFX_SEND steps the master effect through every model and wraps. */
     {
         uint16_t type;

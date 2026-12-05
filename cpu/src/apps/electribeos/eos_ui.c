@@ -227,6 +227,22 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
     return true;
 }
 
+bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
+                        uint16_t value) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->master_edit) || (knob > 3u)) {
+        return false;
+    }
+
+    if (value > EOS_PARAM_MAX) {
+        value = EOS_PARAM_MAX;
+    }
+
+    pattern->master[EOS_M_FX_MIX + knob] = value;
+
+    return true;
+}
+
 bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern) {
 
     t_eos_step *step;
@@ -332,6 +348,10 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
     case EOS_BTN_PATTERN_SET:
         ui->layer = (ui->layer == EOS_LAYER_PATTERN) ? EOS_LAYER_PERFORM
                                                      : EOS_LAYER_PATTERN;
+        return false;
+
+    case EOS_BTN_MFX_HOLD:
+        ui->master_edit = !ui->master_edit;
         return false;
 
     case EOS_BTN_MFX_SEND:

@@ -446,7 +446,14 @@ static void _knob_callback(uint8_t index, uint8_t value) {
 
     scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
 
-    /* In the sequencer a knob writes a lock on the focused step. */
+    /* With MFX_HOLD lit the knobs edit the master, then the sequencer's
+     * focused step, and only then the part itself. */
+    if (eos_ui_master_knob(&g_ui, &g_pattern, index, scaled)) {
+        eos_sync_master(&g_sync, &g_pattern);
+        g_dirty = 1;
+        return;
+    }
+
     if (eos_ui_lock_knob(&g_ui, &g_pattern, index, scaled)) {
         g_dirty = 1;
         return;
