@@ -98,7 +98,7 @@ judgements, not coverage numbers.
 | --- | ---: | --- |
 | Pattern format, playhead, seek | 95% | nothing known |
 | Locks | 97% | lock pages, clear-all |
-| DSP engine (voices, osc, filter, EG) | 80% | built/run on hardware, sample-end |
+| DSP engine (voices, osc, filter, EG) | 92% | built/run on hardware, sample-end |
 | Effects (16) | 85% | panel routing for inserts |
 | Mod matrix, scenes | 96% | scene names, modwheel and aftertouch |
 | Panel workflow and LEDs | 81% | per-layer detail, scene copy |
