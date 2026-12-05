@@ -567,6 +567,10 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     bytes = (uint32_t)info.frames * info.channels * 2u;
     bytes = (bytes + 3u) & ~3u;
 
+    /* Re-importing a slot frees its old block first, otherwise every import
+     * of the same slot leaks the previous sample. */
+    eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
+
     offset = eos_sample_arena_alloc(
         (const t_eos_sample_registry *)&shared->samples, bytes);
 

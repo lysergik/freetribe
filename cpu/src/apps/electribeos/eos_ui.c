@@ -227,6 +227,29 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
     return true;
 }
 
+bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0)) {
+        return false;
+    }
+
+    ui->part_clip = pattern->part[ui->part];
+    ui->part_clip_valid = true;
+
+    return true;
+}
+
+bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->part_clip_valid)) {
+        return false;
+    }
+
+    pattern->part[ui->part] = ui->part_clip;
+
+    return true;
+}
+
 bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                         uint16_t value) {
 
@@ -440,6 +463,17 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         if (ui->layer == EOS_LAYER_SEQUENCER) {
             return ui->shift ? eos_ui_lock_paste(ui, pattern)
                              : eos_ui_lock_copy(ui, pattern);
+        }
+
+        /* In the part layer ENTER copies the part, SHIFT pastes it. A copy
+         * changes nothing, so it must not mark the pattern dirty. */
+        if ((ui->layer == EOS_LAYER_PART) || (ui->layer == EOS_LAYER_PERFORM)) {
+            if (ui->shift) {
+                return eos_ui_paste_part(ui, pattern);
+            }
+
+            eos_ui_copy_part(ui, pattern);
+            return false;
         }
         return false;
 

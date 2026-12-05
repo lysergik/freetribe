@@ -426,6 +426,32 @@ static void test_ui(void) {
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
     check(ui.part_page == 0, "the pages wrap", __LINE__);
 
+    /* ENTER copies the part, SHIFT + ENTER pastes it onto another part. */
+    ui.layer = EOS_LAYER_PART;
+    ui.part = 3;
+    eos_patch_set(&pattern.part[3], EOS_P_CUTOFF, 777);
+    check(eos_ui_copy_part(&ui, &pattern), "the part copies", __LINE__);
+    ui.part = 5;
+    check(eos_ui_paste_part(&ui, &pattern), "the part pastes", __LINE__);
+    check(eos_patch_get(&pattern.part[5], EOS_P_CUTOFF) == 777,
+          "the pasted part carries the value", __LINE__);
+
+    /* A plain ENTER copy does not mark the pattern dirty. */
+    ui.layer = EOS_LAYER_PART;
+    check(!eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
+          "copying alone changes nothing", __LINE__);
+
+    /* A fresh panel has nothing to paste. */
+    {
+        t_eos_ui blank;
+
+        eos_ui_init(&blank);
+        check(!eos_ui_paste_part(&blank, &pattern),
+              "an empty clipboard pastes nothing", __LINE__);
+    }
+
+    ui.part = 0;
+
     /* MFX_HOLD lets the first four knobs edit the master effect. */
     check(!eos_ui_master_knob(&ui, &pattern, 0, 200),
           "the master stays locked until the key is lit", __LINE__);

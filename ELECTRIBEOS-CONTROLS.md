@@ -92,6 +92,8 @@ layer — it is the second function of the control under your finger.
 | `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
 | `MFX_SEND` | Step the master effect through the sixteen models |
 | `MFX_HOLD` | Knobs 1..4 edit master mix, A, B and C |
+| `ENTER` (part or perform) | Copy the selected part |
+| `SHIFT` + `ENTER` (part or perform) | Paste the copied part onto the selected part |
 | `LPF`, `HPF`, `BPF` | Select low, high or band pass for the part |
 | `IFX_ON` | Bypass the insert effect, press again to restore it |
 | Knobs (sequencer) | Write a parameter lock on the focused step |

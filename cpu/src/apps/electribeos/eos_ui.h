@@ -112,6 +112,8 @@ typedef struct {
     uint8_t lock_step; ///< That step, 0..127.
     t_eos_lock lock_clip[EOS_STEP_LOCK_COUNT]; ///< Copied locks.
     uint8_t lock_clip_count;
+    t_eos_part_patch part_clip; ///< Copied part.
+    bool part_clip_valid;
     uint16_t held;    ///< Bit per pad that is sounding.
 } t_eos_ui;
 
@@ -164,6 +166,12 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
  */
 bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                         uint16_t value);
+
+/** Copy the selected part's parameters into the clipboard. */
+bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern);
+
+/** Paste the copied part parameters onto the selected part. */
+bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /** Clear every lock on the focused sequencer step. */
 bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern);

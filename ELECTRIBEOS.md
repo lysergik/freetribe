@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-639 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+644 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -101,12 +101,12 @@ judgements, not coverage numbers.
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
 | Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 90% | per-layer detail, scene copy |
-| Sampler | 84% | hardware verification, sample-end |
+| Panel workflow and LEDs | 92% | per-layer detail, scene copy |
+| Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 91%.**
+**Overall: about 92%.**
 
 ## Status
 
@@ -166,6 +166,8 @@ Verified on host:
   bypasses the insert and brings it back
 * knob pages: TRIGGER steps the eleven knobs through three rows, the rows
   wrap, and out of range pages and knobs report no target
+* parts: ENTER copies the selected part to a clipboard, SHIFT + ENTER pastes
+  it onto another part, and a copy alone changes nothing
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on
