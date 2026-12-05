@@ -121,6 +121,7 @@ static uint32_t g_seek_seq;
 static float g_lfo[EOS_PART_COUNT][2];
 static float g_mod_pitch[EOS_PART_COUNT];
 static float g_mod_amp[EOS_PART_COUNT];
+static float g_scene_gain[EOS_PART_COUNT];
 
 static t_eos_sample_bank g_samples;
 static t_eos_master_fx g_master_fx;
@@ -178,6 +179,7 @@ void module_init(void) {
 
         g_mod_pitch[part] = 1.0f;
         g_mod_amp[part] = 1.0f;
+        g_scene_gain[part] = 1.0f;
         g_part[part].param[EOS_P_AMP_LEVEL] = 700;
         g_part[part].param[EOS_P_PAN] = EOS_PARAM_MAX / 2;
         g_part[part].param[EOS_P_VOICE_MODE] = 0;
@@ -503,6 +505,8 @@ static void _modulate(void) {
 
 static void _sync_shared(void) {
 
+    uint8_t part;
+
     volatile t_eos_shared *shared = _shared();
     volatile t_eos_dsp_pattern *latest;
 
@@ -534,6 +538,11 @@ static void _sync_shared(void) {
     }
 
     _modulate();
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        g_scene_gain[part] =
+            (float)shared->gain.gain[part] / (float)EOS_GAIN_UNITY;
+    }
 
     eos_playhead_set_gate_mask(&g_playhead, shared->control.gate_mask);
     eos_playhead_set_fill(&g_playhead, shared->control.fill != 0);
@@ -1071,7 +1080,7 @@ static void _render(float *left, float *right) {
         voice->phase2 += voice->inc2 * g_mod_pitch[part];
         voice->phase3 += voice->inc3 * g_mod_pitch[part];
 
-        sample *= g_mod_amp[part];
+        sample *= g_mod_amp[part] * g_scene_gain[part];
 
         if (voice->phase1 >= 1.0f) {
             voice->phase1 -= 1.0f;

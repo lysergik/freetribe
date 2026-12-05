@@ -68,6 +68,9 @@ void eos_publish_seek(t_eos_publish *publish, uint32_t step);
 /** Publish every part's modulation matrix. */
 void eos_publish_mod(t_eos_publish *publish, const t_eos_pattern *pattern);
 
+/** Publish the per part levels a scene fade produces. */
+void eos_publish_gain(t_eos_publish *publish, const uint8_t *gain);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_PUBLISH_H */

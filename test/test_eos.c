@@ -1534,6 +1534,37 @@ static void test_sample_range(void) {
           "unused slot is silent", __LINE__);
 }
 
+static void test_scene_fade(void) {
+
+    static t_eos_shared shared;
+    static t_eos_pattern pattern;
+    t_eos_publish publish;
+    uint8_t gain[EOS_PART_COUNT];
+    uint8_t part;
+
+    check(eos_scene_mix_gain(255, 0, 0) == 255, "fade starts at from",
+          __LINE__);
+    check(eos_scene_mix_gain(255, 0, 255) == 0, "fade ends at to", __LINE__);
+    check(eos_scene_mix_gain(0, 255, 128) == 128, "fade is linear", __LINE__);
+    check(eos_scene_mix_gain(255, 255, 100) == 255, "levels hold", __LINE__);
+
+    /* The levels reach the DSP through the shared block. */
+    memset(&shared, 0, sizeof(shared));
+    memset(&pattern, 0, sizeof(pattern));
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        gain[part] = (part == 4) ? 90u : EOS_GAIN_UNITY;
+    }
+
+    eos_publish_init(&publish, &shared);
+    eos_publish_gain(&publish, gain);
+
+    check(shared.gain.seq == 1, "gain publish bumps the sequence", __LINE__);
+    check(shared.gain.gain[4] == 90, "gain published", __LINE__);
+    check(shared.gain.gain[3] == EOS_GAIN_UNITY, "other parts unchanged",
+          __LINE__);
+}
+
 static void test_lock_clipboard(void) {
 
     static t_eos_pattern pattern;
@@ -1704,6 +1735,7 @@ int main(void) {
     test_seek();
     test_modulation();
     test_chain();
+    test_scene_fade();
     test_lock_clipboard();
     test_lock_modes();
     test_mod_sources();

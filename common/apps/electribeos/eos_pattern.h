@@ -98,6 +98,12 @@ typedef struct __attribute__((packed, aligned(4))) {
     t_eos_dsp_part parts[EOS_PART_COUNT];
 } t_eos_dsp_pattern;
 
+/** Written by the CPU; a scene change fades through gain[]. */
+typedef struct __attribute__((packed, aligned(4))) {
+    uint32_t seq;      ///< Bumped on every gain update.
+    uint8_t gain[EOS_PART_COUNT]; ///< 0..255 per part level.
+} t_eos_gain_publish;
+
 typedef struct __attribute__((packed)) {
     uint32_t idx;
     uint32_t seq;
@@ -212,6 +218,7 @@ typedef struct __attribute__((packed, aligned(4))) {
     t_eos_live_ring live;
     t_eos_sample_registry samples;
     t_eos_mod_publish mods;
+    t_eos_gain_publish gain;
     t_eos_playhead_state playhead;
 } t_eos_shared;
 

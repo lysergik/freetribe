@@ -66,6 +66,10 @@ static t_eos_chain_run g_chain;
 static uint32_t g_gate_step;
 static t_eos_scene_ctx g_scene;
 static uint8_t g_scene_index;
+static uint8_t g_scene_from;
+static uint32_t g_fade_start;
+static uint8_t g_fade_active;
+static uint8_t g_gain[EOS_PART_COUNT];
 
 static uint8_t g_dirty;
 static bool g_playing;
@@ -90,6 +94,8 @@ static void _dsp_send(void *ctx, uint16_t index, uint16_t value);
 
 bool app_init(void) {
 
+    uint8_t part;
+
     eos_patch_defaults(&g_pattern);
     eos_publish_init(&g_publish, eos_shared_cpu());
     eos_lock_init(&eos_shared_cpu()->locks);
@@ -99,6 +105,14 @@ bool app_init(void) {
     eos_chain_start(&g_chain);
     eos_scene_init(&g_scene, g_pattern.scene);
     g_scene_index = 0;
+    g_scene_from = 0;
+    g_fade_active = 0;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        g_gain[part] = EOS_GAIN_UNITY;
+    }
+
+    eos_publish_gain(&g_publish, g_gain);
 
     g_dirty = 1;
 
@@ -139,6 +153,45 @@ void app_run(void) {
     if (state != 0) {
 
         int16_t chained;
+
+        /* A BAR press picks a scene; parts cross over one beat. */
+        if (g_ui.scene != g_scene_index) {
+            g_scene_from = g_scene_index;
+            g_scene_index = g_ui.scene;
+            eos_scene_select(&g_scene, g_ui.scene, 0);
+            g_fade_start = state->step;
+            g_fade_active = 1;
+            g_dirty = 1;
+        }
+
+        if (g_fade_active) {
+
+            uint32_t elapsed = state->step - g_fade_start;
+            uint8_t blend = (elapsed >= 4u) ? EOS_GAIN_UNITY
+                                            : (uint8_t)(elapsed * 64u);
+            uint8_t part;
+
+            for (part = 0; part < EOS_PART_COUNT; part++) {
+
+                uint8_t from =
+                    eos_scene_part_audible(&g_pattern.scene[g_scene_from],
+                                           part)
+                        ? EOS_GAIN_UNITY
+                        : 0u;
+                uint8_t to = eos_scene_part_audible(
+                                 &g_pattern.scene[g_scene_index], part)
+                                 ? EOS_GAIN_UNITY
+                                 : 0u;
+
+                g_gain[part] = eos_scene_mix_gain(from, to, blend);
+            }
+
+            eos_publish_gain(&g_publish, g_gain);
+
+            if (blend >= EOS_GAIN_UNITY) {
+                g_fade_active = 0;
+            }
+        }
 
         eos_lock_service(&eos_shared_cpu()->locks, &g_pattern, state,
                          &lock_step);
@@ -195,13 +248,20 @@ static void _publish_all(void) {
 
     uint16_t gate_mask;
 
-    /* A BAR press picks a scene; its mute and solo state is the gate mask. */
-    if (g_ui.scene != g_scene_index) {
-        eos_scene_select(&g_scene, g_ui.scene, 0);
-        g_scene_index = g_ui.scene;
-    }
-
     gate_mask = eos_scene_gate_mask(&g_scene);
+
+    /* While a change fades, the old scene still has to fire its steps; the
+     * per part gain is what carries the crossfade. */
+    if (g_fade_active) {
+
+        uint8_t part;
+
+        for (part = 0; part < EOS_PART_COUNT; part++) {
+            if (eos_scene_part_audible(&g_pattern.scene[g_scene_from], part)) {
+                gate_mask |= (uint16_t)(1u << part);
+            }
+        }
+    }
 
     if (g_dirty != 0) {
         eos_publish_pattern(&g_publish, &g_pattern, gate_mask);

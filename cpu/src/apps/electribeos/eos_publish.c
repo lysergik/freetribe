@@ -169,6 +169,25 @@ void eos_publish_mod(t_eos_publish *publish, const t_eos_pattern *pattern) {
     mods->seq = mods->seq + 1u;
 }
 
+void eos_publish_gain(t_eos_publish *publish, const uint8_t *gain) {
+
+    volatile t_eos_gain_publish *out;
+    uint8_t part;
+
+    if ((publish == NULL) || (publish->shared == NULL) || (gain == NULL)) {
+        return;
+    }
+
+    out = &publish->shared->gain;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        out->gain[part] = gain[part];
+    }
+
+    EOS_BARRIER();
+    out->seq = out->seq + 1u;
+}
+
 void eos_publish_seek(t_eos_publish *publish, uint32_t step) {
 
     volatile t_eos_control *control;

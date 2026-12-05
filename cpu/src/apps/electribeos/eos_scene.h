@@ -68,6 +68,9 @@ bool eos_scene_part_audible(const t_eos_scene *scene, uint8_t part);
 uint8_t eos_scene_gain(const t_eos_scene_ctx *ctx, uint8_t part);
 uint16_t eos_scene_gate_mask(const t_eos_scene_ctx *ctx);
 
+/** Linear level between two scene gains, t = 0..255. */
+uint8_t eos_scene_mix_gain(uint8_t from, uint8_t to, uint8_t t);
+
 void eos_scene_toggle_mute(t_eos_scene *scene, uint8_t part);
 void eos_scene_toggle_solo(t_eos_scene *scene, uint8_t part);
 void eos_scene_clear(t_eos_scene *scene);

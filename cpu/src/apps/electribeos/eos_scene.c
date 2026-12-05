@@ -32,10 +32,6 @@
 
 #include "eos_scene.h"
 
-/*----- Macros -------------------------------------------------------*/
-
-#define EOS_GAIN_UNITY 255
-
 /*----- Extern function implementations ------------------------------*/
 
 void eos_scene_init(t_eos_scene_ctx *ctx, t_eos_scene *scenes) {
@@ -176,6 +172,17 @@ uint8_t eos_scene_gain(const t_eos_scene_ctx *ctx, uint8_t part) {
     trim = ctx->scene[ctx->target].trim[part];
 
     return (uint8_t)((gain * trim) / EOS_GAIN_UNITY);
+}
+
+uint8_t eos_scene_mix_gain(uint8_t from, uint8_t to, uint8_t t) {
+
+    if (t >= EOS_GAIN_UNITY) {
+        return to;
+    }
+
+    return (uint8_t)((((uint16_t)from * (EOS_GAIN_UNITY - t)) +
+                      ((uint16_t)to * t)) /
+                     EOS_GAIN_UNITY);
 }
 
 uint16_t eos_scene_gate_mask(const t_eos_scene_ctx *ctx) {

@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-561 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+568 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -100,13 +100,13 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 80% | built/run on hardware, sample-end |
 | Effects (16) | 85% | panel routing for inserts |
-| Mod matrix, scenes | 92% | scene fades, modwheel and aftertouch |
+| Mod matrix, scenes | 96% | scene names, modwheel and aftertouch |
 | Panel workflow and LEDs | 79% | per-layer detail, scene copy |
 | Sampler | 78% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 81%.**
+**Overall: about 82%.**
 
 ## Status
 
@@ -156,7 +156,10 @@ Verified on host:
   the trimmed range, and a one shot stops at its end
 * GATE_ARP: arms and disarms, and retriggers the pads that are down on each
   beat
-* fill: TOUCH_SCALE in the sequencer switches the pads to fill marking,   and the flag toggles on the step
+* fill: TOUCH_SCALE in the sequencer switches the pads to fill marking, and
+  the flag toggles on the step
+* scene fade: the mixed gain is linear from the old scene to the new one, and
+  the levels reach the DSP through the shared block
 * lock modes: reverse, ping pong and forward indices agree with the playhead,
   and a reverse part's locks reach the ring
 * lock editing: a focused step takes the knob instead of the part, a repeated
