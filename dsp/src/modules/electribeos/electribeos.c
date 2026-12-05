@@ -1,0 +1,1113 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    electribeos.c
+ *
+ * @brief   Blackfin sound engine: playhead, 32 voices, per part filter.
+ *
+ * The DSP owns musical time. It reads the pattern the CPU published into
+ * shared memory, walks it with eos_playhead, and synthesises every part
+ * without any per note traffic over the link.
+ *
+ * Parameter addressing: the kernel hands us one 16 bit index, so the part
+ * number is packed in the high byte (`(part << 8) | param`). Global
+ * controls live at EOS_DSP_*_PARAM.
+ *
+ * Unverified: this file cannot be built without bfin-elf-gcc, which is not
+ * available in the development container used for this work.
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "module.h"
+#include "types.h"
+
+#include "eos_fx_engine.h"
+#include "eos_live.h"
+#include "eos_pattern.h"
+#include "eos_playhead.h"
+#include "eos_sample_arena.h"
+#include "eos_sample_bank.h"
+#include "eos_shared.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_DSP_GLOBAL_MASK 0x0f00u
+#define EOS_KARPLUS_TAPS 256
+#define EOS_SYNC_FRAMES 64
+#define EOS_TWO_PI 6.28318530718f
+#define EOS_NO_VOICE 0xff
+
+enum { ENV_IDLE = 0, ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
+
+/*----- Typedefs -----------------------------------------------------*/
+
+typedef struct {
+    uint8_t active;
+    uint8_t part;
+    uint8_t note;
+    uint8_t stage;
+    uint32_t age;
+    uint32_t gate_frames;
+    float phase1;
+    float phase2;
+    float phase3;
+    float inc1;
+    float inc2;
+    float inc3;
+    float env;
+    float attack_step;
+    float decay_step;
+    float sustain;
+    float release_step;
+    float low;
+    float band;
+    float sample_pos;
+    uint32_t sample_start;
+    uint32_t sample_end;
+    float sample_inc;
+    uint8_t sample_slot;
+    float karplus[EOS_KARPLUS_TAPS];
+    uint16_t karplus_pos;
+    float gain;
+    float pan;
+} t_voice;
+
+typedef struct {
+    uint16_t param[EOS_PART_PARAM_COUNT];
+    float cutoff_g;
+    float cutoff_damp;
+    float amp;
+} t_part;
+
+/*----- Static variable definitions ----------------------------------*/
+
+static t_voice g_voice[EOS_VOICE_COUNT];
+static t_part g_part[EOS_PART_COUNT];
+static t_eos_playhead g_playhead;
+static volatile t_eos_shared *g_shared;
+
+static uint32_t g_frame_count;
+static uint32_t g_voice_age;
+static uint32_t g_sample_rate = SAMPLERATE;
+static float g_volume = 0.8f;
+static uint8_t g_transport;
+static uint32_t g_last_step;
+static uint32_t g_sample_seq;
+static uint32_t g_seek_seq;
+static float g_lfo[EOS_PART_COUNT][2];
+static float g_mod_pitch[EOS_PART_COUNT];
+static float g_mod_amp[EOS_PART_COUNT];
+
+static t_eos_sample_bank g_samples;
+static t_eos_master_fx g_master_fx;
+static t_eos_insert_fx g_insert[EOS_PART_COUNT];
+static float g_mfx[5];
+
+/*----- Static function prototypes -----------------------------------*/
+
+static volatile t_eos_shared *_shared(void);
+static void _sync_shared(void);
+static void _trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
+                     uint8_t vel, uint32_t gate_frames, uint8_t flags,
+                     uint8_t instance, uint8_t instances);
+static int16_t _alloc_voice(uint8_t part, uint8_t note);
+static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
+                         uint8_t vel, uint32_t gate_frames);
+static void _voice_release(t_voice *voice);
+static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+                  float fm_depth, t_voice *voice, uint8_t part);
+static float _filter(t_voice *voice, uint8_t part, float input);
+static void _update_coefficients(uint8_t part);
+static void _apply_cutoff(uint8_t part, int32_t cutoff);
+static void _modulate(void);
+static float _note_hz(uint8_t note, int16_t pitch, int16_t detune);
+static float _param(uint8_t part, uint16_t index);
+static float _param_norm(uint8_t part, uint16_t index);
+static void _render(float *left, float *right);
+static void _apply_locks(uint32_t step);
+static void _apply_live(void);
+
+/*----- Extern function implementations ------------------------------*/
+
+void module_init(void) {
+
+    uint8_t part;
+
+    memset(g_voice, 0, sizeof(g_voice));
+    memset(g_part, 0, sizeof(g_part));
+
+    g_shared = eos_shared_dsp();
+
+    eos_sample_bank_init(&g_samples);
+    eos_fx_master_init(&g_master_fx, g_sample_rate);
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        eos_fx_insert_init(&g_insert[part], g_sample_rate);
+    }
+
+    g_mfx[0] = (float)EOS_FX_NONE;
+
+    eos_playhead_init(&g_playhead, g_sample_rate);
+    eos_playhead_set_state(&g_playhead, &g_shared->playhead);
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        g_mod_pitch[part] = 1.0f;
+        g_mod_amp[part] = 1.0f;
+        g_part[part].param[EOS_P_AMP_LEVEL] = 700;
+        g_part[part].param[EOS_P_PAN] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_VOICE_MODE] = 0;
+        g_part[part].param[EOS_P_VOICE_CAP] = 4;
+        g_part[part].param[EOS_P_OSC1_TYPE] = 1;
+        g_part[part].param[EOS_P_OSC1_LEVEL] = 800;
+        g_part[part].param[EOS_P_OSC1_PITCH] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_OSC1_DETUNE] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_OSC1_SHAPE] = 256;
+        g_part[part].param[EOS_P_OSC2_TYPE] = 1;
+        g_part[part].param[EOS_P_OSC2_LEVEL] = 500;
+        g_part[part].param[EOS_P_OSC2_PITCH] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_OSC2_DETUNE] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_OSC2_SHAPE] = 768;
+        g_part[part].param[EOS_P_OSC3_TYPE] = 0;
+        g_part[part].param[EOS_P_OSC3_LEVEL] = 0;
+        g_part[part].param[EOS_P_FILTER_TYPE] = 0;
+        g_part[part].param[EOS_P_CUTOFF] = 800;
+        g_part[part].param[EOS_P_RESONANCE] = 128;
+        g_part[part].param[EOS_P_AMP_ATTACK] = 0;
+        g_part[part].param[EOS_P_AMP_DECAY] = 400;
+        g_part[part].param[EOS_P_AMP_SUSTAIN] = 900;
+        g_part[part].param[EOS_P_AMP_RELEASE] = 200;
+        g_part[part].param[EOS_P_FILTER_EG_AMOUNT] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_MFX_SEND] = 0;
+
+        _update_coefficients(part);
+    }
+}
+
+/**
+ * @brief   One stereo frame.
+ *
+ * The kernel calls this once per codec frame, so the playhead advances one
+ * frame at a time and triggers land on the exact sample.
+ */
+void module_process(fract32 *in, fract32 *out) {
+
+    float left = 0.0f;
+    float right = 0.0f;
+
+    (void)in;
+
+    g_frame_count++;
+
+    if ((g_frame_count % EOS_SYNC_FRAMES) == 0) {
+        _sync_shared();
+    }
+
+    if (g_transport != 0) {
+        eos_playhead_advance(&g_playhead, 1, _trigger, 0);
+    }
+
+    _apply_live();
+
+    if (g_playhead.step != g_last_step) {
+        g_last_step = g_playhead.step;
+        _apply_locks(g_last_step);
+    }
+
+    _render(&left, &right);
+
+    if (left > 1.0f) {
+        left = 1.0f;
+    }
+
+    if (left < -1.0f) {
+        left = -1.0f;
+    }
+
+    if (right > 1.0f) {
+        right = 1.0f;
+    }
+
+    if (right < -1.0f) {
+        right = -1.0f;
+    }
+
+    out[0] = (fract32)(left * 2147483520.0f);
+    out[1] = (fract32)(right * 2147483520.0f);
+}
+
+void module_set_param(uint16_t param_index, int32_t value) {
+
+    uint8_t part;
+    uint16_t index;
+
+    if ((param_index & EOS_DSP_GLOBAL_MASK) == EOS_DSP_GLOBAL_MASK) {
+
+        switch (param_index) {
+
+        case EOS_DSP_TRANSPORT_PARAM:
+
+            if (value != 0) {
+                g_transport = 1;
+                eos_playhead_play(&g_playhead);
+            } else {
+                g_transport = 0;
+                eos_playhead_stop(&g_playhead);
+            }
+            break;
+
+        case EOS_DSP_VOLUME_PARAM:
+            g_volume = (float)((value < 0) ? 0 : value) / 1023.0f;
+            break;
+
+        case EOS_DSP_MFX_TYPE_PARAM:
+            g_mfx[0] = (float)value;
+            break;
+
+        case EOS_DSP_MFX_MIX_PARAM:
+        case EOS_DSP_MFX_A_PARAM:
+        case EOS_DSP_MFX_B_PARAM:
+        case EOS_DSP_MFX_C_PARAM:
+            g_mfx[1 + (param_index - EOS_DSP_MFX_MIX_PARAM)] =
+                (float)((value < 0) ? 0 : value) / 1023.0f;
+            break;
+
+        default:
+            break;
+        }
+
+        eos_fx_master_set(&g_master_fx, (uint8_t)g_mfx[0], g_mfx[1], g_mfx[2],
+                          g_mfx[3], g_mfx[4]);
+
+        return;
+    }
+
+    part = (uint8_t)(param_index >> 8);
+    index = param_index & 0xffu;
+
+    if ((part >= EOS_PART_COUNT) || (index >= EOS_PART_PARAM_COUNT)) {
+        return;
+    }
+
+    if (value < 0) {
+        value = 0;
+    }
+
+    if (value > EOS_PARAM_MAX) {
+        value = EOS_PARAM_MAX;
+    }
+
+    g_part[part].param[index] = (uint16_t)value;
+
+    if ((index == EOS_P_CUTOFF) || (index == EOS_P_RESONANCE) ||
+        (index == EOS_P_FILTER_TYPE) || (index == EOS_P_AMP_LEVEL) ||
+        (index == EOS_P_PAN)) {
+        _update_coefficients(part);
+    }
+}
+
+int32_t module_get_param(uint16_t param_index) {
+
+    uint8_t part = (uint8_t)(param_index >> 8);
+    uint16_t index = param_index & 0xffu;
+
+    if ((part >= EOS_PART_COUNT) || (index >= EOS_PART_PARAM_COUNT)) {
+        return 0;
+    }
+
+    return (int32_t)g_part[part].param[index];
+}
+
+uint32_t module_get_param_count(void) { return EOS_PART_PARAM_COUNT; }
+
+void module_get_param_name(uint16_t param_index, char *text) {
+
+    (void)param_index;
+
+    if (text != 0) {
+        text[0] = 'P';
+        text[1] = '\0';
+    }
+}
+
+/*----- Static function implementations ------------------------------*/
+
+/**
+ * @brief   Apply the parameter locks the CPU queued for this step.
+ *
+ * Entries are keyed by absolute step, so a part that walks backwards or
+ * pingpongs still gets the value written for the step it actually plays.
+ */
+/**
+ * @brief   Start and stop the notes played from the pads.
+ *
+ * A live note is held until its release arrives, so it ignores the step
+ * gate; the sequencer's own voices are untouched.
+ */
+static void _apply_live(void) {
+
+    t_eos_live_entry entries[8];
+    uint8_t count = eos_live_drain(&_shared()->live, entries, 8);
+    uint8_t i;
+
+    for (i = 0; i < count; i++) {
+
+        uint8_t v;
+
+        if ((entries[i].part >= EOS_PART_COUNT) ||
+            (entries[i].note > 127)) {
+            continue;
+        }
+
+        if (entries[i].on != 0) {
+
+            int16_t slot;
+
+            /* A muted part stays muted under the fingers too. */
+            if ((g_playhead.gate_mask & (1u << entries[i].part)) == 0) {
+                continue;
+            }
+
+            slot = _alloc_voice(entries[i].part, entries[i].note);
+
+            if (slot < 0) {
+                continue;
+            }
+
+            _voice_start(&g_voice[slot], entries[i].part, entries[i].note,
+                         entries[i].vel, 0);
+            continue;
+        }
+
+        for (v = 0; v < EOS_VOICE_COUNT; v++) {
+
+            if ((g_voice[v].active != 0) &&
+                (g_voice[v].part == entries[i].part) &&
+                (g_voice[v].note == entries[i].note)) {
+                _voice_release(&g_voice[v]);
+            }
+        }
+    }
+}
+
+static void _apply_locks(uint32_t step) {
+
+    volatile t_eos_lock_ring *ring = &_shared()->locks;
+
+    while (ring->consumer != ring->producer) {
+
+        volatile t_eos_lock_entry *entry =
+            &ring->entry[ring->consumer % EOS_LOCK_RING];
+
+        if (entry->step > step) {
+            break;
+        }
+
+        if ((entry->part < EOS_PART_COUNT) &&
+            (entry->param < EOS_PART_PARAM_COUNT)) {
+            g_part[entry->part].param[entry->param] = entry->value;
+            _update_coefficients(entry->part);
+        }
+
+        ring->consumer = ring->consumer + 1u;
+    }
+}
+
+static volatile t_eos_shared *_shared(void) {
+
+    if (g_shared == 0) {
+        g_shared = eos_shared_dsp();
+    }
+
+    return g_shared;
+}
+
+/**
+ * @brief   Run each part's modulation slots at control rate.
+ *
+ * Filter cutoff is the destination that matters most and is applied here;
+ * audio rate destinations stay on the step path.
+ */
+static void _modulate(void) {
+
+    volatile t_eos_mod_publish *mods = &_shared()->mods;
+    uint8_t part;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        int16_t sources[EOS_SRC_COUNT];
+        int32_t offset;
+        float rate1 = _param_norm(part, EOS_P_LFO1_RATE);
+        float rate2 = _param_norm(part, EOS_P_LFO2_RATE);
+
+        g_lfo[part][0] += EOS_TWO_PI * (0.05f + (rate1 * 20.0f)) /
+                          (float)g_sample_rate * (float)EOS_SYNC_FRAMES;
+        g_lfo[part][1] += EOS_TWO_PI * (0.05f + (rate2 * 20.0f)) /
+                          (float)g_sample_rate * (float)EOS_SYNC_FRAMES;
+
+        if (g_lfo[part][0] > EOS_TWO_PI) {
+            g_lfo[part][0] -= EOS_TWO_PI;
+        }
+
+        if (g_lfo[part][1] > EOS_TWO_PI) {
+            g_lfo[part][1] -= EOS_TWO_PI;
+        }
+
+        memset(sources, 0, sizeof(sources));
+
+        sources[EOS_SRC_LFO1] = (int16_t)(sinf(g_lfo[part][0]) * 1024.0f);
+        sources[EOS_SRC_LFO2] =
+            (int16_t)((1.0f - (4.0f * fabsf((g_lfo[part][1] / EOS_TWO_PI) -
+                                             0.5f))) *
+                      1024.0f);
+
+        offset = eos_mod_sum((const t_eos_mod_matrix *)&mods->part[part],
+                             sources, EOS_P_CUTOFF);
+
+        _apply_cutoff(part, (int32_t)g_part[part].param[EOS_P_CUTOFF] + offset);
+
+        /* Pitch and level are applied per sample from these factors. */
+        offset = eos_mod_sum((const t_eos_mod_matrix *)&mods->part[part],
+                             sources, EOS_P_OSC1_PITCH);
+        g_mod_pitch[part] = eos_mod_pitch_scale(offset);
+
+        offset = eos_mod_sum((const t_eos_mod_matrix *)&mods->part[part],
+                             sources, EOS_P_AMP_LEVEL);
+        g_mod_amp[part] = eos_mod_amp_gain(offset);
+    }
+}
+
+static void _sync_shared(void) {
+
+    volatile t_eos_shared *shared = _shared();
+    volatile t_eos_dsp_pattern *latest;
+
+    if (shared == 0) {
+        return;
+    }
+
+    latest = eos_pattern_latest(&shared->ipc, g_playhead.pattern_seq);
+
+    if (latest != 0) {
+        eos_playhead_offer(&g_playhead, (const t_eos_dsp_pattern *)latest);
+    }
+
+    /* Rebuild the sample bank when the CPU publishes a new registry. */
+    if (shared->samples.seq != g_sample_seq) {
+
+        g_sample_seq = shared->samples.seq;
+        eos_sample_bank_init(&g_samples);
+        eos_sample_bank_apply(
+            &g_samples,
+            (const t_eos_sample_registry *)&shared->samples,
+            (const int16_t *)(uintptr_t)EOS_SAMPLE_ARENA_DSP_BASE);
+    }
+
+    if (shared->control.seek_seq != g_seek_seq) {
+
+        g_seek_seq = shared->control.seek_seq;
+        eos_playhead_seek(&g_playhead, shared->control.seek_step);
+    }
+
+    _modulate();
+
+    eos_playhead_set_gate_mask(&g_playhead, shared->control.gate_mask);
+    eos_playhead_set_fill(&g_playhead, shared->control.fill != 0);
+    eos_playhead_set_tempo(&g_playhead, shared->control.tempo_milli);
+}
+
+static void _trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
+                     uint8_t vel, uint32_t gate_frames, uint8_t flags,
+                     uint8_t instance, uint8_t instances) {
+
+    t_voice *voice;
+    uint8_t i;
+
+    (void)ctx;
+    (void)step;
+    (void)instance;
+    (void)instances;
+
+    if ((part >= EOS_PART_COUNT) || (note > 127)) {
+        return;
+    }
+
+    /* A tie extends the sounding voice instead of retriggering it. */
+    if ((flags & EOS_DSP_STEP_TIE) != 0) {
+
+        for (i = 0; i < EOS_VOICE_COUNT; i++) {
+
+            if ((g_voice[i].active != 0) && (g_voice[i].part == part)) {
+                g_voice[i].gate_frames += gate_frames;
+                g_voice[i].stage = ENV_ATTACK;
+            }
+        }
+
+        return;
+    }
+
+    if (g_playhead.gate_mask & (1u << part)) {
+        /* Audible part. */
+    } else {
+        return;
+    }
+
+    {
+        int16_t slot = _alloc_voice(part, note);
+
+        if (slot < 0) {
+            return;
+        }
+
+        voice = &g_voice[slot];
+    }
+
+    _voice_start(voice, part, note, vel, gate_frames);
+}
+
+static int16_t _alloc_voice(uint8_t part, uint8_t note) {
+
+    uint8_t i;
+    int16_t best = -1;
+    uint32_t oldest = 0xffffffffu;
+    uint8_t cap = (uint8_t)g_part[part].param[EOS_P_VOICE_CAP];
+    uint8_t mono = (uint8_t)g_part[part].param[EOS_P_VOICE_MODE];
+    uint8_t count = 0;
+
+    if (cap < 1) {
+        cap = 1;
+    }
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+
+        if ((g_voice[i].active != 0) && (g_voice[i].part == part)) {
+
+            count++;
+
+            if ((mono != 0) || (g_voice[i].note == note)) {
+                return (int16_t)i;
+            }
+        }
+    }
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+
+        if (g_voice[i].active == 0) {
+            return (int16_t)i;
+        }
+    }
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+
+        if ((g_voice[i].part == part) && (g_voice[i].age < oldest)) {
+            oldest = g_voice[i].age;
+            best = i;
+        }
+    }
+
+    if ((best < 0) || (count < cap)) {
+
+        oldest = 0xffffffffu;
+
+        for (i = 0; i < EOS_VOICE_COUNT; i++) {
+            if (g_voice[i].age < oldest) {
+                oldest = g_voice[i].age;
+                best = (int16_t)i;
+            }
+        }
+    }
+
+    return best;
+}
+
+static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
+                         uint8_t vel, uint32_t gate_frames) {
+
+    float attack_ms;
+    float decay_ms;
+    float release_ms;
+    float sr = (float)g_sample_rate;
+
+    memset(voice->karplus, 0, sizeof(voice->karplus));
+
+    voice->active = 1;
+    voice->part = part;
+    voice->note = note;
+    voice->stage = ENV_ATTACK;
+    voice->age = ++g_voice_age;
+    voice->gate_frames = gate_frames;
+    voice->env = 0.0f;
+    voice->low = 0.0f;
+    voice->band = 0.0f;
+    voice->karplus_pos = 0;
+    voice->gain = (float)vel / 127.0f;
+
+    voice->sample_slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
+    voice->sample_pos = 0.0f;
+    voice->sample_inc = 0.0f;
+
+    if ((voice->sample_slot < EOS_SAMPLE_BANK_SLOTS) &&
+        g_samples.slot[voice->sample_slot].used) {
+
+        const t_eos_sample_slot *entry = &g_samples.slot[voice->sample_slot];
+        float start = _param_norm(part, EOS_P_SAMPLE_START);
+        float tune = ((float)g_part[part].param[EOS_P_SAMPLE_TUNE] -
+                      ((float)EOS_PARAM_MAX * 0.5f)) /
+                     (float)EOS_PARAM_MAX;
+
+        voice->sample_pos = start * (float)entry->frames;
+        voice->sample_inc = (_note_hz(note, 0, 0) * (1.0f + tune)) /
+                            (float)entry->rate;
+
+        /* SAMPLE_END trims the tail; the play range is start..end. */
+        voice->sample_start = (uint32_t)voice->sample_pos;
+        voice->sample_end = voice->sample_start +
+                            (uint32_t)(_param_norm(part, EOS_P_SAMPLE_END) *
+                                       (float)(entry->frames -
+                                               voice->sample_start));
+
+        if (voice->sample_end < (voice->sample_start + 32u)) {
+            voice->sample_end = voice->sample_start + 32u;
+        }
+
+        if (voice->sample_end > entry->frames) {
+            voice->sample_end = entry->frames;
+        }
+    }
+
+    voice->phase1 = 0.0f;
+    voice->phase2 = 0.25f;
+    voice->phase3 = 0.5f;
+
+    voice->inc1 = _note_hz(note,
+                           (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
+                               (EOS_PARAM_MAX / 2),
+                           (int16_t)g_part[part].param[EOS_P_OSC1_DETUNE] -
+                               (EOS_PARAM_MAX / 2)) /
+                  sr;
+
+    voice->inc2 = _note_hz(note,
+                           (int16_t)g_part[part].param[EOS_P_OSC2_PITCH] -
+                               (EOS_PARAM_MAX / 2),
+                           (int16_t)g_part[part].param[EOS_P_OSC2_DETUNE] -
+                               (EOS_PARAM_MAX / 2)) /
+                  sr;
+
+    voice->inc3 = _note_hz(note,
+                           (int16_t)g_part[part].param[EOS_P_OSC3_PITCH] -
+                               (EOS_PARAM_MAX / 2),
+                           (int16_t)g_part[part].param[EOS_P_OSC3_DETUNE] -
+                               (EOS_PARAM_MAX / 2)) /
+                  sr;
+
+    /* Velocity and key track are per voice, so they are folded in once
+     * here rather than in the control rate modulation loop. */
+    {
+        const t_eos_mod_matrix *mod =
+            (const t_eos_mod_matrix *)&_shared()->mods.part[part];
+        int16_t sources[EOS_SRC_COUNT];
+        float pitch_scale;
+
+        memset(sources, 0, sizeof(sources));
+
+        sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(vel);
+        sources[EOS_SRC_KEYTRACK] = eos_mod_keytrack_source(note);
+
+        voice->gain *=
+            eos_mod_amp_gain(eos_mod_sum(mod, sources, EOS_P_AMP_LEVEL));
+
+        pitch_scale =
+            eos_mod_pitch_scale(eos_mod_sum(mod, sources, EOS_P_OSC1_PITCH));
+
+        voice->inc1 *= pitch_scale;
+        voice->inc2 *= pitch_scale;
+        voice->inc3 *= pitch_scale;
+    }
+
+    attack_ms = 1.0f + (_param_norm(part, EOS_P_AMP_ATTACK) * 4000.0f);
+    decay_ms = 1.0f + (_param_norm(part, EOS_P_AMP_DECAY) * 4000.0f);
+    release_ms = 1.0f + (_param_norm(part, EOS_P_AMP_RELEASE) * 4000.0f);
+
+    voice->sustain = _param_norm(part, EOS_P_AMP_SUSTAIN);
+    voice->attack_step = 1.0f / ((attack_ms / 1000.0f) * sr);
+    voice->decay_step = (1.0f - voice->sustain) /
+                        ((decay_ms / 1000.0f) * sr);
+    voice->release_step = voice->sustain /
+                          ((release_ms / 1000.0f) * sr);
+
+    if (voice->attack_step < 1.0e-7f) {
+        voice->attack_step = 1.0e-7f;
+    }
+
+    if (voice->decay_step < 1.0e-7f) {
+        voice->decay_step = 1.0e-7f;
+    }
+}
+
+static void _voice_release(t_voice *voice) {
+
+    if (voice->stage != ENV_RELEASE) {
+        voice->stage = ENV_RELEASE;
+        voice->release_step = voice->env / (0.1f * (float)g_sample_rate);
+
+        if (voice->release_step < 1.0e-7f) {
+            voice->release_step = 1.0e-7f;
+        }
+    }
+}
+
+static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+                  float fm_depth, t_voice *voice, uint8_t part) {
+
+    float value = 0.0f;
+    float sine;
+    float saw;
+
+    switch (type) {
+
+    case EOS_OSC_ANALOG:
+        saw = (2.0f * phase) - 1.0f;
+        sine = sinf(EOS_TWO_PI * phase);
+
+        if (shape < 0.5f) {
+            value = (saw * (1.0f - (2.0f * shape))) + (sine * (2.0f * shape));
+        } else {
+            float square = (phase < 0.5f) ? 1.0f : -1.0f;
+            value = (sine * (2.0f - (2.0f * shape))) +
+                    (square * ((2.0f * shape) - 1.0f));
+        }
+        break;
+
+    case EOS_OSC_WAVETABLE:
+        value = sinf(EOS_TWO_PI * phase) * (1.0f - shape) +
+                sinf(EOS_TWO_PI * phase * 3.0f) * shape;
+        break;
+
+    case EOS_OSC_FM:
+        value = sinf(EOS_TWO_PI * phase +
+                     (fm_depth * sinf(EOS_TWO_PI * fm_phase)));
+        break;
+
+    case EOS_OSC_PHASE_DIST:
+        value = sinf(EOS_TWO_PI * (phase * (1.0f + (shape * 4.0f))));
+        break;
+
+    case EOS_OSC_NOISE:
+        value = ((float)((voice->age * 1103515245u + g_frame_count) >> 8) /
+                     (float)0x7fffffu) -
+                1.0f;
+        break;
+
+    case EOS_OSC_SAMPLE:
+        /* Played once per frame from _render, so the position advances once. */
+        value = 0.0f;
+        break;
+
+    case EOS_OSC_KARPLUS: {
+
+        uint16_t pos = voice->karplus_pos;
+        float delayed = voice->karplus[pos];
+
+        voice->karplus[pos] = 0.5f * (delayed + value) * 0.996f;
+        voice->karplus_pos = (uint16_t)((pos + 1) % EOS_KARPLUS_TAPS);
+
+        value = delayed;
+        break;
+    }
+
+    default:
+        value = 0.0f;
+        break;
+    }
+
+    (void)part;
+
+    return value;
+}
+
+static float _filter(t_voice *voice, uint8_t part, float input) {
+
+    float g = g_part[part].cutoff_g;
+    float damp = g_part[part].cutoff_damp;
+    float high;
+
+    voice->low += g * voice->band;
+    high = input - voice->low - (damp * voice->band);
+    voice->band += g * high;
+
+    switch ((uint8_t)g_part[part].param[EOS_P_FILTER_TYPE]) {
+
+    case EOS_FILTER_HP:
+        return high;
+
+    case EOS_FILTER_BP:
+        return voice->band;
+
+    case EOS_FILTER_NOTCH:
+        return high + voice->low;
+
+    case EOS_FILTER_LADDER:
+        return tanhf(voice->low * 1.5f);
+
+    case EOS_FILTER_ACID:
+        return voice->low + (voice->band * 0.3f);
+
+    case EOS_FILTER_COMB:
+        return input - voice->band;
+
+    case EOS_FILTER_LP:
+    default:
+        return voice->low;
+    }
+}
+
+/**
+ * @brief   Filter coefficients from a cutoff value, modulated or not.
+ */
+static void _apply_cutoff(uint8_t part, int32_t cutoff) {
+
+    float resonance = _param_norm(part, EOS_P_RESONANCE);
+    float hz;
+
+    if (cutoff < 0) {
+        cutoff = 0;
+    }
+
+    if (cutoff > EOS_PARAM_MAX) {
+        cutoff = EOS_PARAM_MAX;
+    }
+
+    hz = 30.0f * powf(1000.0f, (float)cutoff / (float)EOS_PARAM_MAX);
+
+    if (hz > 0.45f * (float)g_sample_rate) {
+        hz = 0.45f * (float)g_sample_rate;
+    }
+
+    g_part[part].cutoff_g = 2.0f * sinf(3.14159265f * hz /
+                                        (float)g_sample_rate);
+    g_part[part].cutoff_damp = 1.6f - (resonance * 1.5f);
+
+    if (g_part[part].cutoff_g > 1.4f) {
+        g_part[part].cutoff_g = 1.4f;
+    }
+
+    if (g_part[part].cutoff_damp < 0.05f) {
+        g_part[part].cutoff_damp = 0.05f;
+    }
+}
+
+static void _update_coefficients(uint8_t part) {
+
+    _apply_cutoff(part, (int32_t)g_part[part].param[EOS_P_CUTOFF]);
+
+    g_part[part].amp = _param_norm(part, EOS_P_AMP_LEVEL);
+
+    eos_fx_insert_set(&g_insert[part],
+                      (uint8_t)g_part[part].param[EOS_P_IFX_TYPE],
+                      _param_norm(part, EOS_P_IFX_MIX),
+                      _param_norm(part, EOS_P_IFX_A),
+                      _param_norm(part, EOS_P_IFX_B),
+                      _param_norm(part, EOS_P_IFX_C));
+}
+
+static float _note_hz(uint8_t note, int16_t pitch, int16_t detune) {
+
+    float semitones = (float)((int16_t)note - 69) +
+                      ((float)pitch / (float)EOS_PARAM_MAX * 48.0f) +
+                      ((float)detune / (float)EOS_PARAM_MAX * 2.0f);
+
+    return 440.0f * powf(2.0f, semitones / 12.0f);
+}
+
+static float _param(uint8_t part, uint16_t index) {
+
+    if ((part >= EOS_PART_COUNT) || (index >= EOS_PART_PARAM_COUNT)) {
+        return 0.0f;
+    }
+
+    return (float)g_part[part].param[index];
+}
+
+static float _param_norm(uint8_t part, uint16_t index) {
+
+    return _param(part, index) / (float)EOS_PARAM_MAX;
+}
+
+static void _render(float *left, float *right) {
+
+    float bus[EOS_PART_COUNT];
+    uint8_t i;
+    uint8_t part;
+    float sum_l = 0.0f;
+    float sum_r = 0.0f;
+
+    memset(bus, 0, sizeof(bus));
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+
+        t_voice *voice = &g_voice[i];
+        uint8_t type1;
+        uint8_t type2;
+        uint8_t type3;
+        float sample;
+
+        if (voice->active == 0) {
+            continue;
+        }
+
+        part = voice->part;
+
+        /* Envelope. */
+        switch (voice->stage) {
+
+        case ENV_ATTACK:
+            voice->env += voice->attack_step;
+
+            if (voice->env >= 1.0f) {
+                voice->env = 1.0f;
+                voice->stage = ENV_DECAY;
+            }
+            break;
+
+        case ENV_DECAY:
+            voice->env -= voice->decay_step;
+
+            if (voice->env <= voice->sustain) {
+                voice->env = voice->sustain;
+                voice->stage = ENV_SUSTAIN;
+            }
+            break;
+
+        case ENV_SUSTAIN:
+            voice->env = voice->sustain;
+            break;
+
+        case ENV_RELEASE:
+            voice->env -= voice->release_step;
+
+            if (voice->env <= 0.0f) {
+                voice->env = 0.0f;
+                voice->active = 0;
+                continue;
+            }
+            break;
+
+        default:
+            continue;
+        }
+
+        if (voice->gate_frames > 0) {
+            voice->gate_frames--;
+            if (voice->gate_frames == 0) {
+                _voice_release(voice);
+            }
+        }
+
+        type1 = (uint8_t)_param(part, EOS_P_OSC1_TYPE);
+        type2 = (uint8_t)_param(part, EOS_P_OSC2_TYPE);
+        type3 = (uint8_t)_param(part, EOS_P_OSC3_TYPE);
+
+        sample = 0.0f;
+
+        /* Sampler: one read per frame, so the play position advances once. */
+        if ((type1 == EOS_OSC_SAMPLE) &&
+            eos_sample_bank_used(&g_samples, voice->sample_slot)) {
+
+            bool looped = g_part[part].param[EOS_P_SAMPLE_LOOP] != 0;
+
+            sample += eos_sample_bank_read_range(
+                          &g_samples, voice->sample_slot, 0,
+                          voice->sample_pos, voice->sample_start,
+                          voice->sample_end, looped) *
+                      _param_norm(part, EOS_P_OSC1_LEVEL);
+            voice->sample_pos += voice->sample_inc;
+
+            if ((!looped) && (voice->sample_pos >= (float)voice->sample_end)) {
+                voice->sample_pos = (float)voice->sample_start;
+                sample = 0.0f;
+            }
+        }
+
+        sample += _osc(type1, voice->phase1,
+                       _param_norm(part, EOS_P_OSC1_SHAPE), voice->phase2,
+                       _param_norm(part, EOS_P_OSC1_FM_DEPTH), voice, part) *
+                  _param_norm(part, EOS_P_OSC1_LEVEL);
+
+        sample += _osc(type2, voice->phase2,
+                       _param_norm(part, EOS_P_OSC2_SHAPE), voice->phase1,
+                       _param_norm(part, EOS_P_OSC2_FM_DEPTH), voice, part) *
+                  _param_norm(part, EOS_P_OSC2_LEVEL);
+
+        /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
+        sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f, voice,
+                       part) *
+                  _param_norm(part, EOS_P_OSC3_LEVEL);
+
+        voice->phase1 += voice->inc1 * g_mod_pitch[part];
+        voice->phase2 += voice->inc2 * g_mod_pitch[part];
+        voice->phase3 += voice->inc3 * g_mod_pitch[part];
+
+        sample *= g_mod_amp[part];
+
+        if (voice->phase1 >= 1.0f) {
+            voice->phase1 -= 1.0f;
+        }
+
+        if (voice->phase2 >= 1.0f) {
+            voice->phase2 -= 1.0f;
+        }
+
+        if (voice->phase3 >= 1.0f) {
+            voice->phase3 -= 1.0f;
+        }
+
+        sample = _filter(voice, part, sample);
+
+        bus[part] += sample * voice->env * voice->gain;
+    }
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        bus[part] = eos_fx_insert_process(&g_insert[part], bus[part]);
+    }
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        float pan = _param_norm(part, EOS_P_PAN);
+        float gain = g_part[part].amp * g_volume;
+
+        sum_l += bus[part] * gain * (1.0f - pan);
+        sum_r += bus[part] * gain * pan;
+    }
+
+    eos_fx_master_process(&g_master_fx, &sum_l, &sum_r);
+
+    /* Sixteen parts summing at once must not clip the codec. */
+    *left = sum_l * 0.25f;
+    *right = sum_r * 0.25f;
+}
+
+/*----- End of file --------------------------------------------------*/

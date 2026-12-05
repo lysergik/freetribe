@@ -1,0 +1,649 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_ui.c
+ *
+ * @brief   One place where a press becomes an edit.
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+#include <string.h>
+
+#include "eos_scene.h"
+#include "eos_seq.h"
+#include "eos_storage.h"
+#include "eos_ui.h"
+
+/*----- Static function prototypes -----------------------------------*/
+
+static uint8_t _clamp_part(int16_t part);
+static uint8_t _layer_button(uint8_t layer);
+
+/*----- Static variable definitions ----------------------------------*/
+
+/* The eleven knobs, in panel order: the same eleven targets every layer. */
+static const uint16_t g_knob_param[] = {
+    EOS_P_AMP_LEVEL,        EOS_P_PAN,
+    EOS_P_OSC1_PITCH,       EOS_P_RESONANCE,
+    EOS_P_FILTER_EG_AMOUNT, EOS_P_OSC1_FM_DEPTH,
+    EOS_P_AMP_ATTACK,       EOS_P_IFX_MIX,
+    EOS_P_AMP_DECAY,        EOS_P_OSC1_SHAPE,
+    EOS_P_LFO1_RATE,
+};
+
+/*----- Extern function implementations ------------------------------*/
+
+void eos_ui_init(t_eos_ui *ui) {
+
+    if (ui == 0) {
+        return;
+    }
+
+    memset(ui, 0, sizeof(*ui));
+    ui->layer = EOS_LAYER_PERFORM;
+    ui->page = 0;
+    ui->scene = 0;
+}
+
+uint8_t eos_ui_step_of(const t_eos_ui *ui, uint8_t pad) {
+
+    if ((ui == 0) || (pad >= EOS_PAD_COUNT)) {
+        return 0xff;
+    }
+
+    if (ui->page >= EOS_PAGE_COUNT) {
+        return pad;
+    }
+
+    return (uint8_t)((ui->page * EOS_PAD_COUNT) + pad);
+}
+
+/**
+ * @brief   Storage slot under the browser: 16 pages of 16 pads.
+ */
+uint8_t eos_ui_slot_of(const t_eos_ui *ui) {
+
+    uint32_t slot;
+
+    if (ui == 0) {
+        return 0;
+    }
+
+    slot = ((uint32_t)(ui->browse_page & 0x0fu) * EOS_PAD_COUNT) +
+           (ui->browse_slot & 0x0fu);
+
+    if (slot >= EOS_STORAGE_PATTERN_SLOTS) {
+        slot = EOS_STORAGE_PATTERN_SLOTS - 1;
+    }
+
+    return (uint8_t)slot;
+}
+
+/**
+ * @brief   Chromatic note for a pad: C3 upwards, sixteen pads to a page.
+ */
+uint8_t eos_ui_note_of(uint8_t pad) {
+
+    if (pad >= EOS_PAD_COUNT) {
+        return 0;
+    }
+
+    return (uint8_t)(48u + pad);
+}
+
+uint16_t eos_ui_knob_param(uint8_t knob) {
+
+    if (knob >= (sizeof(g_knob_param) / sizeof(g_knob_param[0]))) {
+        return 0xffffu;
+    }
+
+    return g_knob_param[knob];
+}
+
+static bool _chain_append(t_eos_pattern *pattern, uint8_t slot) {
+
+    if ((pattern == 0) || (pattern->chain_length >= EOS_CHAIN_MAX)) {
+        return false;
+    }
+
+    pattern->chain[pattern->chain_length].pattern = slot;
+    pattern->chain[pattern->chain_length].bars = 1;
+    pattern->chain_length++;
+    pattern->chain_active = 1;
+
+    return true;
+}
+
+static void _chain_clear(t_eos_pattern *pattern) {
+
+    if (pattern == 0) {
+        return;
+    }
+
+    pattern->chain_length = 0;
+    pattern->chain_active = 0;
+}
+
+bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
+                      uint16_t value) {
+
+    t_eos_part_pattern *part;
+    t_eos_step *step;
+    uint16_t param;
+    uint8_t i;
+
+    if ((ui == 0) || (pattern == 0) || (!ui->lock_focus) ||
+        (ui->layer != EOS_LAYER_SEQUENCER) || (ui->lock_step >= EOS_MAX_STEPS)) {
+        return false;
+    }
+
+    param = eos_ui_knob_param(knob);
+
+    if ((param == 0xffffu) || (param >= EOS_PART_PARAM_COUNT)) {
+        return false;
+    }
+
+    if (value > EOS_PARAM_MAX) {
+        value = EOS_PARAM_MAX;
+    }
+
+    part = &pattern->pattern[ui->part];
+    step = &part->steps[ui->lock_step];
+
+    for (i = 0; i < step->lock_count && i < EOS_STEP_LOCK_COUNT; i++) {
+
+        if (step->locks[i].param == (uint8_t)param) {
+            step->locks[i].value = value;
+            return true;
+        }
+    }
+
+    if (step->lock_count >= EOS_STEP_LOCK_COUNT) {
+        return false;
+    }
+
+    step->locks[step->lock_count].param = (uint8_t)param;
+    step->locks[step->lock_count].value = value;
+    step->lock_count++;
+
+    /* A lock on a rest would never sound, so the step starts firing. */
+    if ((step->flags & EOS_STEP_ACTIVE) == 0) {
+        step->flags |= EOS_STEP_ACTIVE;
+        step->note = 60;
+        step->vel = 100;
+        step->gate = 200;
+        step->prob = EOS_PROB_ALWAYS;
+        step->ratchet = 1;
+    }
+
+    if (part->length < (uint8_t)(ui->lock_step + 1u)) {
+        part->length = (uint8_t)(ui->lock_step + 1u);
+    }
+
+    return true;
+}
+
+bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    t_eos_step *step;
+
+    if ((ui == 0) || (pattern == 0) || (!ui->lock_focus) ||
+        (ui->layer != EOS_LAYER_SEQUENCER) || (ui->lock_step >= EOS_MAX_STEPS)) {
+        return false;
+    }
+
+    step = &pattern->pattern[ui->part].steps[ui->lock_step];
+
+    if (step->lock_count == 0) {
+        return false;
+    }
+
+    step->lock_count = 0;
+
+    return true;
+}
+
+static t_eos_step *_focused_step(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->lock_focus) ||
+        (ui->layer != EOS_LAYER_SEQUENCER) || (ui->lock_step >= EOS_MAX_STEPS)) {
+        return 0;
+    }
+
+    return &pattern->pattern[ui->part].steps[ui->lock_step];
+}
+
+bool eos_ui_lock_copy(t_eos_ui *ui, const t_eos_pattern *pattern) {
+
+    const t_eos_step *step;
+    uint8_t i;
+
+    if ((ui == 0) || (pattern == 0) || (!ui->lock_focus) ||
+        (ui->layer != EOS_LAYER_SEQUENCER) || (ui->lock_step >= EOS_MAX_STEPS)) {
+        return false;
+    }
+
+    step = &pattern->pattern[ui->part].steps[ui->lock_step];
+
+    ui->lock_clip_count = 0;
+
+    for (i = 0; i < step->lock_count && i < EOS_STEP_LOCK_COUNT; i++) {
+        ui->lock_clip[i] = step->locks[i];
+        ui->lock_clip_count = (uint8_t)(i + 1u);
+    }
+
+    return ui->lock_clip_count != 0;
+}
+
+bool eos_ui_lock_paste(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    t_eos_step *step;
+    uint8_t i;
+
+    step = _focused_step(ui, pattern);
+
+    if ((step == 0) || (ui->lock_clip_count == 0)) {
+        return false;
+    }
+
+    step->lock_count = 0;
+
+    for (i = 0; i < ui->lock_clip_count; i++) {
+        step->locks[i] = ui->lock_clip[i];
+    }
+
+    step->lock_count = ui->lock_clip_count;
+
+    return true;
+}
+
+bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
+                   bool state) {
+
+    if (ui == 0) {
+        return false;
+    }
+
+    if (index == EOS_BTN_SHIFT) {
+        ui->shift = state;
+        return false;
+    }
+
+    if (!state) {
+        return false;
+    }
+
+    switch (index) {
+
+    case EOS_BTN_SEQUENCER:
+        ui->layer = (ui->layer == EOS_LAYER_SEQUENCER) ? EOS_LAYER_PERFORM
+                                                       : EOS_LAYER_SEQUENCER;
+        return false;
+
+    case EOS_BTN_KEYBOARD:
+        ui->layer = (ui->layer == EOS_LAYER_PART) ? EOS_LAYER_PERFORM
+                                                  : EOS_LAYER_PART;
+        return false;
+
+    case EOS_BTN_PATTERN_SET:
+        ui->layer = (ui->layer == EOS_LAYER_PATTERN) ? EOS_LAYER_PERFORM
+                                                     : EOS_LAYER_PATTERN;
+        return false;
+
+    case EOS_BTN_GATE_ARP:
+        ui->gate_arp = !ui->gate_arp;
+        return false;
+
+    case EOS_BTN_TOUCH_SCALE:
+
+        /* In the sequencer this button switches the pads to fill marking. */
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+            ui->fill_edit = !ui->fill_edit;
+        }
+        return false;
+
+    case EOS_BTN_EXIT:
+        ui->layer = EOS_LAYER_PERFORM;
+        ui->mute_armed = false;
+        return false;
+
+    case EOS_BTN_ENTER:
+
+        /* SHIFT + ENTER turns chaining on and off. */
+        if ((ui->layer == EOS_LAYER_PATTERN) && ui->shift && (pattern != 0)) {
+            pattern->chain_active = pattern->chain_active ? 0 : 1;
+            return true;
+        }
+
+        /* In the sequencer ENTER copies the step's locks, SHIFT pastes. */
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+            return ui->shift ? eos_ui_lock_paste(ui, pattern)
+                             : eos_ui_lock_copy(ui, pattern);
+        }
+        return false;
+
+    case EOS_BTN_PART_ERASE:
+
+        if ((ui->layer == EOS_LAYER_PATTERN) && (pattern != 0)) {
+            _chain_clear(pattern);
+            return true;
+        }
+
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+            return eos_ui_clear_lock(ui, pattern);
+        }
+        return false;
+
+    case EOS_BTN_RECORD:
+        ui->recording = !ui->recording;
+        return false;
+
+    case EOS_BTN_CHORD:
+        ui->chord_latch = !ui->chord_latch;
+        return false;
+
+    case EOS_BTN_PART_MUTE:
+        ui->mute_armed = !ui->mute_armed;
+        return false;
+
+    case EOS_BTN_PART_PREV:
+        ui->part = _clamp_part((int16_t)ui->part - 1);
+        return false;
+
+    case EOS_BTN_PART_NEXT:
+        ui->part = _clamp_part((int16_t)ui->part + 1);
+        return false;
+
+    case EOS_BTN_LEFT:
+        if (ui->layer == EOS_LAYER_PATTERN) {
+            ui->browse_page = (uint8_t)((ui->browse_page + 15u) & 0x0fu);
+        }
+        return false;
+
+    case EOS_BTN_RIGHT:
+        if (ui->layer == EOS_LAYER_PATTERN) {
+            ui->browse_page = (uint8_t)((ui->browse_page + 1u) & 0x0fu);
+        }
+        return false;
+
+    case EOS_BTN_BAR_0:
+    case EOS_BTN_BAR_1:
+    case EOS_BTN_BAR_2:
+    case EOS_BTN_BAR_3: {
+
+        uint8_t bar = (uint8_t)(index - EOS_BTN_BAR_0);
+
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+            /* Eight pages: one press on four bars, two with SHIFT. */
+            ui->page = (uint8_t)(bar + (ui->shift ? 4u : 0u));
+        } else if (ui->layer == EOS_LAYER_PATTERN) {
+
+            /* SHIFT + bar sets the length of the last chain entry; a plain
+             * bar still picks a browser page. */
+            if (ui->shift && (pattern != 0) && (pattern->chain_length > 0)) {
+                pattern->chain[pattern->chain_length - 1u].bars =
+                    (uint8_t)(bar + 1u);
+                return true;
+            }
+
+            /* The browser reuses the bars for the first eight pages. */
+            ui->browse_page = (uint8_t)(bar + (ui->shift ? 4u : 0u));
+        } else {
+            ui->scene = (uint8_t)((bar + (ui->shift ? 4u : 0u)) %
+                                  (uint8_t)EOS_SCENE_COUNT);
+        }
+
+        return false;
+    }
+
+    default:
+        break;
+    }
+
+    return false;
+}
+
+/**
+ * @brief   A pad means the current layer's sixteen things.
+ *
+ * PERFORM toggles the mute of the part under the pad when the mute layer is
+ * armed; SEQUENCER toggles a step, or picks a part when SHIFT is held.
+ */
+bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
+
+    t_eos_step *step;
+
+    if ((ui == 0) || (pattern == 0) || (!state) || (pad >= EOS_PAD_COUNT)) {
+        return false;
+    }
+
+    switch (ui->layer) {
+
+    case EOS_LAYER_PATTERN:
+
+        /* SHIFT + pad chains the selected slot, a plain pad picks it. */
+        if (ui->shift) {
+            return _chain_append(pattern, (uint8_t)((ui->browse_page * 16u) +
+                                                    pad));
+        }
+
+        ui->browse_slot = pad;
+        return false;
+
+    case EOS_LAYER_SEQUENCER:
+
+        if (ui->shift) {
+            ui->part = pad;
+            return false;
+        }
+
+        ui->lock_focus = true;
+        ui->lock_step = eos_ui_step_of(ui, pad);
+
+        step = &pattern->pattern[ui->part].steps[ui->lock_step];
+
+        if (ui->fill_edit) {
+
+            if (step->flags & EOS_STEP_FILL) {
+                step->flags &= (uint8_t)~EOS_STEP_FILL;
+            } else {
+                step->flags |= EOS_STEP_FILL;
+            }
+
+            return true;
+        }
+
+        if (step->flags & EOS_STEP_ACTIVE) {
+            step->flags &= (uint8_t)~EOS_STEP_ACTIVE;
+        } else {
+            step->flags |= EOS_STEP_ACTIVE;
+            step->note = 60;
+            step->vel = 100;
+            step->gate = 200;
+            step->prob = EOS_PROB_ALWAYS;
+            step->ratchet = 1;
+
+            if (pattern->pattern[ui->part].length <
+                (uint8_t)(eos_ui_step_of(ui, pad) + 1)) {
+                pattern->pattern[ui->part].length =
+                    (uint8_t)(eos_ui_step_of(ui, pad) + 1);
+            }
+        }
+
+        return true;
+
+    case EOS_LAYER_PERFORM:
+
+        if (ui->mute_armed) {
+            eos_scene_toggle_mute(&pattern->scene[ui->scene], pad);
+            return true;
+        }
+
+        ui->part = pad;
+        return false;
+
+    default:
+        break;
+    }
+
+    return false;
+}
+
+bool eos_ui_key(t_eos_ui *ui, uint8_t pad, bool state, uint8_t *note,
+                bool *on) {
+
+    if ((ui == 0) || (note == 0) || (on == 0) || (pad >= EOS_PAD_COUNT)) {
+        return false;
+    }
+
+    *note = eos_ui_note_of(pad);
+
+    if (state) {
+
+        /* Pressing a latched pad again releases it. */
+        if ((ui->held & (1u << pad)) != 0) {
+            ui->held &= (uint16_t)~(1u << pad);
+            *on = false;
+            return true;
+        }
+
+        ui->held |= (uint16_t)(1u << pad);
+        *on = true;
+        return true;
+    }
+
+    /* A latched note survives the release; an ordinary one stops. */
+    if (ui->chord_latch && ((ui->held & (1u << pad)) != 0)) {
+        return false;
+    }
+
+    ui->held &= (uint16_t)~(1u << pad);
+    *on = false;
+
+    return true;
+}
+
+/**
+ * @brief   LEDs say what the pads will do before you press one.
+ */
+void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
+                         t_eos_ui_leds *leds) {
+
+    uint8_t pad;
+    uint8_t bar;
+
+    if ((ui == 0) || (pattern == 0) || (leds == 0)) {
+        return;
+    }
+
+    memset(leds, 0, sizeof(*leds));
+    leds->layer_led = _layer_button(ui->layer);
+
+    if (ui->layer == EOS_LAYER_PATTERN) {
+
+        for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
+            leds->pad_red[pad] = (ui->browse_slot == pad);
+            leds->pad_blue[pad] = (ui->browse_page != 0);
+        }
+
+        for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
+            leds->bar_red[bar] = ((ui->browse_page & 3u) == bar);
+            leds->bar_blue[bar] = (ui->browse_page >= (uint8_t)(bar + 4u));
+        }
+
+        return;
+    }
+
+    for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
+
+        if (ui->layer != EOS_LAYER_SEQUENCER) {
+            leds->bar_red[bar] = (ui->scene == bar);
+            leds->bar_blue[bar] = (ui->scene == (uint8_t)(bar + 4u));
+            continue;
+        }
+
+        /* Red is the page inside the first four, blue the shifted page. */
+        leds->bar_red[bar] = ((ui->page & 3u) == bar) && (ui->page < 4u);
+        leds->bar_blue[bar] = (ui->page == (uint8_t)(bar + 4u));
+    }
+
+    for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
+
+        if (ui->layer == EOS_LAYER_SEQUENCER) {
+
+            leds->pad_red[pad] =
+                (pattern->pattern[ui->part].steps[eos_ui_step_of(ui, pad)].flags &
+                 EOS_STEP_ACTIVE) != 0;
+            leds->pad_blue[pad] =
+                ((ui->part == pad) && ui->shift) ||
+                (ui->fill_edit &&
+                 ((pattern->pattern[ui->part]
+                       .steps[eos_ui_step_of(ui, pad)]
+                       .flags &
+                   EOS_STEP_FILL) != 0));
+            continue;
+        }
+
+        leds->pad_blue[pad] =
+            eos_scene_part_audible(&pattern->scene[ui->scene], pad);
+        leds->pad_red[pad] = (ui->part == pad);
+
+        if (ui->mute_armed && leds->pad_blue[pad]) {
+            leds->pad_red[pad] = true;
+        }
+    }
+}
+
+/*----- Static function implementations ------------------------------*/
+
+static uint8_t _clamp_part(int16_t part) {
+
+    if (part < 0) {
+        return EOS_PART_COUNT - 1;
+    }
+
+    if (part >= EOS_PART_COUNT) {
+        return 0;
+    }
+
+    return (uint8_t)part;
+}
+
+static uint8_t _layer_button(uint8_t layer) {
+
+    switch (layer) {
+
+    case EOS_LAYER_SEQUENCER:
+        return EOS_BTN_SEQUENCER;
+
+    case EOS_LAYER_PART:
+        return EOS_BTN_KEYBOARD;
+
+    case EOS_LAYER_PATTERN:
+        return EOS_BTN_PATTERN_SET;
+
+    default:
+        break;
+    }
+
+    return EOS_UI_NO_LED;
+}
+
+/*----- End of file --------------------------------------------------*/

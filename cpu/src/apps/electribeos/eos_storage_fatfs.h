@@ -1,0 +1,47 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_storage_fatfs.h
+ *
+ * @brief   The SD card backend for eos_storage.
+ *
+ * Patterns live in /EOS as PAT_nnn.eospat. Only one file is open at a time,
+ * so the adapter uses a small static pool instead of the heap.
+ */
+
+#ifndef EOS_STORAGE_FATFS_H
+#define EOS_STORAGE_FATFS_H
+
+#include <stdbool.h>
+
+#include "eos_storage.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_STORAGE_DIR "/EOS"
+
+/*----- Extern function prototypes -----------------------------------*/
+
+int eos_storage_fatfs_mount(void);
+
+const t_eos_storage *eos_storage_fatfs(void);
+
+/*----- End of file --------------------------------------------------*/
+
+#endif /* EOS_STORAGE_FATFS_H */

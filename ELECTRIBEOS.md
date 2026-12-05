@@ -1,0 +1,208 @@
+# ElectribeOS
+
+A clean-room Electribe 2 operating system, built on
+[vanasoft23/freetribe](https://github.com/vanasoft23/freetribe) for its
+hardware work: Blackfin HostDMA, shared memory IPC, SD/FatFS, USB and the
+DSP kernel.
+
+The goal is a flexible synth/sampler groovebox with **128 step patterns**,
+per part pattern lengths, parameter locks, mute scenes and a workflow that
+never sends you into a menu for something a knob can reach.
+
+## Architecture
+
+```
+ panel ──► CPU app (electribeos)            shared memory            DSP module (electribeos)
+           ├─ pattern editor, scenes       0xC0200000 / 0x00200000   ├─ eos_playhead (owns time)
+           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 voices, 2 OSC + 3rd
+           ├─ mod matrix, voice budget     ├─ control (mute/fill/bpm) ├─ per part filter + EG
+           └─ EOS publish ───────────────► └─ playhead state ◄───────┘   per part amp
+```
+
+* **The DSP owns musical time.** It walks the pattern with `eos_playhead`
+  one frame at a time, so timing does not depend on a serial link or on
+  control tick jitter. The CPU publishes patterns; it does not schedule
+  notes.
+* **Patterns travel through shared memory**, double buffered, with the
+  sequence number written last. The playhead adopts a new buffer only at a
+  step boundary.
+* **Mute scenes are a control write, not a pattern transfer**: a 16 bit
+  gate mask plus fill and tempo live in `t_eos_control` and are read by the
+  DSP every 64 frames.
+* **Played notes take the same road**: a 32 entry ring in shared memory,
+  drained every frame, so a pad starts on the DSP's next sample instead of
+  waiting for a step.
+* **Parameter locks** stay on the CPU. The DSP reports step position back
+  through `t_eos_playhead_state`, which the CPU uses to apply lock values
+  ahead of the boundary.
+
+### Layout
+
+| Path | Contents |
+| --- | --- |
+| `common/apps/electribeos/` | Shared, hardware free: pattern format, playhead, effect algorithms |
+| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher |
+| `dsp/src/modules/electribeos/` | Playhead driven sound engine |
+| `test/` | Host tests for everything portable |
+
+### Pattern format
+
+`t_eos_dsp_pattern`: 16 parts × 128 steps, 8 bytes a step
+(gate, note, velocity, flags, ratchet, micro timing, probability).
+Per part: length 1..128, forward/reverse/pingpong/random, shuffle.
+20 KiB for the header plus both buffers, inside a 33 KiB shared block
+placed 2 MiB into the DDR window, clear of the DSP boot image.
+
+Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
+newer writer can add sections without breaking older readers.
+
+Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
+points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of
+32 bit words, one word per stereo sample pair. A chunk the link refuses
+stops the upload at that offset so it can be retried without resending the
+whole sample.
+
+## Build
+
+The firmware needs both cross toolchains and the submodules:
+
+```sh
+git submodule update --init --recursive
+cmake -B build -DAPP=electribeos -DMODULE=electribeos
+cmake --build build
+```
+
+`APP` and `MODULE` must match so that `common/apps/electribeos` is on both
+include paths.
+
+## Tests
+
+The parts that decide when and what to play are plain C, so they are tested
+with the host compiler:
+
+```sh
+make -C test
+```
+
+561 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+reverse playback, ratchets, micro timing, swing, probability, mute/fill,
+double buffer handoff, publishing, file round trip and CRC rejection, and
+scene crossfades.
+
+## Progress
+
+Rough share of each area that is written and host-tested. These are
+judgements, not coverage numbers.
+
+| Area | Done | Missing |
+| --- | ---: | --- |
+| Pattern format, playhead, seek | 95% | nothing known |
+| Locks | 97% | lock pages, clear-all |
+| DSP engine (voices, osc, filter, EG) | 80% | built/run on hardware, sample-end |
+| Effects (16) | 85% | panel routing for inserts |
+| Mod matrix, scenes | 92% | scene fades, modwheel and aftertouch |
+| Panel workflow and LEDs | 79% | per-layer detail, scene copy |
+| Sampler | 78% | hardware verification, sample-end |
+| Files and SD storage | 80% | card tests |
+| Hardware bring-up | 0% | no toolchain in this workspace |
+
+**Overall: about 81%.**
+
+## Status
+
+Verified on host:
+
+* 128 step pattern playback and per part lengths
+* sample accurate scheduling: swing, micro timing, ratchet, probability
+* double buffered CPU → DSP pattern handoff
+* parameter lock ring: scheduling, drop on overflow, one schedule per step
+* per part step index published for the editor
+* all sixteen effects: dry-mix bypass, delay tap timing, pingpong channel
+  crossing, reverb tail decay, insert bounds and a stability sweep
+* the layer state machine: pages 1..8, step mapping, part select, scene and
+  mute edits, panel LED model
+* patch to engine sync: part packing, every-part sweep, master effect
+  mapping, clamping, and a missing sink doing nothing
+* storage round trip over a stream backend: save, load, existence, erase,
+  a refused empty slot and a missing backend
+* played notes: queue order, velocity zero as a release, overflow refusing
+  the newest event, bad part and note rejection, pad to note mapping
+* samples: header packing and parsing, field validation, CRC verification,
+  4 KiB chunking with correct addresses, word padding, and resuming after a
+  refused chunk
+* the sample bank: slot physics, linear interpolation, looping inside the
+  loop points, stereo channel separation, and refusing geometry that would
+  read another sample's memory
+* the sample arena: first-fit packing and gap reuse, word alignment,
+  oversize and out-of-range refusal, sequence bumps, and rebuilding the
+  playback bank so it reads the PCM at the right offset
+* WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit
+  and three channel files, streamed packing, CRC matching the PCM, and a
+  byte budget truncating cleanly
+* seeking: a jump lands on the next boundary, the part index follows it, a
+  step in flight is allowed to finish, and the control block publishes the
+  request
+* modulation: slots sum only into their own destination, depth scales the
+  offset, polarity follows the source, and the matrices reach the DSP
+* mod scaling: pitch follows 48 semitones over the range with clamps, and amp
+  is a clamped linear gain
+* mod sources: velocity and key track scale to the matrix range and clamp,
+  and a velocity slot on level makes a hard note louder than a soft one
+* chaining: the starting bar plays out, per-entry bar counts hold and
+  advance, the chain wraps, and zero bars means one bar
+* chain editing: SHIFT + pad appends a slot, SHIFT + ENTER toggles chaining,
+  SHIFT + BAR_1..4 sets the last entry's bar count, PART_ERASE clears it
+* sample range: SAMPLE_START/SAMPLE_END trim playback, a loop wraps inside
+  the trimmed range, and a one shot stops at its end
+* GATE_ARP: arms and disarms, and retriggers the pads that are down on each
+  beat
+* fill: TOUCH_SCALE in the sequencer switches the pads to fill marking,   and the flag toggles on the step
+* lock modes: reverse, ping pong and forward indices agree with the playhead,
+  and a reverse part's locks reach the ring
+* lock editing: a focused step takes the knob instead of the part, a repeated
+  knob turn updates the same lock, PART_ERASE clears it, ENTER copies the
+  step's locks and SHIFT + ENTER pastes them, and the perform layer is left
+  alone
+* patch file format, CRC, truncation and bad magic rejection
+* scene mute/solo with crossfade gains
+
+Written but **not built or run** (no `bfin-elf-gcc` or `arm-none-eabi-gcc`
+in the development container):
+
+* `dsp/src/modules/electribeos/electribeos.c` — playhead driven engine
+* `cpu/src/apps/electribeos/electribeos.c` — panel glue and publishing
+
+The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
+scene and mute edits all go through `eos_ui`, and the app lights the pads
+and bars from the same model it acts on. On boot, and whenever the selected
+part changes, `eos_sync` pushes that part's stored parameters and the
+master effect settings to the engine, so what the pattern holds is what the
+DSP plays.
+
+`eos_seq.c`, `eos_voice.c` and `eos_engine.c` are the earlier CPU-clocked
+implementation. They still compile into the app but nothing calls them now
+that the playhead lives on the DSP; they are kept for their parameter and
+voice-budget helpers until the next cleanup.
+
+Patterns are saved to and loaded from the SD card through `eos_storage` and
+its FatFS backend (`/EOS/PAT_nnn.eospat`). The PATTERN layer is a browser
+over all 250 slots: pads pick a slot on the page, bars pick pages 1..8,
+`LEFT`/`RIGHT` walk the sixteen pages, `WRITE` saves and `ENTER` loads.
+
+Samples come in as 16 bit PCM WAV through a streaming importer: the file is
+read in 512 byte pieces, checked into a running CRC, packed into 32 bit
+words and pushed over the link, so a long stereo file costs a small buffer
+rather than megabytes of RAM. The CPU allocates in the 15 MiB arena,
+publishes a registry entry, and the DSP rebuilds its bank on every sequence
+change. `SHIFT` + `WRITE` imports `/EOS/SMP_nnn.wav` for the selected part's
+sample slot: the header sizes the arena allocation, the file streams to the
+DSP over the link, and the registry entry is published when it lands.
+`CHORD` and `STEP_JUMP` select a layer or do nothing beyond it. Effects
+exist and are hosted on both signal paths (a mono insert per part, a
+stereo master bus), but only the master bus is reachable from the panel
+parameters so far; insert edits are wired through `_update_coefficients`.
+
+Locks currently schedule for forward parts only. Reverse, pingpong and
+random parts keep their live knob values, because the editor cannot name
+the step the DSP will play next without duplicating the playhead's
+history; those parts should show "locks off" in the UI.

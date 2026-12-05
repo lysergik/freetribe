@@ -1,0 +1,168 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_ui.h
+ *
+ * @brief   Layer state machine: what the pads, bars and buttons mean.
+ *
+ * Kept free of hardware and drawing so the whole interaction model can be
+ * tested: a pad press is a function of the layer, the shift state, the
+ * page and the pattern, and nothing else.
+ *
+ * The workflow this implements is ELECTRIBEOS-CONTROLS.md.
+ */
+
+#ifndef EOS_UI_H
+#define EOS_UI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "eos_patch.h"
+#include "eos_proto.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+/* Panel indices, mirrored from cpu/src/apps/system23/inputs.h. */
+#define EOS_BTN_RECORD 0x00
+#define EOS_BTN_STOP 0x01
+#define EOS_BTN_PLAY 0x02
+#define EOS_BTN_TAP 0x03
+#define EOS_BTN_GATE_ARP 0x04
+#define EOS_BTN_TOUCH_SCALE 0x05
+#define EOS_BTN_MASTER_FX 0x06
+#define EOS_BTN_MFX_HOLD 0x07
+#define EOS_BTN_LEFT 0x08
+#define EOS_BTN_ENTER 0x09
+#define EOS_BTN_SHIFT 0x0a
+#define EOS_BTN_PART_PREV 0x0b
+#define EOS_BTN_RIGHT 0x0c
+#define EOS_BTN_EXIT 0x0d
+#define EOS_BTN_WRITE 0x0e
+#define EOS_BTN_PART_NEXT 0x0f
+#define EOS_BTN_PART_MUTE 0x10
+#define EOS_BTN_PART_ERASE 0x11
+#define EOS_BTN_LPF 0x12
+#define EOS_BTN_TRIGGER 0x13
+#define EOS_BTN_HPF 0x14
+#define EOS_BTN_SEQUENCER 0x15
+#define EOS_BTN_BPF 0x16
+#define EOS_BTN_KEYBOARD 0x17
+#define EOS_BTN_CHORD 0x18
+#define EOS_BTN_STEP_JUMP 0x19
+#define EOS_BTN_MFX_SEND 0x1a
+#define EOS_BTN_PATTERN_SET 0x1b
+#define EOS_BTN_BAR_0 0x1c
+#define EOS_BTN_BAR_1 0x1d
+#define EOS_BTN_BAR_2 0x1e
+#define EOS_BTN_BAR_3 0x1f
+#define EOS_BTN_AMP_EG 0x20
+#define EOS_BTN_IFX_ON 0x21
+
+#define EOS_PAD_COUNT 16
+#define EOS_BAR_COUNT 4
+#define EOS_PAGE_COUNT 8
+#define EOS_UI_NO_LED 0xff
+
+/*----- Typedefs -----------------------------------------------------*/
+
+typedef enum {
+    EOS_LAYER_PERFORM = 0,
+    EOS_LAYER_SEQUENCER,
+    EOS_LAYER_PART,
+    EOS_LAYER_PATTERN,
+    EOS_LAYER_COUNT
+} eos_layer;
+
+typedef struct {
+    uint8_t layer;
+    uint8_t part;
+    uint8_t page;         ///< 0..7, each page is 16 steps.
+    uint8_t scene;        ///< 0..EOS_SCENE_COUNT-1.
+    uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
+    uint8_t browse_slot;  ///< 0..15 inside the page.
+    bool shift;
+    bool recording;
+    bool mute_armed;
+    bool chord_latch; ///< Pads keep sounding after release.
+    bool gate_arp;    ///< Held pads retrigger on each beat.
+    bool fill_edit;   ///< Pads toggle the fill flag instead of the step.
+    bool lock_focus;  ///< A step is focused for parameter locks.
+    uint8_t lock_step; ///< That step, 0..127.
+    t_eos_lock lock_clip[EOS_STEP_LOCK_COUNT]; ///< Copied locks.
+    uint8_t lock_clip_count;
+    uint16_t held;    ///< Bit per pad that is sounding.
+} t_eos_ui;
+
+typedef struct {
+    bool pad_red[EOS_PAD_COUNT];
+    bool pad_blue[EOS_PAD_COUNT];
+    bool bar_red[EOS_BAR_COUNT];
+    bool bar_blue[EOS_BAR_COUNT];
+    uint8_t layer_led; ///< Button whose LED shows the layer, or EOS_UI_NO_LED.
+} t_eos_ui_leds;
+
+/*----- Extern function prototypes -----------------------------------*/
+
+void eos_ui_init(t_eos_ui *ui);
+
+uint8_t eos_ui_step_of(const t_eos_ui *ui, uint8_t pad);
+uint8_t eos_ui_slot_of(const t_eos_ui *ui);
+uint8_t eos_ui_note_of(uint8_t pad);
+uint16_t eos_ui_knob_param(uint8_t knob);
+
+bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
+                   bool state);
+bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state);
+
+/**
+ * @brief   Turn a pad press into a note event, honouring chord latch.
+ *
+ * @return  true when `note` and `on` describe an event to send.
+ */
+/**
+ * @brief   Write a lock on the focused sequencer step instead of the part.
+ *
+ * @param[in,out] ui        Panel state.
+ * @param[in,out] pattern   Pattern that holds the step.
+ * @param[in]     knob      Physical knob, mapped to an EOS_P_* parameter.
+ * @param[in]     value     Parameter value, 0..EOS_PARAM_MAX.
+ * @return  true when the knob edited a lock, so the part stays untouched.
+ */
+bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
+                      uint16_t value);
+
+/** Clear every lock on the focused sequencer step. */
+bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/** Copy the focused step's locks into the clipboard. */
+bool eos_ui_lock_copy(t_eos_ui *ui, const t_eos_pattern *pattern);
+
+/** Replace the focused step's locks with the clipboard. */
+bool eos_ui_lock_paste(t_eos_ui *ui, t_eos_pattern *pattern);
+
+bool eos_ui_key(t_eos_ui *ui, uint8_t pad, bool state, uint8_t *note,
+                bool *on);
+
+void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
+                         t_eos_ui_leds *leds);
+
+/*----- End of file --------------------------------------------------*/
+
+#endif /* EOS_UI_H */

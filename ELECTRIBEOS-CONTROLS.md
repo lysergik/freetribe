@@ -1,0 +1,167 @@
+# ElectribeOS — control map and workflow
+
+This is the contract between the panel and the engine. It lists every
+control the hardware actually has (from the firmware's own input tables,
+`cpu/src/apps/system23/inputs.h` and `svc_panel.h`) and says what each one
+does in each layer. Nothing here needs a menu: every layer is one button
+away from the pads, and every knob already points at the parameter its
+label names.
+
+## Inventory
+
+### Encoders (turn only)
+
+| # | Name | LED |
+| --- | --- | --- |
+| 0 | MAIN | `LED_MAIN_ENC` |
+| 1 | OSC | `LED_OSC_ENC` |
+| 2 | FILTER | `LED_FILTER_ENC` |
+| 3 | MOD | `LED_MOD_ENC` |
+| 4 | INSERT | `LED_INSERT_ENC` |
+
+Input indices for OSC/FILTER/MOD are 1/2/3; MAIN and INSERT have LEDs and
+transport `ENCODER_EVENT` but no index in the firmware's table yet, so the
+map below treats index 0 as MAIN and index 4 as INSERT until they are
+confirmed on hardware.
+
+### Knobs (0..1023, relative to their current value)
+
+`LEVEL 0x00`, `PAN 0x01`, `PITCH 0x02`, `RESONANCE 0x03`, `EG 0x04`,
+`MOD_DEPTH 0x05`, `ATTACK 0x06`, `IFX_EDIT 0x07`, `DECAY 0x08`,
+`OSC_EDIT 0x09`, `MOD_SPEED 0x0A`.
+
+They are one physical row of eleven knobs above the pads; their meaning
+never changes with the layer, only their target does. That is the whole
+point: the row is the sound.
+
+### Buttons
+
+Transport and motion: `RECORD 0x00`, `STOP 0x01`, `PLAY 0x02`, `TAP 0x03`,
+`GATE_ARP 0x04`, `TOUCH_SCALE 0x05`, `MASTER_FX 0x06`, `MFX_HOLD 0x07`.
+
+Navigation: `LEFT 0x08`, `ENTER 0x09`, `SHIFT 0x0A`, `PART_PREV 0x0B`,
+`RIGHT 0x0C`, `EXIT 0x0D`, `WRITE 0x0E`, `PART_NEXT 0x0F`.
+
+Part and layer: `PART_MUTE 0x10`, `PART_ERASE 0x11`, `LPF 0x12`,
+`TRIGGER 0x13`, `HPF 0x14`, `SEQUENCER 0x15`, `BPF 0x16`,
+`KEYBOARD 0x17`, `CHORD 0x18`, `STEP_JUMP 0x19`, `MFX_SEND 0x1A`,
+`PATTERN_SET 0x1B`, `AMP_EG 0x20`, `IFX_ON 0x21`.
+
+Bars: `BAR_0..BAR_3 0x1C..0x1F`, each with a red and a blue LED.
+
+### Performance surfaces
+
+16 pads, each with a red and a blue LED; 4 bar LEDs (red/blue); 4 RGB
+LEDs; a touch strip (`XY_PAD_EVENT`) and a touch scale.
+
+## Layers
+
+Exactly one layer is active. `SEQUENCER`, `KEYBOARD`, `CHORD`,
+`PATTERN_SET`, `MASTER_FX`, `IFX_ON` select a layer and light their LED;
+pressing the lit one again returns to PERFORMANCE. `SHIFT` never changes
+layer — it is the second function of the control under your finger.
+
+### PERFORMANCE (default)
+
+| Control | Action |
+| --- | --- |
+| Pads | Select the part to edit; `SHIFT` + pad picks parts 1..16 directly |
+| `PART_PREV`/`PART_NEXT`, `LEFT`/`RIGHT` | Select part; LEFT/RIGHT jump by 4 |
+| Knobs | Level, pan, pitch, resonance, EG, mod depth, attack, IFX edit, decay, OSC edit, mod speed of the selected part |
+| Encoder OSC | Cycle oscillator type / wavetable of the selected part |
+| Encoder FILTER | Cutoff |
+| Encoder MOD | Mod matrix slot depth |
+| Encoder MAIN | Master volume |
+| Encoder INSERT | Insert FX type |
+| `PART_MUTE` + pad | Toggle that part's mute in the current scene |
+| `PART_MUTE` alone | Arm mute layer: pads show part mute state, blue = audible |
+| `MASTER_FX`, `MFX_SEND` | Master FX type / send level |
+| `CHORD` | Latch played notes: a pad keeps sounding until pressed again |
+| `GATE_ARP` | Held pads retrigger on every beat while it is lit |
+| `SHIFT` (held) | Arms the fill steps |
+| `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps |
+| Knobs (sequencer) | Write a parameter lock on the focused step |
+| `PART_ERASE` (sequencer) | Clear the focused step's locks |
+| `ENTER` (sequencer) | Copy the focused step's locks |
+| `SHIFT` + `ENTER` (sequencer) | Paste the copied locks onto the focused step |
+| `STEP_JUMP` | Jump to the next bar on the DSP's boundary |
+| Touch strip | X = mod depth, Y = mod speed of the selected part |
+
+### KEYBOARD
+
+| Control | Action |
+| --- | --- |
+| Pads | Play the selected part chromatically from C3, held until release |
+| `PART_PREV`/`PART_NEXT` | Choose the part being played |
+| Knobs, encoders | Same targets as PERFORMANCE, so a sound can be shaped while playing |
+
+Notes are queued for the DSP on press and release rather than waiting for a
+step, so a pad sounds on the next audio frame.
+
+### SEQUENCER
+
+| Control | Action |
+| --- | --- |
+| Pads | Toggle steps 1..16 of the page; held pad + `PART_ERASE` clears locks |
+| `BAR_0..3` | Step page 1..4 (steps 1..64) |
+| `SHIFT` + `BAR_0..3` | Step pages 5..8 (steps 65..128) |
+| `SHIFT` + pad | Select part (pads stop being steps for that press) |
+| Knobs | Same eleven targets as PERFORMANCE, but recorded as parameter locks on the last touched step when `RECORD` is lit |
+| `STEP_JUMP` | Jump to the next bar; the DSP applies it at the next step boundary |
+| `TAP` | Tap tempo |
+| `LEFT`/`RIGHT` | Shift the visible page by one bar |
+| `WRITE` | Save the pattern to the SD card |
+
+Two rows of bar LEDs show the page (red) and whether the page holds data
+(blue), so 128 steps stay reachable without a menu.
+
+### PART (sound edit)
+
+Entered by holding `SHIFT` and turning any encoder, or by `ENTER` on a
+part. `EXIT` returns to PERFORMANCE with the sound intact.
+
+| Control | Action |
+| --- | --- |
+| Encoder OSC | Oscillator 1/2/3 type, wavetable, FM depth |
+| Encoder FILTER | Cutoff, then `LPF`/`HPF`/`BPF` choose the mode |
+| `AMP_EG` | Envelope page: attack, decay, sustain, release on knobs |
+| `IFX_ON`, `KNOB_IFX_EDIT` | Insert FX type and its single edit parameter |
+| Knobs | Direct to the parameters printed above them |
+| `SHIFT` + knob | Fine adjust (1 unit per click instead of 8) |
+| `PART_ERASE` | Reset the parameter under the last touched knob |
+
+### PATTERN_SET
+
+| Control | Action |
+| --- | --- |
+| Pads | Select storage slot 1..16 of the current page; the pad lights |
+| `BAR_0..3`, `SHIFT` + bar | Pages 1..4, pages 5..8 |
+| `LEFT`/`RIGHT` | Step through the sixteen pages, so all 250 slots are reachable |
+| `ENTER` | Load the selected slot |
+| `SHIFT` + pad | Append the slot to the chain, one bar |
+| `SHIFT` + `BAR_1..4` | Length of the last chain entry, 1 to 4 bars |
+| `SHIFT` + `ENTER` | Turn chaining on or off |
+| `PART_ERASE` | Clear the chain |
+| `WRITE` | Save the current pattern into the selected slot |
+| `SHIFT` + `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected part's sample slot |
+| `EXIT` | Back to PERFORMANCE |
+
+### Mute scenes
+
+Scenes are 16 pre-made gate masks per pattern (`t_eos_scene`).
+`SHIFT` + `PART_MUTE` cycles scene 0..7; each scene stores mute, solo and
+per-part trim. Crossfading between scenes is a 40-byte control write, so
+mute edits never disturb the DSP's pattern buffer.
+
+## Why this order
+
+* The eleven knobs are the sound; they never remap, so a part can be
+  shaped without looking at the screen.
+* The pads are the only 16-wide surface, so they take the current layer's
+  16 things: notes, steps, patterns or parts. `SHIFT` disambiguates when
+  the layer is steps.
+* 128 steps need eight pages, so pages live on four bar buttons times two
+  shift states — one press, never a menu.
+* Everything that must happen *now* (mute, tempo, fill) is a control write
+  to shared memory; everything that can wait (pattern edits) is published
+  as a full pattern at the next step boundary.

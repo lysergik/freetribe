@@ -1,0 +1,554 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_fx_engine.c
+ *
+ * @brief   Sixteen effect algorithms, one set of state per slot.
+ *
+ * Nothing here is bit exact to any hardware: the goal is that each of the
+ * sixteen named effects is recognisably itself, stays bounded, and costs
+ * little enough that four inserts and a master bus fit the DSP budget.
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+#include <math.h>
+#include <string.h>
+
+#include "eos_fx_engine.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_TWO_PI 6.28318530718f
+#define EOS_FX_DRY 1.0f
+
+/*----- Static function prototypes -----------------------------------*/
+
+static float _saturate(float value);
+static float _clamp01(float value);
+static float _read_delay(const float *line, uint32_t pos, uint32_t samples);
+static void _write_delay(float *line, uint32_t pos, float value);
+static float _comb(t_eos_master_fx *fx, float *line, uint32_t *pos, uint32_t len,
+                   float feedback, float input);
+static float _allpass(t_eos_master_fx *fx, float *line, uint32_t *pos,
+                     float input);
+static void _reverb(t_eos_master_fx *fx, float *left, float *right);
+static float _insert_shaper(t_eos_insert_fx *fx, float input);
+
+/*----- Extern function implementations ------------------------------*/
+
+void eos_fx_master_init(t_eos_master_fx *fx, uint32_t sample_rate) {
+
+    if (fx == 0) {
+        return;
+    }
+
+    memset(fx, 0, sizeof(*fx));
+
+    fx->sample_rate = (sample_rate == 0) ? 48000u : sample_rate;
+    fx->type = EOS_FX_NONE;
+    fx->mix = 0.0f;
+    fx->a = 0.5f;
+    fx->b = 0.4f;
+    fx->c = 0.5f;
+    fx->lfo_inc = EOS_TWO_PI * 0.5f / (float)fx->sample_rate;
+}
+
+void eos_fx_master_set(t_eos_master_fx *fx, uint8_t type, float mix, float a,
+                       float b, float c) {
+
+    if (fx == 0) {
+        return;
+    }
+
+    if (type >= EOS_FX_COUNT) {
+        type = EOS_FX_NONE;
+    }
+
+    fx->type = type;
+    fx->mix = _clamp01(mix);
+    fx->a = _clamp01(a);
+    fx->b = _clamp01(b);
+    fx->c = _clamp01(c);
+
+    switch (type) {
+
+    case EOS_FX_CHORUS:
+        fx->lfo_inc = EOS_TWO_PI * (0.1f + (fx->b * 3.0f)) / (float)fx->sample_rate;
+        break;
+
+    case EOS_FX_FLANGER:
+        fx->lfo_inc = EOS_TWO_PI * (0.05f + (fx->b * 1.5f)) / (float)fx->sample_rate;
+        break;
+
+    case EOS_FX_PHASER:
+        fx->lfo_inc = EOS_TWO_PI * (0.05f + (fx->b * 2.0f)) / (float)fx->sample_rate;
+        break;
+
+    case EOS_FX_TREMOLO:
+        fx->lfo_inc = EOS_TWO_PI * (0.5f + (fx->b * 12.0f)) / (float)fx->sample_rate;
+        break;
+
+    default:
+        break;
+    }
+}
+
+void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right) {
+
+    float dry_l;
+    float dry_r;
+    float wet_l = 0.0f;
+    float wet_r = 0.0f;
+    float depth;
+    uint32_t samples;
+
+    if ((fx == 0) || (left == 0) || (right == 0)) {
+        return;
+    }
+
+    dry_l = *left;
+    dry_r = *right;
+
+    if (fx->type == EOS_FX_NONE) {
+        return;
+    }
+
+    fx->phase += fx->lfo_inc;
+
+    if (fx->phase > EOS_TWO_PI) {
+        fx->phase -= EOS_TWO_PI;
+    }
+
+    switch (fx->type) {
+
+    case EOS_FX_CHORUS:
+    case EOS_FX_FLANGER: {
+
+        float base = (fx->type == EOS_FX_CHORUS) ? 0.015f : 0.001f;
+        float span = (fx->type == EOS_FX_CHORUS) ? 0.008f : 0.004f;
+        float mod = sinf(fx->phase);
+        float tap_l = (base + (span * (0.5f + (0.5f * mod)))) *
+                      (float)fx->sample_rate;
+        float tap_r = (base + (span * (0.5f + (0.5f * sinf(fx->phase + 1.0f))))) *
+                      (float)fx->sample_rate;
+        float feedback = fx->b * ((fx->type == EOS_FX_FLANGER) ? 0.7f : 0.1f);
+
+        wet_l = _read_delay(fx->delay_l, fx->delay_pos, (uint32_t)tap_l);
+        wet_r = _read_delay(fx->delay_r, fx->delay_pos, (uint32_t)tap_r);
+
+        _write_delay(fx->delay_l, fx->delay_pos,
+                     dry_l + (feedback * wet_l));
+        _write_delay(fx->delay_r, fx->delay_pos,
+                     dry_r + (feedback * wet_r));
+        fx->delay_pos = (fx->delay_pos + 1u) % EOS_FX_DELAY_MAX;
+        break;
+    }
+
+    case EOS_FX_PHASER: {
+
+        float mod = 0.5f + (0.5f * sinf(fx->phase));
+        float coeff = 0.1f + (0.7f * mod);
+        float in_l = dry_l;
+        float in_r = dry_r;
+        uint8_t i;
+
+        for (i = 0; i < EOS_FX_PHASER_STAGES; i++) {
+
+            float out = (-coeff * in_l) + fx->phaser[i];
+            float out_r = (-coeff * in_r) + fx->phaser_r[i];
+
+            fx->phaser[i] = in_l + (coeff * out);
+            fx->phaser_r[i] = in_r + (coeff * out_r);
+            in_l = out;
+            in_r = out_r;
+        }
+
+        wet_l = in_l;
+        wet_r = in_r;
+        break;
+    }
+
+    case EOS_FX_TREMOLO: {
+
+        depth = 0.5f + (0.5f * fx->a);
+        wet_l = dry_l * (1.0f - (depth * (0.5f + (0.5f * sinf(fx->phase)))));
+        wet_r = dry_r * (1.0f - (depth * (0.5f + (0.5f * sinf(fx->phase)))));
+        break;
+    }
+
+    case EOS_FX_DELAY:
+    case EOS_FX_PINGPONG:
+    case EOS_FX_TAPE_ECHO: {
+
+        float seconds = 0.03f + (fx->a * 0.45f);
+        float feedback = 0.05f + (fx->b * 0.85f);
+        float tone = 0.1f + (fx->c * 0.85f);
+
+        samples = (uint32_t)(seconds * (float)fx->sample_rate);
+
+        if (samples >= EOS_FX_DELAY_MAX) {
+            samples = EOS_FX_DELAY_MAX - 1u;
+        }
+
+        wet_l = _read_delay(fx->delay_l, fx->delay_pos, samples);
+        wet_r = _read_delay(fx->delay_r, fx->delay_pos, samples);
+
+        if (fx->type == EOS_FX_TAPE_ECHO) {
+            wet_l = _saturate(wet_l * 1.4f);
+            wet_r = _saturate(wet_r * 1.4f);
+        }
+
+        fx->damp_l += tone * (wet_l - fx->damp_l);
+        fx->damp_r += tone * (wet_r - fx->damp_r);
+
+        if (fx->type == EOS_FX_PINGPONG) {
+            _write_delay(fx->delay_l, fx->delay_pos,
+                         dry_l + (feedback * fx->damp_r));
+            _write_delay(fx->delay_r, fx->delay_pos,
+                         (feedback * fx->damp_l));
+            wet_l = fx->damp_r;
+            wet_r = fx->damp_l;
+        } else {
+            _write_delay(fx->delay_l, fx->delay_pos,
+                         dry_l + (feedback * fx->damp_l));
+            _write_delay(fx->delay_r, fx->delay_pos,
+                         dry_r + (feedback * fx->damp_r));
+        }
+
+        fx->delay_pos = (fx->delay_pos + 1u) % EOS_FX_DELAY_MAX;
+        break;
+    }
+
+    case EOS_FX_PLATE:
+    case EOS_FX_HALL:
+    case EOS_FX_SPRING:
+
+        wet_l = dry_l;
+        wet_r = dry_r;
+
+        _reverb(fx, &wet_l, &wet_r);
+        wet_l += dry_l * 0.2f;
+        wet_r += dry_r * 0.2f;
+        break;
+
+    case EOS_FX_COMPRESSOR: {
+
+        float peak = fmaxf(fabsf(dry_l), fabsf(dry_r));
+        float attack = 1.0f / (0.005f * (float)fx->sample_rate);
+        float release = 1.0f / (0.15f * (float)fx->sample_rate);
+        float target;
+        float gain;
+
+        if (peak > fx->env) {
+            fx->env += attack * (peak - fx->env);
+        } else {
+            fx->env += release * (peak - fx->env);
+        }
+
+        target = 0.2f + (fx->a * 0.7f);
+        gain = (fx->env > target) ? (target / fx->env) : 1.0f;
+        wet_l = dry_l * gain;
+        wet_r = dry_r * gain;
+        break;
+    }
+
+    default:
+        break;
+    }
+
+    *left = (dry_l * (EOS_FX_DRY - fx->mix)) + (wet_l * fx->mix);
+    *right = (dry_r * (EOS_FX_DRY - fx->mix)) + (wet_r * fx->mix);
+}
+
+void eos_fx_insert_init(t_eos_insert_fx *fx, uint32_t sample_rate) {
+
+    if (fx == 0) {
+        return;
+    }
+
+    memset(fx, 0, sizeof(*fx));
+    fx->sample_rate = (sample_rate == 0) ? 48000u : sample_rate;
+    fx->type = EOS_FX_NONE;
+    fx->mix = 1.0f;
+    fx->a = 0.5f;
+    fx->b = 0.5f;
+    fx->c = 0.5f;
+}
+
+void eos_fx_insert_set(t_eos_insert_fx *fx, uint8_t type, float mix, float a,
+                       float b, float c) {
+
+    if (fx == 0) {
+        return;
+    }
+
+    if (type >= EOS_FX_COUNT) {
+        type = EOS_FX_NONE;
+    }
+
+    fx->type = type;
+    fx->mix = _clamp01(mix);
+    fx->a = _clamp01(a);
+    fx->b = _clamp01(b);
+    fx->c = _clamp01(c);
+    fx->hold_counter = 0;
+}
+
+float eos_fx_insert_process(t_eos_insert_fx *fx, float input) {
+
+    float wet;
+
+    if ((fx == 0) || (fx->type == EOS_FX_NONE)) {
+        return input;
+    }
+
+    /* Time based effects belong on the master bus, not per voice. */
+    if ((fx->type >= EOS_FX_CHORUS) && (fx->type <= EOS_FX_COMPRESSOR) &&
+        (fx->type != EOS_FX_COMPRESSOR)) {
+        return input;
+    }
+
+    wet = _insert_shaper(fx, input);
+
+    return (input * (EOS_FX_DRY - fx->mix)) + (wet * fx->mix);
+}
+
+/*----- Static function implementations ------------------------------*/
+
+static float _saturate(float value) {
+
+    return tanhf(value);
+}
+
+static float _clamp01(float value) {
+
+    if (value < 0.0f) {
+        return 0.0f;
+    }
+
+    if (value > 1.0f) {
+        return 1.0f;
+    }
+
+    return value;
+}
+
+static float _read_delay(const float *line, uint32_t pos, uint32_t samples) {
+
+    uint32_t index = (pos + EOS_FX_DELAY_MAX - samples) % EOS_FX_DELAY_MAX;
+
+    return line[index];
+}
+
+static void _write_delay(float *line, uint32_t pos, float value) {
+
+    line[pos] = value;
+}
+
+static float _comb(t_eos_master_fx *fx, float *line, uint32_t *pos, uint32_t len,
+                   float feedback, float input) {
+
+    float out = line[*pos];
+
+    line[*pos] = _saturate(input + (feedback * out));
+    *pos = (*pos + 1u) % len;
+
+    (void)fx;
+
+    return out;
+}
+
+static float _allpass(t_eos_master_fx *fx, float *line, uint32_t *pos,
+                     float input) {
+
+    float out;
+
+    (void)fx;
+
+    out = line[*pos];
+    float value = input + (0.5f * out);
+
+    line[*pos] = value;
+    *pos = (*pos + 1u) % EOS_FX_ALLPASS_LEN;
+
+    return out - (0.5f * value);
+}
+
+static void _reverb(t_eos_master_fx *fx, float *left, float *right) {
+
+    static const uint32_t base[EOS_FX_COMB_COUNT] = {1116u, 1188u, 1277u, 1356u};
+    uint32_t len;
+    float size;
+    float feedback;
+    float wet_l = 0.0f;
+    float wet_r = 0.0f;
+    uint8_t i;
+
+    switch (fx->type) {
+
+    case EOS_FX_PLATE:
+        size = 0.3f + (fx->a * 0.4f);
+        feedback = 0.5f + (fx->b * 0.3f);
+        break;
+
+    case EOS_FX_SPRING:
+        size = 0.2f + (fx->a * 0.2f);
+        feedback = 0.4f + (fx->b * 0.4f);
+        break;
+
+    case EOS_FX_HALL:
+    default:
+        size = 0.5f + (fx->a * 0.5f);
+        feedback = 0.6f + (fx->b * 0.3f);
+        break;
+    }
+
+    len = (uint32_t)((float)EOS_FX_COMB_LEN * size);
+
+    if (len < 16u) {
+        len = 16u;
+    }
+
+    if (len > EOS_FX_COMB_LEN) {
+        len = EOS_FX_COMB_LEN;
+    }
+
+    for (i = 0; i < EOS_FX_COMB_COUNT; i++) {
+
+        uint32_t offset = (base[i] % len);
+
+        if (fx->comb_pos[i] >= len) {
+            fx->comb_pos[i] = offset;
+        }
+
+        if (fx->comb_pos_r[i] >= len) {
+            fx->comb_pos_r[i] = offset;
+        }
+
+        wet_l += _comb(fx, fx->comb_l[i], &fx->comb_pos[i], len, feedback,
+                       *left);
+        wet_r += _comb(fx, fx->comb_r[i], &fx->comb_pos_r[i], len, feedback,
+                       *right);
+    }
+
+    wet_l = _allpass(fx, fx->allpass_l, &fx->allpass_pos, wet_l) * 0.25f;
+    wet_r = _allpass(fx, fx->allpass_r, &fx->allpass_pos_r, wet_r) * 0.25f;
+
+    *left = wet_l;
+    *right = wet_r;
+}
+
+static float _insert_shaper(t_eos_insert_fx *fx, float input) {
+
+    float drive;
+    float bits;
+    float out;
+
+    switch (fx->type) {
+
+    case EOS_FX_OVERDRIVE:
+
+        drive = 1.0f + (fx->a * 20.0f);
+        out = _saturate(input * drive);
+
+        /* Compensate so turning drive up does not turn volume up. */
+        return out / (1.0f + (fx->a * 2.0f));
+
+    case EOS_FX_FOLD: {
+
+        float amount = 1.0f + (fx->a * 8.0f);
+        float scaled = input * amount;
+
+        out = scaled;
+
+        while (out > 1.0f) {
+            out = 2.0f - out;
+        }
+
+        while (out < -1.0f) {
+            out = -2.0f - out;
+        }
+
+        if (out > 1.0f) {
+            out = 1.0f;
+        }
+
+        if (out < -1.0f) {
+            out = -1.0f;
+        }
+
+        return out;
+    }
+
+    case EOS_FX_BITCRUSH:
+
+        bits = 1.0f + ((1.0f - fx->a) * 15.0f);
+        return roundf(input * powf(2.0f, bits)) / powf(2.0f, bits);
+
+    case EOS_FX_DECIMATOR:
+
+        fx->hold_counter++;
+
+        if (fx->hold_counter >=
+            (uint32_t)(1.0f + (fx->a * 63.0f))) {
+            fx->hold_counter = 0;
+            fx->hold = input;
+        }
+
+        return fx->hold;
+
+    case EOS_FX_RING_MOD:
+
+        fx->phase += EOS_TWO_PI * (20.0f + (fx->a * 3000.0f)) /
+                     (float)fx->sample_rate;
+
+        if (fx->phase > EOS_TWO_PI) {
+            fx->phase -= EOS_TWO_PI;
+        }
+
+        return input * sinf(fx->phase);
+
+    case EOS_FX_COMPRESSOR: {
+
+        float peak = fabsf(input);
+
+        if (peak > fx->env) {
+            fx->env += 0.01f * (peak - fx->env);
+        } else {
+            fx->env += 0.0005f * (peak - fx->env);
+        }
+
+        if (fx->env < 1.0e-4f) {
+            return input;
+        }
+
+        out = input * ((0.2f + (fx->a * 0.7f)) / fx->env);
+
+        return (out > 1.0f) ? 1.0f : ((out < -1.0f) ? -1.0f : out);
+    }
+
+    default:
+        break;
+    }
+
+    return input;
+}
+
+/*----- End of file --------------------------------------------------*/

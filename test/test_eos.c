@@ -1,0 +1,2400 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    test_eos.c
+ *
+ * @brief   Host tests for the shared playhead, the pattern publisher, the
+ *          file format and the scene/mute logic.
+ *
+ * These are the parts that must be right before anything is flashed: the
+ * DSP clock, the CPU to DSP handoff and the on-disk format.
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <math.h>
+
+#include "eos_fx_engine.h"
+#include "eos_live.h"
+#include "eos_sample.h"
+#include "eos_sample_arena.h"
+#include "eos_sample_bank.h"
+#include "eos_wav.h"
+#include "eos_lock.h"
+#include "eos_chain.h"
+#include "eos_mod.h"
+#include "eos_sync.h"
+#include "eos_ui.h"
+#include "eos_param.h"
+#include "eos_patch.h"
+#include "eos_pattern.h"
+#include "eos_playhead.h"
+#include "eos_publish.h"
+#include "eos_scene.h"
+#include "eos_shared.h"
+#include "eos_storage.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+#define FRAMES_PER_STEP_120 6000u
+
+/*----- Typedefs -----------------------------------------------------*/
+
+typedef struct {
+    int count;
+    uint8_t part[1024];
+    uint8_t note[1024];
+    uint32_t gate[1024];
+    uint8_t flags[1024];
+    uint8_t instance[1024];
+    uint8_t instances[1024];
+} t_recording;
+
+typedef struct {
+    uint8_t *data;
+    uint32_t capacity;
+    uint32_t length;
+    uint32_t read_pos;
+} t_memory_file;
+
+/*----- Static variable definitions ----------------------------------*/
+
+static int g_failures;
+static int g_checks;
+
+/*----- Static function prototypes -----------------------------------*/
+
+static void check(int condition, const char *what, int line);
+static void recording_clear(t_recording *recording);
+static void record_trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
+                           uint8_t vel, uint32_t gate_frames, uint8_t flags,
+                           uint8_t instance, uint8_t instances);
+static void pattern_default(t_eos_dsp_pattern *pattern, uint32_t seq);
+static void steps_all_active(t_eos_dsp_pattern *pattern, uint8_t part,
+                             uint8_t note, uint8_t ratchet, int8_t micro,
+                             uint8_t prob, uint8_t flags);
+static void advance_exact(t_eos_playhead *playhead, uint32_t frames,
+                          t_recording *recording);
+static void advance_chunks(t_eos_playhead *playhead, uint32_t total,
+                           uint32_t chunk, t_recording *recording);
+
+static void test_layout(void);
+static void test_clock(void);
+static void test_pattern_length(void);
+static void test_polyrhythm(void);
+static void test_reverse(void);
+static void test_ratchet(void);
+static void test_micro_timing(void);
+static void test_swing(void);
+static void test_probability(void);
+static void test_mute_and_fill(void);
+static void test_pattern_handoff(void);
+static void test_publish(void);
+static void test_patch_roundtrip(void);
+static void test_patch_rejects(void);
+static void test_scenes(void);
+
+static int memory_write(void *ctx, const uint8_t *data, uint32_t length);
+static int memory_read(void *ctx, uint8_t *data, uint32_t length);
+
+/*----- Extern function implementations ------------------------------*/
+
+static void test_locks(void) {
+
+    t_eos_lock_ring ring;
+    t_eos_pattern pattern;
+    t_eos_playhead_state state;
+    uint32_t seen = 0xffffffffu;
+    uint32_t i;
+
+    memset(&pattern, 0, sizeof(pattern));
+    memset(&state, 0, sizeof(state));
+
+    eos_lock_init(&ring);
+    check(eos_lock_pending(&ring) == 0, "lock", __LINE__);
+
+    check(eos_lock_push(&ring, 3, 2, EOS_P_CUTOFF, 400), "lock", __LINE__);
+    check(eos_lock_pending(&ring) == 1, "lock", __LINE__);
+    check(ring.entry[0].step == 3, "lock", __LINE__);
+    check(ring.entry[0].part == 2, "lock", __LINE__);
+    check(ring.entry[0].param == EOS_P_CUTOFF, "lock", __LINE__);
+    check(ring.entry[0].value == 400, "lock", __LINE__);
+
+    /* The ring refuses to overrun: the DSP drains it within a step. */
+    for (i = 0; i < EOS_LOCK_RING; i++) {
+        eos_lock_push(&ring, 4, 0, EOS_P_PAN, (uint16_t)i);
+    }
+    check(eos_lock_pending(&ring) == EOS_LOCK_RING, "lock", __LINE__);
+    check(!eos_lock_push(&ring, 5, 0, EOS_P_PAN, 1), "lock", __LINE__);
+
+    /* A forward part schedules its locks for the step one ahead. */
+    eos_lock_init(&ring);
+    pattern.pattern[0].length = 4;
+    pattern.pattern[0].play_mode = EOS_PLAY_FORWARD;
+    pattern.pattern[0].steps[1].lock_count = 1;
+    pattern.pattern[0].steps[1].locks[0].param = EOS_P_CUTOFF;
+    pattern.pattern[0].steps[1].locks[0].value = 700;
+
+    pattern.pattern[0].steps[2].lock_count = 1;
+    pattern.pattern[0].steps[2].locks[0].param = EOS_P_PAN;
+    pattern.pattern[0].steps[2].locks[0].value = 300;
+
+    pattern.pattern[1].length = 4;
+    pattern.pattern[1].play_mode = EOS_PLAY_REVERSE;
+    pattern.pattern[1].steps[1].lock_count = 1;
+    pattern.pattern[1].steps[1].locks[0].param = EOS_P_CUTOFF;
+    pattern.pattern[1].steps[1].locks[0].value = 800;
+
+    check(eos_lock_schedule(&ring, &pattern, 5) == 1, "lock", __LINE__);
+    check(eos_lock_pending(&ring) == 1, "lock", __LINE__);
+    check(ring.entry[0].step == 5, "lock", __LINE__);
+    check(ring.entry[0].part == 0, "lock", __LINE__);
+    check(ring.entry[0].value == 700, "lock", __LINE__);
+
+    /* Service fires once per playhead step, not once per control loop. */
+    state.playing = 1;
+    state.step = 9;
+    check(eos_lock_service(&ring, &pattern, &state, &seen) == 2, "lock",
+          __LINE__);
+    check(seen == 9, "lock", __LINE__);
+    check(eos_lock_service(&ring, &pattern, &state, &seen) == 0, "lock", __LINE__);
+    check(eos_lock_pending(&ring) == 3, "lock", __LINE__);
+
+    /* The reverse part's lock is among them now. */
+    check(ring.entry[2].part == 1, "reverse part lock queued", __LINE__);
+    check(ring.entry[2].value == 800, "reverse lock value queued", __LINE__);
+
+    /* A stopped transport queues nothing. */
+    state.playing = 0;
+    state.step = 12;
+    check(eos_lock_service(&ring, &pattern, &state, &seen) == 0, "lock", __LINE__);
+}
+
+static void test_fx(void) {
+
+    static t_eos_master_fx master;
+    static t_eos_insert_fx insert;
+    float l;
+    float r;
+    float peak;
+    float early;
+    uint32_t i;
+
+    /* A zero mix is a wire, whatever the effect. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_DELAY, 0.0f, 0.2f, 0.5f, 0.5f);
+    l = 0.25f;
+    r = -0.25f;
+    eos_fx_master_process(&master, &l, &r);
+    check((l == 0.25f) && (r == -0.25f), "fx dry wire", __LINE__);
+
+    /* Delay: quiet before the tap, audible after it, then decaying. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_DELAY, 1.0f, 0.0f, 0.4f, 1.0f);
+    l = 1.0f;
+    r = 1.0f;
+    eos_fx_master_process(&master, &l, &r);
+    peak = 0.0f;
+    for (i = 0; i < 1000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(l) > peak) {
+            peak = fabsf(l);
+        }
+    }
+    check(peak < 1.0e-6f, "delay silent before tap", __LINE__);
+
+    for (i = 0; i < 6000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(l) > peak) {
+            peak = fabsf(l);
+        }
+    }
+    check(peak > 0.05f, "delay echo arrives", __LINE__);
+    check(peak <= 1.0f, "delay echo bounded", __LINE__);
+
+    /* Pingpong moves the impulse to the other side. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_PINGPONG, 1.0f, 0.0f, 0.5f, 1.0f);
+    l = 1.0f;
+    r = 0.0f;
+    eos_fx_master_process(&master, &l, &r);
+    peak = 0.0f;
+    for (i = 0; i < 8000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(r) > peak) {
+            peak = fabsf(r);
+        }
+    }
+    check(peak > 0.02f, "pingpong crosses channels", __LINE__);
+
+    /* Reverb produces a tail that decays. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.8f, 0.3f, 0.5f);
+    l = 1.0f;
+    r = 1.0f;
+    eos_fx_master_process(&master, &l, &r);
+    early = 0.0f;
+    peak = 0.0f;
+    for (i = 0; i < 48000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if ((i > 1000u) && (fabsf(l) > early)) {
+            early = fabsf(l);
+        }
+        if ((i > 40000u) && (fabsf(l) > peak)) {
+            peak = fabsf(l);
+        }
+    }
+    check(early > 1.0e-5f, "reverb has a tail", __LINE__);
+    check(peak < early, "reverb tail decays", __LINE__);
+
+    /* Inserts stay bounded and actually change the signal. */
+    eos_fx_insert_init(&insert, 48000);
+    eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 0.5f, 0.5f);
+    l = eos_fx_insert_process(&insert, 10.0f);
+    check(fabsf(l) <= 1.0f, "overdrive bounded", __LINE__);
+    check(l > 0.0f, "overdrive keeps polarity", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 0.137f);
+    check(fabsf(l - 0.137f) > 1.0e-4f, "bitcrush quantises", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 1.0f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 3.7f);
+    check((l <= 1.0f) && (l >= -1.0f), "fold bounded", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_RING_MOD, 1.0f, 0.6f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 0.5f);
+    check(fabsf(l) <= 0.5f, "ring mod bounded", __LINE__);
+
+    /* Time based effects stay off the per voice path. */
+    eos_fx_insert_set(&insert, EOS_FX_DELAY, 1.0f, 0.3f, 0.5f, 0.5f);
+    l = eos_fx_insert_process(&insert, 0.25f);
+    check(l == 0.25f, "insert passes time based fx", __LINE__);
+
+    /* Every type must survive a sweep without going non-finite. */
+    for (i = 0; i < EOS_FX_COUNT; i++) {
+
+        float value;
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, (uint8_t)i, 1.0f, 0.5f, 0.5f, 0.5f);
+        l = 0.5f;
+        r = -0.5f;
+
+        for (float step = 0.0f; step < 2000.0f; step += 1.0f) {
+            eos_fx_master_process(&master, &l, &r);
+            l = 0.5f;
+            r = -0.5f;
+        }
+
+        value = fabsf(l) + fabsf(r);
+        check(value < 100.0f, "master fx stable", __LINE__);
+    }
+}
+
+static void test_ui(void) {
+
+    static t_eos_pattern pattern;
+    static t_eos_ui_leds leds;
+    t_eos_ui ui;
+
+    eos_patch_defaults(&pattern);
+    eos_ui_init(&ui);
+
+    check(ui.layer == EOS_LAYER_PERFORM, "ui starts performing", __LINE__);
+    check(ui.part == 0, "ui starts on part 1", __LINE__);
+    check(eos_ui_step_of(&ui, 0) == 0, "page 0 pad 0 is step 0", __LINE__);
+
+    ui.page = 2;
+    check(eos_ui_step_of(&ui, 3) == 35, "page 2 pad 3 is step 35", __LINE__);
+
+    /* In the sequencer, SHIFT + third bar reaches page 6: pad 0 is step 96. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_SEQUENCER, true);
+    check(ui.layer == EOS_LAYER_SEQUENCER, "sequencer layer", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_BAR_2, true);
+    check(ui.page == 2, "bar 2 is page 2", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+    eos_ui_button(&ui, &pattern, EOS_BTN_BAR_2, true);
+    check(ui.page == 6, "shift bar 2 is page 6", __LINE__);
+    check(eos_ui_step_of(&ui, 0) == 96, "page 6 pad 0 is step 96", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+
+    /* Steps land on the page, and length grows to hold them. */
+    check(eos_ui_pad(&ui, &pattern, 0, true), "pad toggles a step", __LINE__);
+    check((pattern.pattern[0].steps[96].flags & EOS_STEP_ACTIVE) != 0,
+          "step 96 active", __LINE__);
+    check(pattern.pattern[0].length == 97, "length grows", __LINE__);
+
+    eos_ui_refresh_leds(&ui, &pattern, &leds);
+    check(leds.pad_red[0], "step led on", __LINE__);
+    check(leds.bar_blue[2], "shifted page led", __LINE__);
+    check(leds.layer_led == EOS_BTN_SEQUENCER, "layer led", __LINE__);
+
+    eos_ui_pad(&ui, &pattern, 0, true);
+    check((pattern.pattern[0].steps[96].flags & EOS_STEP_ACTIVE) == 0,
+          "step cleared", __LINE__);
+
+    /* SHIFT + pad picks the part; the pad is not a step then. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+    eos_ui_pad(&ui, &pattern, 5, true);
+    check(ui.part == 5, "shift pad selects part", __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SEQUENCER, true);
+    check(ui.layer == EOS_LAYER_PERFORM, "sequencer toggles back", __LINE__);
+
+    /* Muting is a scene edit, arming the pads to do it. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_PART_MUTE, true);
+    check(ui.mute_armed, "mute armed", __LINE__);
+    check(eos_scene_part_audible(&pattern.scene[ui.scene], 3),
+          "part 3 audible", __LINE__);
+    check(eos_ui_pad(&ui, &pattern, 3, true), "pad mutes", __LINE__);
+    check(!eos_scene_part_audible(&pattern.scene[ui.scene], 3),
+          "part 3 muted", __LINE__);
+
+    /* PERFORM bars pick the scene, SHIFT reaches the second bank. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_BAR_0, true);
+    check(ui.scene == 0, "bar 0 is scene 0", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+    eos_ui_button(&ui, &pattern, EOS_BTN_BAR_0, true);
+    check(ui.scene == 4, "shift bar 0 is scene 4", __LINE__);
+
+    /* Knobs resolve to the same targets in every layer. */
+    check(eos_ui_knob_param(0) == EOS_P_AMP_LEVEL, "knob 0 is level", __LINE__);
+    check(eos_ui_knob_param(3) == EOS_P_RESONANCE, "knob 3 is resonance", __LINE__);
+    check(eos_ui_knob_param(11) == 0xffff, "knob 11 unmapped", __LINE__);
+
+    /* The pattern browser reaches all 250 storage slots. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+    eos_ui_button(&ui, &pattern, EOS_BTN_PATTERN_SET, true);
+    check(ui.layer == EOS_LAYER_PATTERN, "pattern layer", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_BAR_3, true);
+    check(ui.browse_page == 3, "bar 3 is browse page 3", __LINE__);
+    eos_ui_pad(&ui, &pattern, 2, true);
+    check(eos_ui_slot_of(&ui) == 50, "page 3 pad 2 is slot 50", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_LEFT, true);
+    check(eos_ui_slot_of(&ui) == 34, "left steps the browse page", __LINE__);
+    ui.browse_page = 15;
+    ui.browse_slot = 15;
+    check(eos_ui_slot_of(&ui) == 249, "slot index is clamped", __LINE__);
+
+    /* Parameter locks: the step focused in the sequencer takes the knob. */
+    ui.layer = EOS_LAYER_SEQUENCER;
+    ui.page = 0;
+    ui.part = 0;
+    ui.lock_focus = false;
+    check(!eos_ui_lock_knob(&ui, &pattern, 0, 400),
+          "no lock without a focused step", __LINE__);
+
+    eos_ui_pad(&ui, &pattern, 2, true);
+    check(ui.lock_focus, "a pad focuses a step", __LINE__);
+    check(ui.lock_step == 2, "the focused step is remembered", __LINE__);
+
+    check(eos_ui_lock_knob(&ui, &pattern, 0, 400),
+          "a knob writes a lock", __LINE__);
+    check(pattern.pattern[0].steps[2].lock_count == 1, "one lock on the step",
+          __LINE__);
+    check(pattern.pattern[0].steps[2].locks[0].value == 400,
+          "lock value stored", __LINE__);
+
+    /* A second turn of the same knob updates instead of piling up. */
+    check(eos_ui_lock_knob(&ui, &pattern, 0, 512),
+          "the same knob updates", __LINE__);
+    check(pattern.pattern[0].steps[2].lock_count == 1, "still one lock",
+          __LINE__);
+    check(pattern.pattern[0].steps[2].locks[0].value == 512,
+          "lock value updated", __LINE__);
+
+    /* ENTER copies the focused step's locks, SHIFT + ENTER pastes them. */
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
+          "enter copies the locks", __LINE__);
+    check(ui.lock_clip_count == 1, "clipboard holds one lock", __LINE__);
+
+    eos_ui_pad(&ui, &pattern, 6, true);
+    check(ui.lock_step == 6, "another step focused", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
+          "shift enter pastes", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+
+    check(pattern.pattern[0].steps[6].lock_count == 1, "pasted one lock",
+          __LINE__);
+    check(pattern.pattern[0].steps[6].locks[0].value == 512,
+          "pasted the copied value", __LINE__);
+
+    /* PART_ERASE in the sequencer clears the focused step's locks. */
+    ui.lock_step = 2;
+    ui.lock_focus = true;
+    check(eos_ui_clear_lock(&ui, &pattern), "part erase clears the lock",
+          __LINE__);
+    check(pattern.pattern[0].steps[2].lock_count == 0, "locks cleared",
+          __LINE__);
+    check(!eos_ui_clear_lock(&ui, &pattern), "nothing left to clear", __LINE__);
+
+    /* In the perform layer the knob goes back to the part. */
+    ui.layer = EOS_LAYER_PERFORM;
+    check(!eos_ui_lock_knob(&ui, &pattern, 0, 100),
+          "no locks outside the sequencer", __LINE__);
+    ui.layer = EOS_LAYER_SEQUENCER;
+
+    /* Fill steps: TOUCH_SCALE in the sequencer flips the pads to fill mode. */
+    ui.layer = EOS_LAYER_PERFORM;
+    eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+    check(!ui.fill_edit, "fill edit stays off outside the sequencer",
+          __LINE__);
+
+    ui.layer = EOS_LAYER_SEQUENCER;
+    ui.page = 0;
+    eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+    check(ui.fill_edit, "fill edit switches on", __LINE__);
+
+    check(eos_ui_pad(&ui, &pattern, 5, true), "marking a fill step changes the pattern",
+          __LINE__);
+    check((pattern.pattern[ui.part].steps[5].flags & EOS_STEP_FILL) != 0,
+          "fill flag set", __LINE__);
+    check(eos_ui_pad(&ui, &pattern, 5, true), "unmarking changes the pattern",
+          __LINE__);
+    check((pattern.pattern[ui.part].steps[5].flags & EOS_STEP_FILL) == 0,
+          "fill flag cleared", __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+    check(!ui.fill_edit, "fill edit switches off", __LINE__);
+    ui.layer = EOS_LAYER_PERFORM;
+
+    check(!ui.gate_arp, "gate arp starts off", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_GATE_ARP, true);
+    check(ui.gate_arp, "gate arp arms", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_GATE_ARP, true);
+    check(!ui.gate_arp, "gate arp disarms", __LINE__);
+
+    /* Chaining: SHIFT + pad appends the slot, PART_ERASE clears it. */
+    ui.layer = EOS_LAYER_PATTERN;
+    ui.browse_page = 0;
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+    check(eos_ui_pad(&ui, &pattern, 4, true), "chain append changes pattern",
+          __LINE__);
+    check(pattern.chain_length == 1, "one chain entry", __LINE__);
+    check(pattern.chain[0].pattern == 4, "chained slot recorded", __LINE__);
+    check(pattern.chain[0].bars == 1, "chain entry is one bar", __LINE__);
+    check(pattern.chain_active == 1, "chaining switches on", __LINE__);
+
+    /* SHIFT + BAR sets how long that entry lasts. */
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_BAR_2, true),
+          "bar count edit changes the pattern", __LINE__);
+    check(pattern.chain[0].bars == 3, "three bars on the last entry",
+          __LINE__);
+    check(ui.browse_page == 0, "bar count does not move the browser",
+          __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true);
+    check(pattern.chain_active == 0, "shift enter toggles chaining off",
+          __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_PART_ERASE, true);
+    check(pattern.chain_length == 0, "erase clears the chain", __LINE__);
+    check(pattern.chain_active == 0, "erase stops chaining", __LINE__);
+
+    eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+    eos_ui_button(&ui, &pattern, EOS_BTN_EXIT, true);
+    check(ui.layer == EOS_LAYER_PERFORM, "exit returns to perform", __LINE__);
+
+    /* Parts wrap in both directions. */
+    ui.part = 0;
+    eos_ui_button(&ui, &pattern, EOS_BTN_PART_PREV, true);
+    check(ui.part == EOS_PART_COUNT - 1, "prev wraps", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_PART_NEXT, true);
+    check(ui.part == 0, "next wraps", __LINE__);
+}
+
+static uint32_t g_sync_calls;
+static uint16_t g_sync_index;
+static uint16_t g_sync_value;
+static uint16_t g_probe_index;
+static uint16_t g_probe_value;
+
+static void _sync_sink(void *ctx, uint16_t index, uint16_t value) {
+
+    g_sync_calls++;
+    g_sync_index = index;
+    g_sync_value = value;
+
+    if (ctx != 0) {
+        *(uint32_t *)ctx += 1;
+    }
+}
+
+static void _probe_sink(void *ctx, uint16_t index, uint16_t value) {
+
+    (void)ctx;
+
+    if (index == g_probe_index) {
+        g_probe_value = value;
+    }
+}
+
+static void test_sync(void) {
+
+    static t_eos_pattern pattern;
+    t_eos_sync sync;
+    uint32_t ctx_calls = 0;
+
+    eos_patch_defaults(&pattern);
+    eos_sync_init(&sync, _sync_sink, &ctx_calls);
+
+    pattern.part[2].p[EOS_P_CUTOFF] = 512;
+    g_sync_calls = 0;
+
+    check(eos_sync_part(&sync, &pattern, 2) == EOS_PART_PARAM_COUNT,
+          "sync sends every part param", __LINE__);
+    check(g_sync_calls == EOS_PART_PARAM_COUNT, "sink saw every param", __LINE__);
+    check(g_sync_index == ((2u << 8) | (EOS_PART_PARAM_COUNT - 1)),
+          "sync packs the part index", __LINE__);
+    check(ctx_calls == EOS_PART_PARAM_COUNT, "sink context passed", __LINE__);
+
+    /* A single parameter reaches the right slot with the right value. */
+    g_sync_calls = 0;
+    eos_sync_part(&sync, &pattern, 1);
+    check(g_sync_calls == EOS_PART_PARAM_COUNT, "part 1 synced", __LINE__);
+
+    g_sync_calls = 0;
+    check(eos_sync_all(&sync, &pattern) ==
+              (uint32_t)EOS_PART_COUNT * EOS_PART_PARAM_COUNT,
+          "sync all parts", __LINE__);
+    check(g_sync_calls == (uint32_t)EOS_PART_COUNT * EOS_PART_PARAM_COUNT,
+          "sink saw all parts", __LINE__);
+
+    /* Master parameters map onto the master effect slots. */
+    pattern.master[EOS_M_FX_TYPE] = EOS_FX_DELAY;
+    pattern.master[EOS_M_FX_MIX] = 600;
+    g_sync_calls = 0;
+
+    check(eos_sync_master(&sync, &pattern) == 5, "five master params", __LINE__);
+    check(g_sync_index == EOS_DSP_MFX_C_PARAM, "last master slot", __LINE__);
+
+    g_sync_calls = 0;
+    eos_sync_master(&sync, &pattern);
+    (void)g_sync_calls;
+
+    /* Values above the engine range are clamped, not wrapped. */
+    pattern.part[0].p[EOS_P_AMP_LEVEL] = 5000;
+    {
+        t_eos_sync probe;
+
+        g_probe_index = EOS_P_AMP_LEVEL;
+        g_probe_value = 0;
+        eos_sync_init(&probe, _probe_sink, 0);
+        eos_sync_part(&probe, &pattern, 0);
+        check(g_probe_value == EOS_PARAM_MAX, "clamped value", __LINE__);
+    }
+
+    /* A missing sink must not crash or claim work. */
+    eos_sync_init(&sync, 0, 0);
+    check(eos_sync_part(&sync, &pattern, 0) == 0, "no sink no work", __LINE__);
+    check(eos_sync_all(&sync, &pattern) == 0, "no sink no work all", __LINE__);
+    check(eos_sync_master(&sync, &pattern) == 0, "no sink no master", __LINE__);
+}
+
+#define TEST_RAM_SLOTS 2
+#define TEST_RAM_SIZE (96 * 1024)
+
+struct t_eos_file {
+    uint8_t slot;
+};
+
+typedef struct {
+    uint32_t length;
+    uint32_t pos;
+    bool used;
+    uint8_t data[TEST_RAM_SIZE];
+} t_ram_slot;
+
+static t_ram_slot g_ram[TEST_RAM_SLOTS];
+
+static uint8_t _ram_slot_of(const char *path) {
+
+    int slot = ((path[9] - '0') * 100) + ((path[10] - '0') * 10) +
+               (path[11] - '0');
+
+    return (uint8_t)(slot % TEST_RAM_SLOTS);
+}
+
+static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
+
+    static struct t_eos_file file;
+    uint8_t slot = _ram_slot_of(path);
+
+    (void)ctx;
+
+    if (write) {
+        g_ram[slot].length = 0;
+    } else if (!g_ram[slot].used) {
+        return NULL;
+    }
+
+    if (write) {
+        g_ram[slot].used = true;
+    }
+
+    g_ram[slot].pos = 0;
+    file.slot = slot;
+
+    return &file;
+}
+
+static int _ram_read(t_eos_file *file, uint8_t *data, uint32_t length) {
+
+    t_ram_slot *slot = &g_ram[file->slot];
+
+    if ((slot->pos + length) > slot->length) {
+        return -1;
+    }
+
+    memcpy(data, &slot->data[slot->pos], length);
+    slot->pos += length;
+
+    return 0;
+}
+
+static int _ram_write(t_eos_file *file, const uint8_t *data, uint32_t length) {
+
+    t_ram_slot *slot = &g_ram[file->slot];
+
+    if ((slot->pos + length) > TEST_RAM_SIZE) {
+        return -1;
+    }
+
+    memcpy(&slot->data[slot->pos], data, length);
+    slot->pos += length;
+
+    if (slot->pos > slot->length) {
+        slot->length = slot->pos;
+    }
+
+    return 0;
+}
+
+static int _ram_close(t_eos_file *file) {
+
+    (void)file;
+
+    return 0;
+}
+
+static bool _ram_exists(void *ctx, const char *path) {
+
+    (void)ctx;
+
+    return g_ram[_ram_slot_of(path)].used;
+}
+
+static int _ram_remove(void *ctx, const char *path) {
+
+    (void)ctx;
+
+    g_ram[_ram_slot_of(path)].used = false;
+    g_ram[_ram_slot_of(path)].length = 0;
+
+    return 0;
+}
+
+static void test_storage(void) {
+
+    static t_eos_pattern saved;
+    static t_eos_pattern loaded;
+    static const t_eos_storage storage = {
+        "ram",   _ram_open,  _ram_read, _ram_write,
+        _ram_close, _ram_exists, _ram_remove,
+    };
+
+    eos_patch_defaults(&saved);
+    saved.bpm = 143;
+    saved.part[3].p[EOS_P_CUTOFF] = 700;
+    saved.pattern[3].length = 32;
+    saved.pattern[3].steps[5].flags |= EOS_STEP_ACTIVE;
+
+    check(eos_storage_save_pattern(&storage, 0, 7, &saved) == 0,
+          "pattern saves", __LINE__);
+    check(eos_storage_has_pattern(&storage, 0, 7), "pattern exists", __LINE__);
+
+    memset(&loaded, 0, sizeof(loaded));
+    check(eos_storage_load_pattern(&storage, 0, 7, &loaded) == 0,
+          "pattern loads", __LINE__);
+    check(loaded.bpm == 143, "bpm survives", __LINE__);
+    check(loaded.part[3].p[EOS_P_CUTOFF] == 700, "param survives", __LINE__);
+    check(loaded.pattern[3].length == 32, "length survives", __LINE__);
+    check((loaded.pattern[3].steps[5].flags & EOS_STEP_ACTIVE) != 0,
+          "step survives", __LINE__);
+
+    check(!eos_storage_has_pattern(&storage, 0, 6), "empty slot empty", __LINE__);
+    check(eos_storage_load_pattern(&storage, 0, 6, &loaded) < 0,
+          "missing slot refused", __LINE__);
+    check(eos_storage_erase_pattern(&storage, 0, 7) == 0, "erase works", __LINE__);
+    check(!eos_storage_has_pattern(&storage, 0, 7), "erased slot empty", __LINE__);
+
+    /* Sample sources live beside the patterns. */
+    {
+        char path[EOS_STORAGE_PATH_LEN];
+
+        eos_storage_sample_path(path, sizeof(path), 7);
+        check(strcmp(path, "/EOS/SMP_007.wav") == 0, "sample path", __LINE__);
+
+        eos_storage_sample_path(path, sizeof(path), 249);
+        check(strcmp(path, "/EOS/SMP_249.wav") == 0, "sample path 249", __LINE__);
+    }
+
+    /* A bad backend is refused rather than dereferenced. */
+    check(eos_storage_save_pattern(NULL, 0, 0, &saved) < 0, "no backend", __LINE__);
+    check(eos_storage_load_pattern(NULL, 0, 0, &loaded) < 0, "no backend load",
+          __LINE__);
+}
+
+static void test_live(void) {
+
+    t_eos_live_ring ring;
+    t_eos_live_entry out[4];
+    uint8_t i;
+
+    eos_live_init(&ring);
+    check(eos_live_pending(&ring) == 0, "live ring empty", __LINE__);
+
+    check(eos_live_note_on(&ring, 3, 60, 100), "note on queued", __LINE__);
+    check(eos_live_pending(&ring) == 1, "one pending", __LINE__);
+
+    /* Velocity zero is a release, not a silent note. */
+    check(eos_live_note_on(&ring, 3, 60, 0), "vel 0 is a release", __LINE__);
+    check(eos_live_pending(&ring) == 2, "release queued", __LINE__);
+
+    check(eos_live_drain(&ring, out, 1) == 1, "drain one", __LINE__);
+    check(out[0].on == 1, "first is note on", __LINE__);
+    check(out[0].part == 3, "part kept", __LINE__);
+    check(out[0].note == 60, "note kept", __LINE__);
+    check(out[0].vel == 100, "velocity kept", __LINE__);
+
+    check(eos_live_drain(&ring, out, 4) == 1, "drain rest", __LINE__);
+    check(out[0].on == 0, "second is release", __LINE__);
+    check(eos_live_drain(&ring, out, 4) == 0, "drained", __LINE__);
+
+    /* Overflow drops the newest event instead of a waiting release. */
+    for (i = 0; i < EOS_LIVE_RING; i++) {
+        check(eos_live_note_off(&ring, 0, (uint8_t)i), "queue release", __LINE__);
+    }
+    check(eos_live_pending(&ring) == EOS_LIVE_RING, "ring full", __LINE__);
+    check(!eos_live_note_on(&ring, 0, 1, 1), "full ring refuses", __LINE__);
+
+    check(eos_live_drain(&ring, out, 4) == 4, "drain capped", __LINE__);
+    check(out[0].note == 0, "order kept", __LINE__);
+
+    check(!eos_live_note_on(&ring, EOS_PART_COUNT, 1, 1),
+          "bad part refused", __LINE__);
+    check(!eos_live_note_on(&ring, 0, 200, 1), "bad note refused", __LINE__);
+
+    /* Pads are chromatic from C3. */
+    check(eos_ui_note_of(0) == 48, "pad 1 is C3", __LINE__);
+    check(eos_ui_note_of(15) == 63, "pad 16 is D#4", __LINE__);
+
+    /* Keys without latch: press sounds, release stops. */
+    {
+        static t_eos_pattern pattern;
+        t_eos_ui ui;
+        uint8_t note = 0;
+        bool on = false;
+
+        eos_ui_init(&ui);
+        eos_patch_defaults(&pattern);
+
+        check(eos_ui_key(&ui, 4, true, &note, &on), "key press is an event",
+              __LINE__);
+        check(on && (note == 52), "press starts the right note", __LINE__);
+        check(eos_ui_key(&ui, 4, false, &note, &on), "release is an event",
+              __LINE__);
+        check(!on, "release stops the note", __LINE__);
+
+        /* Latch: the release is swallowed, the second press stops it. */
+        eos_ui_button(&ui, &pattern, EOS_BTN_CHORD, true);
+        check(ui.chord_latch, "chord latches", __LINE__);
+
+        check(eos_ui_key(&ui, 7, true, &note, &on), "latched press", __LINE__);
+        check(on && (note == 55), "latched note", __LINE__);
+        check(!eos_ui_key(&ui, 7, false, &note, &on),
+              "release swallowed while latched", __LINE__);
+        check(eos_ui_key(&ui, 7, true, &note, &on), "second press releases",
+              __LINE__);
+        check(!on, "second press sends note off", __LINE__);
+
+        eos_ui_button(&ui, &pattern, EOS_BTN_CHORD, true);
+        check(!ui.chord_latch, "chord toggles off", __LINE__);
+    }
+}
+
+static uint32_t g_up_chunks;
+static uint32_t g_up_bytes;
+static uint32_t g_up_address;
+static uint32_t g_up_allow = 0xffffffffu;
+
+static bool _upload_sink(void *ctx, uint32_t address, const uint32_t *words,
+                         uint16_t count) {
+
+    (void)ctx;
+    (void)words;
+
+    if (g_up_chunks >= g_up_allow) {
+        return false;
+    }
+
+    g_up_chunks++;
+    g_up_bytes += (uint32_t)count * 4u;
+    g_up_address = address;
+
+    return true;
+}
+
+static void test_sample(void) {
+
+    static int16_t pcm[3000];
+    uint8_t bytes[sizeof(t_eos_sample_header)];
+    t_eos_sample_header header;
+    t_eos_sample_header parsed;
+    t_eos_sample sample;
+    uint32_t i;
+
+    for (i = 0; i < 3000; i++) {
+        pcm[i] = (int16_t)(i * 7);
+    }
+
+    memset(&header, 0, sizeof(header));
+    header.magic = EOS_SAMPLE_MAGIC;
+    header.version = EOS_SAMPLE_VERSION;
+    header.channels = 1;
+    header.root_note = 60;
+    header.rate = 48000;
+    header.frames = 3000;
+    header.loop_start = 100;
+    header.loop_end = 2900;
+    header.crc = eos_sample_crc(pcm, 3000);
+    memcpy(header.name, "KICK", 4);
+
+    check(sizeof(t_eos_sample_header) == 44, "header is 44 bytes", __LINE__);
+    check(eos_sample_header_write(bytes, sizeof(bytes), &header) == 44,
+          "header writes", __LINE__);
+    check(eos_sample_header_read(bytes, sizeof(bytes), &parsed) == 0,
+          "header reads", __LINE__);
+    check(parsed.magic == header.magic, "magic survives", __LINE__);
+    check(parsed.frames == 3000, "frames survive", __LINE__);
+    check(parsed.rate == 48000, "rate survives", __LINE__);
+    check(memcmp(parsed.name, "KICK", 4) == 0, "name survives", __LINE__);
+
+    sample.header = parsed;
+    sample.pcm = pcm;
+    sample.samples = 3000;
+    check(eos_sample_verify(&sample), "crc verifies", __LINE__);
+
+    parsed.crc ^= 1u;
+    sample.header = parsed;
+    check(!eos_sample_verify(&sample), "bad crc rejected", __LINE__);
+    parsed.crc ^= 1u;
+
+    /* Header validation rejects what the engine cannot play. */
+    bytes[0] = 0;
+    check(eos_sample_header_read(bytes, sizeof(bytes), &parsed) == -2,
+          "bad magic", __LINE__);
+
+    eos_sample_header_write(bytes, sizeof(bytes), &header);
+    header.channels = 3;
+    eos_sample_header_write(bytes, sizeof(bytes), &header);
+    check(eos_sample_header_read(bytes, sizeof(bytes), &parsed) == -4,
+          "bad channels", __LINE__);
+
+    header.channels = 1;
+    header.frames = 0;
+    eos_sample_header_write(bytes, sizeof(bytes), &header);
+    check(eos_sample_header_read(bytes, sizeof(bytes), &parsed) == -5,
+          "no frames", __LINE__);
+
+    header.frames = 3000;
+    header.loop_end = 4000;
+    eos_sample_header_write(bytes, sizeof(bytes), &header);
+    check(eos_sample_header_read(bytes, sizeof(bytes), &parsed) == -6,
+          "loop past end", __LINE__);
+
+    /* Upload: 3000 samples is 6000 bytes, in 4096 and 1904 byte chunks. */
+    g_up_chunks = 0;
+    g_up_bytes = 0;
+    g_up_allow = 0xffffffffu;
+    check(eos_sample_upload(_upload_sink, 0, 0x100000, pcm, 3000) == 6000,
+          "upload covers the sample", __LINE__);
+    check(g_up_chunks == 2, "two chunks", __LINE__);
+    check(g_up_bytes == 6000, "chunk bytes add up", __LINE__);
+    check(g_up_address == 0x101000, "second chunk address", __LINE__);
+
+    /* An odd sample count is padded to a whole word. */
+    g_up_chunks = 0;
+    check(eos_sample_upload(_upload_sink, 0, 0x200000, pcm, 3) == 8,
+          "odd count padded", __LINE__);
+    check(g_up_chunks == 1, "one padded chunk", __LINE__);
+
+    /* A refused chunk stops the upload where it is. */
+    g_up_chunks = 0;
+    g_up_allow = 1;
+    check(eos_sample_upload(_upload_sink, 0, 0x300000, pcm, 3000) == 4096,
+          "refused chunk stops upload", __LINE__);
+    check(g_up_chunks == 1, "only one chunk accepted", __LINE__);
+
+    g_up_allow = 0xffffffffu;
+    check(eos_sample_upload(_upload_sink, 0, 0x300000 + 4096, pcm + 2048,
+                            952) == 1904,
+          "upload resumes", __LINE__);
+}
+
+static void test_sample_bank(void) {
+
+    static t_eos_sample_bank bank;
+    static int16_t mono[16];
+    static int16_t stereo[16];
+    uint32_t i;
+
+    for (i = 0; i < 16; i++) {
+        mono[i] = (int16_t)(i * 1000);
+    }
+
+    for (i = 0; i < 8; i++) {
+        stereo[i * 2] = (int16_t)(i * 1000);
+        stereo[(i * 2) + 1] = (int16_t)(-(int16_t)i * 1000);
+    }
+
+    eos_sample_bank_init(&bank);
+    check(!eos_sample_bank_used(&bank, 0), "bank starts empty", __LINE__);
+
+    check(eos_sample_bank_set(&bank, 0, mono, 16, 48000, 4, 12, 1, 60),
+          "slot set", __LINE__);
+    check(eos_sample_bank_used(&bank, 0), "slot used", __LINE__);
+
+    check(fabsf(eos_sample_bank_read(&bank, 0, 0, 0.0f, false)) < 1e-6f,
+          "first frame", __LINE__);
+    check(fabsf(eos_sample_bank_read(&bank, 0, 0, 2.5f, false) -
+                (2500.0f / 32768.0f)) < 1e-4f,
+          "interpolates between frames", __LINE__);
+
+    /* Looping wraps inside the loop points: 13 is 5 in a 4..12 loop. */
+    check(fabsf(eos_sample_bank_read(&bank, 0, 0, 13.0f, true) -
+                (5000.0f / 32768.0f)) < 1e-4f,
+          "loop wraps", __LINE__);
+    check(eos_sample_bank_read(&bank, 0, 0, 20.0f, false) == 0.0f,
+          "past the end is silent", __LINE__);
+
+    /* Zero loop end means the whole sample loops. */
+    check(eos_sample_bank_set(&bank, 1, mono, 16, 48000, 0, 0, 1, 60),
+          "open loop set", __LINE__);
+    check(fabsf(eos_sample_bank_read(&bank, 1, 0, 15.5f, true)) > 1e-4f,
+          "open loop reads", __LINE__);
+
+    /* Geometry that would read another sample is refused. */
+    check(!eos_sample_bank_set(&bank, 2, mono, 16, 48000, 10, 5, 1, 60),
+          "loop inverted refused", __LINE__);
+    check(!eos_sample_bank_set(&bank, 2, mono, 16, 48000, 0, 17, 1, 60),
+          "loop past end refused", __LINE__);
+    check(!eos_sample_bank_set(&bank, 2, mono, 0, 48000, 0, 0, 1, 60),
+          "empty sample refused", __LINE__);
+    check(!eos_sample_bank_set(&bank, 2, mono, 16, 48000, 0, 16, 3, 60),
+          "bad channels refused", __LINE__);
+
+    /* Stereo keeps its channels apart. */
+    check(eos_sample_bank_set(&bank, 3, stereo, 8, 48000, 0, 8, 2, 60),
+          "stereo set", __LINE__);
+    check(fabsf(eos_sample_bank_read(&bank, 3, 0, 4.0f, false) -
+                (4000.0f / 32768.0f)) < 1e-4f,
+          "left channel", __LINE__);
+    check(fabsf(eos_sample_bank_read(&bank, 3, 1, 4.0f, false) +
+                (4000.0f / 32768.0f)) < 1e-4f,
+          "right channel", __LINE__);
+
+    eos_sample_bank_clear(&bank, 0);
+    check(!eos_sample_bank_used(&bank, 0), "slot cleared", __LINE__);
+    check(!eos_sample_bank_used(&bank, EOS_SAMPLE_BANK_SLOTS),
+          "slot range checked", __LINE__);
+    check(eos_sample_bank_read(&bank, 0, 0, 0.0f, false) == 0.0f,
+          "empty slot silent", __LINE__);
+}
+
+static void test_sample_arena(void) {
+
+    static t_eos_sample_registry registry;
+    static t_eos_sample_bank bank;
+    static int16_t arena[4096];
+    t_eos_sample_header header;
+    uint32_t first;
+    uint32_t second;
+    uint32_t i;
+
+    memset(&header, 0, sizeof(header));
+    header.magic = EOS_SAMPLE_MAGIC;
+    header.version = EOS_SAMPLE_VERSION;
+    header.channels = 1;
+    header.rate = 48000;
+    header.frames = 100;
+    header.loop_end = 100;
+    header.root_note = 60;
+
+    check(eos_sample_bytes(&header) == 200, "bytes are word aligned",
+          __LINE__);
+
+    eos_sample_registry_init(&registry);
+    check(registry.seq == 1, "init bumps the sequence", __LINE__);
+
+    first = eos_sample_arena_alloc(&registry, 200);
+    check(first == 4, "first sample starts after the guard word", __LINE__);
+    check(eos_sample_register(&registry, 0, &header, first), "registers",
+          __LINE__);
+    check(registry.seq == 2, "register bumps the sequence", __LINE__);
+
+    second = eos_sample_arena_alloc(&registry, 200);
+    check(second == 204, "second sample packs after the first", __LINE__);
+
+    /* Freeing the first sample lets the next one reuse the gap. */
+    eos_sample_unregister(&registry, 0);
+    check(eos_sample_arena_alloc(&registry, 200) == 4, "gap is reused",
+          __LINE__);
+
+    check(eos_sample_arena_alloc(&registry, EOS_SAMPLE_ARENA_BYTES) == 0,
+          "oversize refused", __LINE__);
+    check(!eos_sample_register(&registry, 0, &header, 0), "offset 0 refused",
+          __LINE__);
+    check(!eos_sample_register(&registry, 0, &header, EOS_SAMPLE_ARENA_BYTES),
+          "past the arena refused", __LINE__);
+
+    /* Bank rebuilding reads the PCM at its offset in the arena. */
+    eos_sample_registry_init(&registry);
+    header.frames = 16;
+    header.loop_end = 16;
+
+    for (i = 0; i < 16; i++) {
+        arena[2 + i] = (int16_t)(i * 1000);
+    }
+
+    check(eos_sample_register(&registry, 5, &header, 4), "register at offset 4",
+          __LINE__);
+
+    eos_sample_bank_init(&bank);
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 1,
+          "one slot applied", __LINE__);
+    check(eos_sample_bank_used(&bank, 5), "applied slot is used", __LINE__);
+    check(fabsf(eos_sample_bank_read(&bank, 5, 0, 3.0f, false) -
+                (3000.0f / 32768.0f)) < 1e-4f,
+          "applied slot reads its PCM", __LINE__);
+    check(!eos_sample_bank_used(&bank, 0), "unused slot stays empty", __LINE__);
+}
+
+typedef struct {
+    const uint8_t *data;
+    uint32_t length;
+    uint32_t pos;
+} t_mem_source;
+
+static int _mem_read(void *ctx, uint8_t *out, uint32_t length) {
+
+    t_mem_source *source = (t_mem_source *)ctx;
+
+    if ((source->pos + length) > source->length) {
+        return -1;
+    }
+
+    memcpy(out, &source->data[source->pos], length);
+    source->pos += length;
+
+    return 0;
+}
+
+static void _put_le16(uint8_t *out, uint16_t value) {
+
+    out[0] = (uint8_t)(value & 0xff);
+    out[1] = (uint8_t)((value >> 8) & 0xff);
+}
+
+static void _put_le32(uint8_t *out, uint32_t value) {
+
+    out[0] = (uint8_t)(value & 0xff);
+    out[1] = (uint8_t)((value >> 8) & 0xff);
+    out[2] = (uint8_t)((value >> 16) & 0xff);
+    out[3] = (uint8_t)((value >> 24) & 0xff);
+}
+
+static uint32_t _make_wav(uint8_t *out, uint32_t frames, uint8_t channels,
+                          uint8_t bits, uint32_t extra_chunk) {
+
+    uint32_t data_bytes = frames * channels * 2u;
+    uint32_t total = 12u + 24u + data_bytes + extra_chunk;
+    uint32_t pos = 0;
+    uint32_t i;
+
+    memcpy(&out[pos], "RIFF", 4);
+    _put_le32(&out[pos + 4], total - 8u);
+    memcpy(&out[pos + 8], "WAVE", 4);
+    pos += 12;
+
+    memcpy(&out[pos], "fmt ", 4);
+    _put_le32(&out[pos + 4], 16);
+    _put_le16(&out[pos + 8], 1);
+    _put_le16(&out[pos + 10], channels);
+    _put_le32(&out[pos + 12], 48000);
+    _put_le32(&out[pos + 16], 48000u * channels * 2u);
+    _put_le16(&out[pos + 20], (uint16_t)(channels * 2u));
+    _put_le16(&out[pos + 22], bits);
+    pos += 24;
+
+    if (extra_chunk != 0) {
+        memcpy(&out[pos], "LIST", 4);
+        _put_le32(&out[pos + 4], extra_chunk - 8u);
+        memset(&out[pos + 8], 0, extra_chunk - 8u);
+        pos += extra_chunk;
+    }
+
+    memcpy(&out[pos], "data", 4);
+    _put_le32(&out[pos + 4], data_bytes);
+    pos += 8;
+
+    for (i = 0; i < data_bytes; i += 2u) {
+        _put_le16(&out[pos + i], (uint16_t)((i / 2u) * 11u));
+    }
+
+    return pos + data_bytes;
+}
+
+static uint32_t g_wav_sent_bytes;
+static uint32_t g_wav_words;
+static uint32_t g_wav_first_word;
+
+static bool _wav_sink(void *ctx, uint32_t address, const uint32_t *words,
+                      uint16_t count) {
+
+    (void)ctx;
+    (void)address;
+
+    if (g_wav_words == 0) {
+        g_wav_first_word = words[0];
+    }
+
+    g_wav_words += count;
+    g_wav_sent_bytes += (uint32_t)count * 4u;
+
+    return true;
+}
+
+static void test_wav(void) {
+
+    static uint8_t wav[4096];
+    static int16_t pcm[1000];
+    t_mem_source source;
+    t_eos_wav_info info;
+    t_eos_sample_header header;
+    uint32_t length;
+    uint32_t i;
+
+    length = _make_wav(wav, 1000, 1, 16, 0);
+    check(length == 44u + 2000u, "canonical wav size", __LINE__);
+
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+
+    check(eos_wav_parse(_mem_read, &source, &info) == 0, "wav parses", __LINE__);
+    check(info.rate == 48000, "rate", __LINE__);
+    check(info.channels == 1, "channels", __LINE__);
+    check(info.frames == 1000, "frames", __LINE__);
+    check(info.data_bytes == 2000, "data bytes", __LINE__);
+
+    /* A LIST chunk before the data must be skipped, not mistaken for PCM. */
+    length = _make_wav(wav, 100, 1, 16, 18);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == 0, "list chunk skipped",
+          __LINE__);
+    check(info.frames == 100, "frames after list", __LINE__);
+
+    /* Formats the engine cannot play are refused. */
+    length = _make_wav(wav, 100, 1, 8, 0);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == -5, "8 bit refused",
+          __LINE__);
+
+    length = _make_wav(wav, 100, 3, 16, 0);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == -5, "3 channels refused",
+          __LINE__);
+
+    wav[0] = 'X';
+    length = _make_wav(wav, 100, 1, 16, 0);
+    wav[0] = 'X';
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == -3, "bad riff refused",
+          __LINE__);
+
+    /* Import streams the PCM and produces a header that matches it. */
+    length = _make_wav(wav, 1000, 1, 16, 0);
+
+    for (i = 0; i < 1000; i++) {
+        pcm[i] = (int16_t)((uint16_t)(i * 11u));
+    }
+
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    g_wav_words = 0;
+    g_wav_sent_bytes = 0;
+
+    check(eos_wav_import(_mem_read, &source, _wav_sink, 0, 0x1000, 0, "wav",
+                         &header) == 2000,
+          "import reports bytes", __LINE__);
+    check(header.frames == 1000, "import frames", __LINE__);
+    check(header.channels == 1, "import channels", __LINE__);
+    check(header.rate == 48000, "import rate", __LINE__);
+    check(header.crc == eos_sample_crc(pcm, 1000), "import crc", __LINE__);
+    check(g_wav_sent_bytes == 2000, "sink bytes", __LINE__);
+    check(g_wav_words == 500, "sink words", __LINE__);
+    check((g_wav_first_word & 0xffffu) == 0u, "first sample packed", __LINE__);
+    check((g_wav_first_word >> 16) == 11u, "second sample packed", __LINE__);
+
+    /* A byte budget truncates the import. */
+    source.pos = 0;
+    g_wav_words = 0;
+    check(eos_wav_import(_mem_read, &source, _wav_sink, 0, 0x2000, 800, "wav",
+                         &header) == 800,
+          "import respects budget", __LINE__);
+    check(header.frames == 400, "budget frames", __LINE__);
+}
+
+static void _seek_cb(void *user, uint8_t part, uint8_t step, uint8_t note,
+                     uint8_t vel, uint32_t gate, uint8_t flags,
+                     uint8_t instance, uint8_t instances) {
+
+    (void)user;
+    (void)part;
+    (void)step;
+    (void)note;
+    (void)vel;
+    (void)gate;
+    (void)flags;
+    (void)instance;
+    (void)instances;
+}
+
+static void test_seek(void) {
+
+    static t_eos_dsp_pattern pattern;
+    static t_eos_shared shared;
+    t_eos_playhead playhead;
+    t_eos_playhead_state state;
+    t_eos_publish publish;
+
+    memset(&pattern, 0, sizeof(pattern));
+    pattern.seq = 1;
+    pattern.tempo_milli = 120000;
+    pattern.gate_mask = 0xffff;
+    pattern.parts[0].length = 16;
+
+    memset(&state, 0, sizeof(state));
+    memset(&shared, 0, sizeof(shared));
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_set_state(&playhead, &state);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    eos_playhead_advance(&playhead, FRAMES_PER_STEP_120, _seek_cb, 0);
+    check(state.step == 1, "one step played", __LINE__);
+
+    /* The part index is published when the step begins, not when it ends. */
+    eos_playhead_advance(&playhead, 1, _seek_cb, 0);
+    check(state.part_step[0] == 1, "part followed", __LINE__);
+
+    /* A jump lands on the next boundary, and the part index follows. */
+    eos_playhead_seek(&playhead, 64);
+    eos_playhead_advance(&playhead, FRAMES_PER_STEP_120, _seek_cb, 0);
+    eos_playhead_advance(&playhead, 1, _seek_cb, 0);
+    check(state.step == 64, "seek lands where asked", __LINE__);
+    check(state.part_step[0] == 0, "part index wraps with the jump", __LINE__);
+
+    /* A step already in flight finishes before the jump. */
+    eos_playhead_seek(&playhead, 96);
+    eos_playhead_advance(&playhead, FRAMES_PER_STEP_120 / 2u, _seek_cb, 0);
+    check(state.step == 64, "half a step does not jump", __LINE__);
+    eos_playhead_advance(&playhead, FRAMES_PER_STEP_120, _seek_cb, 0);
+    eos_playhead_advance(&playhead, 1, _seek_cb, 0);
+    check(state.step == 96, "jump waits for the boundary", __LINE__);
+
+    /* The CPU requests a jump through the control block. */
+    eos_publish_init(&publish, &shared);
+    eos_publish_seek(&publish, 32);
+    check(shared.control.seek_step == 32, "seek step published", __LINE__);
+    check(shared.control.seek_seq == 1, "seek sequence bumped", __LINE__);
+    eos_publish_seek(&publish, 48);
+    check(shared.control.seek_seq == 2, "seek sequence increments", __LINE__);
+}
+
+static void test_modulation(void) {
+
+    static t_eos_pattern pattern;
+    static t_eos_shared shared;
+    t_eos_mod_matrix matrix;
+    t_eos_publish publish;
+    int16_t sources[EOS_SRC_COUNT];
+
+    /* A slot only sum s into its own destination. */
+    eos_mod_init(&matrix);
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024),
+          "slot set", __LINE__);
+
+    memset(sources, 0, sizeof(sources));
+    sources[EOS_SRC_LFO1] = 1024;
+
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "lfo opens the filter", __LINE__);
+    check(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL) == 0,
+          "other destinations untouched", __LINE__);
+
+    sources[EOS_SRC_LFO1] = -1024;
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) < 0,
+          "negative lfo closes it", __LINE__);
+
+    /* Depth scales the offset, and a disabled slot does nothing. */
+    sources[EOS_SRC_LFO1] = 1024;
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 512),
+          "depth changed", __LINE__);
+
+    {
+        int32_t full;
+        int32_t half;
+
+        eos_mod_set_slot(&matrix, 1, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024);
+        full = eos_mod_sum(&matrix, sources, EOS_P_CUTOFF);
+        eos_mod_set_slot(&matrix, 1, EOS_SRC_NONE, 0, 0);
+        half = eos_mod_sum(&matrix, sources, EOS_P_CUTOFF);
+
+        check(half < full, "less depth is less offset", __LINE__);
+        check(half > 0, "half depth still moves", __LINE__);
+    }
+
+    /* The matrices reach the DSP through the shared block. */
+    memset(&shared, 0, sizeof(shared));
+    eos_patch_defaults(&pattern);
+    eos_mod_set_slot(&pattern.part[3].mod, 0, EOS_SRC_LFO2, EOS_P_CUTOFF,
+                     800);
+
+    eos_publish_init(&publish, &shared);
+    eos_publish_mod(&publish, &pattern);
+
+    check(shared.mods.seq == 1, "mod publish bumps the sequence", __LINE__);
+    check(shared.mods.part[3].slot[0].source == EOS_SRC_LFO2,
+          "source published", __LINE__);
+    check(shared.mods.part[3].slot[0].dest == EOS_P_CUTOFF,
+          "destination published", __LINE__);
+    check(shared.mods.part[3].slot[0].depth == 800, "depth published", __LINE__);
+
+    eos_publish_mod(&publish, &pattern);
+    check(shared.mods.seq == 2, "mod publish increments", __LINE__);
+}
+
+static void test_mod_sources(void) {
+
+    static t_eos_mod_matrix matrix;
+    int16_t sources[EOS_SRC_COUNT];
+
+    check(eos_mod_velocity_source(0) == 0, "zero velocity is silent source",
+          __LINE__);
+    check(eos_mod_velocity_source(127) == EOS_MOD_VALUE_MAX,
+          "full velocity is full source", __LINE__);
+    check(eos_mod_velocity_source(200) == EOS_MOD_VALUE_MAX,
+          "velocity clamps", __LINE__);
+    check(eos_mod_velocity_source(64) > 400 &&
+              eos_mod_velocity_source(64) < 600,
+          "half velocity is about half", __LINE__);
+
+    check(eos_mod_keytrack_source(60) == 0, "C4 is the key track centre",
+          __LINE__);
+    check(eos_mod_keytrack_source(72) > 0, "higher notes track up", __LINE__);
+    check(eos_mod_keytrack_source(48) < 0, "lower notes track down", __LINE__);
+    check(eos_mod_keytrack_source(127) == EOS_MOD_VALUE_MAX,
+          "key track clamps at the top", __LINE__);
+
+    /* A velocity slot on the level makes a soft note quieter than a hard one. */
+    eos_mod_init(&matrix);
+    eos_mod_set_slot(&matrix, 0, EOS_SRC_VELOCITY, EOS_P_AMP_LEVEL, 1024);
+
+    memset(sources, 0, sizeof(sources));
+    sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(40);
+
+    check(eos_mod_amp_gain(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL)) >
+              1.0f,
+          "soft note still gains", __LINE__);
+
+    sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(127);
+    check(eos_mod_amp_gain(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL)) >
+              1.5f,
+          "hard note gains more", __LINE__);
+}
+
+static void test_mod_scaling(void) {
+
+    float scale;
+    float gain;
+
+    check(eos_mod_pitch_scale(0) == 1.0f, "zero pitch offset is unity",
+          __LINE__);
+
+    scale = eos_mod_pitch_scale(EOS_PARAM_MAX);
+    check(scale > 1.0f, "positive pitch offset rises", __LINE__);
+    check(scale <= 4.0f, "pitch scale is clamped", __LINE__);
+
+    scale = eos_mod_pitch_scale(-EOS_PARAM_MAX);
+    check(scale < 1.0f, "negative pitch offset falls", __LINE__);
+    check(scale >= 0.25f, "downward clamp", __LINE__);
+
+    /* A quarter of the range is 12 semitones, one octave. */
+    scale = eos_mod_pitch_scale(EOS_PARAM_MAX / 4);
+    check(scale > 1.9f && scale < 2.1f, "a quarter is one octave", __LINE__);
+
+    check(eos_mod_amp_gain(0) == 1.0f, "zero amp offset is unity", __LINE__);
+    check(eos_mod_amp_gain(EOS_PARAM_MAX) == 2.0f, "full amp offset doubles",
+          __LINE__);
+    check(eos_mod_amp_gain(-EOS_PARAM_MAX) == 0.0f, "full negative silences",
+          __LINE__);
+    gain = eos_mod_amp_gain(-EOS_PARAM_MAX / 2);
+    check(gain > 0.4f && gain < 0.6f, "half negative is half gain", __LINE__);
+}
+
+static void test_sample_range(void) {
+
+    static t_eos_sample_bank bank;
+    static int16_t pcm[64];
+    uint8_t i;
+
+    eos_sample_bank_init(&bank);
+
+    for (i = 0; i < 64; i++) {
+        pcm[i] = (int16_t)(i * 100);
+    }
+
+    check(eos_sample_bank_set(&bank, 0, pcm, 64, 44100, 0, 0, 1, 60),
+          "bank takes the sample", __LINE__);
+
+    /* A trimmed range reads inside itself and wraps at its own loop points. */
+    {
+        float a = eos_sample_bank_read_range(&bank, 0, 0, 10.0f, 10u, 20u,
+                                            false);
+        float b = eos_sample_bank_read_range(&bank, 0, 0, 30.0f, 10u, 20u,
+                                            true);
+        float c = eos_sample_bank_read_range(&bank, 0, 0, 25.0f, 10u, 20u,
+                                            false);
+
+        check(a != 0.0f, "inside the range reads", __LINE__);
+        check(c == 0.0f, "past the trimmed end is silent", __LINE__);
+        check(b == a, "looping wraps to the same value", __LINE__);
+    }
+
+    /* Empty ranges and unused slots stay silent. */
+    check(eos_sample_bank_read_range(&bank, 0, 0, 5.0f, 10u, 10u, true) ==
+              0.0f,
+          "empty range is silent", __LINE__);
+    check(eos_sample_bank_read_range(&bank, 1, 0, 5.0f, 0u, 10u, true) ==
+              0.0f,
+          "unused slot is silent", __LINE__);
+}
+
+static void test_lock_clipboard(void) {
+
+    static t_eos_pattern pattern;
+    t_eos_ui ui;
+
+    eos_patch_defaults(&pattern);
+    eos_ui_init(&ui);
+
+    ui.layer = EOS_LAYER_SEQUENCER;
+    ui.part = 0;
+    ui.lock_focus = true;
+    ui.lock_step = 1;
+
+    check(!eos_ui_lock_copy(&ui, &pattern), "an empty step copies nothing",
+          __LINE__);
+    check(!eos_ui_lock_paste(&ui, &pattern), "an empty clipboard pastes nothing",
+          __LINE__);
+
+    pattern.pattern[0].steps[1].lock_count = 1;
+    pattern.pattern[0].steps[1].locks[0].param = EOS_P_CUTOFF;
+    pattern.pattern[0].steps[1].locks[0].value = 640;
+
+    check(eos_ui_lock_copy(&ui, &pattern), "the step copies", __LINE__);
+
+    ui.lock_step = 9;
+    check(eos_ui_lock_paste(&ui, &pattern), "the clipboard pastes", __LINE__);
+    check(pattern.pattern[0].steps[9].lock_count == 1, "one pasted lock",
+          __LINE__);
+    check(pattern.pattern[0].steps[9].locks[0].param == EOS_P_CUTOFF,
+          "pasted parameter", __LINE__);
+    check(pattern.pattern[0].steps[9].locks[0].value == 640,
+          "pasted value", __LINE__);
+
+    /* Pasting replaces what the step had. */
+    pattern.pattern[0].steps[9].locks[1].param = EOS_P_PAN;
+    pattern.pattern[0].steps[9].lock_count = 2;
+
+    check(eos_ui_lock_paste(&ui, &pattern), "paste again", __LINE__);
+    check(pattern.pattern[0].steps[9].lock_count == 1,
+          "paste replaces the old locks", __LINE__);
+}
+
+static void test_lock_modes(void) {
+
+    static t_eos_lock_ring ring;
+    static t_eos_pattern pattern;
+
+    check(eos_playhead_step_index(0, 8, EOS_PLAY_REVERSE, 0) == 7,
+          "reverse starts at the last step", __LINE__);
+    check(eos_playhead_step_index(1, 8, EOS_PLAY_REVERSE, 0) == 6,
+          "reverse walks down", __LINE__);
+    check(eos_playhead_step_index(7, 8, EOS_PLAY_PINGPONG, 0) == 7,
+          "ping pong turns at the end", __LINE__);
+    check(eos_playhead_step_index(8, 8, EOS_PLAY_PINGPONG, 0) == 6,
+          "ping pong comes back", __LINE__);
+    check(eos_playhead_step_index(3, 8, EOS_PLAY_FORWARD, 0) == 3,
+          "forward is the plain index", __LINE__);
+
+    /* A reverse part gets the locks of the step it actually plays. */
+    eos_patch_defaults(&pattern);
+    eos_lock_init(&ring);
+
+    pattern.pattern[0].length = 8;
+    pattern.pattern[0].play_mode = EOS_PLAY_REVERSE;
+    pattern.pattern[0].steps[7].lock_count = 1;
+    pattern.pattern[0].steps[7].locks[0].param = EOS_P_CUTOFF;
+    pattern.pattern[0].steps[7].locks[0].value = 321;
+
+    check(eos_lock_schedule(&ring, &pattern, 0) >= 1,
+          "reverse lock scheduled", __LINE__);
+    check(ring.entry[0].param == EOS_P_CUTOFF, "lock reaches the ring",
+          __LINE__);
+    check(ring.entry[0].value == 321, "lock value reaches the ring",
+          __LINE__);
+
+    /* Forward parts still schedule their own step. */
+    eos_lock_init(&ring);
+    pattern.pattern[0].play_mode = EOS_PLAY_FORWARD;
+
+    check(eos_lock_schedule(&ring, &pattern, 7) >= 1,
+          "forward lock scheduled", __LINE__);
+    check(eos_lock_schedule(&ring, &pattern, 0) == 0,
+          "no lock on an empty step", __LINE__);
+}
+
+static void test_chain(void) {
+
+    static t_eos_pattern pattern;
+    t_eos_chain_run run;
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_active = 1;
+    pattern.chain_length = 3;
+    pattern.chain[0].pattern = 10;
+    pattern.chain[0].bars = 1;
+    pattern.chain[1].pattern = 11;
+    pattern.chain[1].bars = 2;
+    pattern.chain[2].pattern = 12;
+    pattern.chain[2].bars = 1;
+
+    eos_chain_start(&run);
+    check(run.active, "chain starts", __LINE__);
+
+    /* The starting bar plays out. */
+    check(eos_chain_tick(&run, &pattern, 0) == -1, "first bar holds", __LINE__);
+    check(eos_chain_tick(&run, &pattern, 8) == -1, "mid bar holds", __LINE__);
+
+    /* One bar of entry 0, so the next boundary moves on. */
+    check(eos_chain_tick(&run, &pattern, 16) == 11, "advance to slot 11",
+          __LINE__);
+
+    /* Entry 1 lasts two bars: hold, then advance. */
+    check(eos_chain_tick(&run, &pattern, 32) == -1, "second bar of entry 1",
+          __LINE__);
+    check(eos_chain_tick(&run, &pattern, 48) == 12, "advance to slot 12",
+          __LINE__);
+
+    /* Entry 2 lasts one bar, then the chain wraps. */
+    check(eos_chain_tick(&run, &pattern, 64) == 10, "chain wraps", __LINE__);
+
+    /* An inactive chain or pattern never advances. */
+    pattern.chain_active = 0;
+    check(eos_chain_tick(&run, &pattern, 80) == -1, "inactive chain holds",
+          __LINE__);
+
+    eos_chain_stop(&run);
+    pattern.chain_active = 1;
+    check(eos_chain_tick(&run, &pattern, 96) == -1, "stopped chain holds",
+          __LINE__);
+
+    /* A zero bar count means one bar, not a skipped entry. */
+    eos_chain_start(&run);
+    pattern.chain[0].bars = 0;
+    pattern.chain_length = 1;
+    check(eos_chain_tick(&run, &pattern, 0) == -1, "zero bars first bar",
+          __LINE__);
+    check(eos_chain_tick(&run, &pattern, 16) == 10, "zero bars is one bar",
+          __LINE__);
+}
+
+int main(void) {
+
+    test_layout();
+    test_clock();
+    test_pattern_length();
+    test_polyrhythm();
+    test_reverse();
+    test_ratchet();
+    test_micro_timing();
+    test_swing();
+    test_probability();
+    test_mute_and_fill();
+    test_pattern_handoff();
+    test_publish();
+    test_patch_roundtrip();
+    test_patch_rejects();
+    test_scenes();
+    test_locks();
+    test_fx();
+    test_ui();
+    test_sync();
+    test_storage();
+    test_live();
+    test_sample();
+    test_sample_bank();
+    test_sample_arena();
+    test_wav();
+    test_seek();
+    test_modulation();
+    test_chain();
+    test_lock_clipboard();
+    test_lock_modes();
+    test_mod_sources();
+    test_mod_scaling();
+    test_sample_range();
+
+    printf("%d checks, %d failures\n", g_checks, g_failures);
+
+    return (g_failures == 0) ? 0 : 1;
+}
+
+/*----- Static function implementations ------------------------------*/
+
+static void check(int condition, const char *what, int line) {
+
+    g_checks++;
+
+    if (!condition) {
+        printf("FAIL line %d: %s\n", line, what);
+        g_failures++;
+    }
+}
+
+#define CHECK(cond) check((cond), #cond, __LINE__)
+
+static void recording_clear(t_recording *recording) {
+
+    memset(recording, 0, sizeof(*recording));
+}
+
+static void record_trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
+                           uint8_t vel, uint32_t gate_frames, uint8_t flags,
+                           uint8_t instance, uint8_t instances) {
+
+    t_recording *recording = (t_recording *)ctx;
+    int index;
+
+    if (recording == NULL) {
+        return;
+    }
+
+    index = recording->count;
+
+    if (index < 1024) {
+        recording->part[index] = part;
+        recording->note[index] = note;
+        recording->gate[index] = gate_frames;
+        recording->flags[index] = flags;
+        recording->instance[index] = instance;
+        recording->instances[index] = instances;
+    }
+
+    (void)step;
+    (void)vel;
+
+    recording->count++;
+}
+
+static void pattern_default(t_eos_dsp_pattern *pattern, uint32_t seq) {
+
+    uint8_t part;
+    uint16_t step;
+
+    memset(pattern, 0, sizeof(*pattern));
+
+    pattern->seq = seq;
+    pattern->tempo_milli = EOS_TEMPO_DEFAULT_MILLI;
+    pattern->gate_mask = 0xffff;
+    pattern->swing = 0;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        pattern->parts[part].length = 16;
+        pattern->parts[part].play_mode = EOS_PLAY_FORWARD;
+        pattern->parts[part].shuffle = 0;
+
+        for (step = 0; step < EOS_MAX_STEPS; step++) {
+            pattern->parts[part].steps[step].note = EOS_DSP_NO_NOTE;
+            pattern->parts[part].steps[step].gate = 255;
+            pattern->parts[part].steps[step].vel = 100;
+            pattern->parts[part].steps[step].prob = 127;
+            pattern->parts[part].steps[step].ratchet = 1;
+        }
+    }
+}
+
+static void steps_all_active(t_eos_dsp_pattern *pattern, uint8_t part,
+                             uint8_t note, uint8_t ratchet, int8_t micro,
+                             uint8_t prob, uint8_t flags) {
+
+    uint16_t step;
+
+    for (step = 0; step < EOS_MAX_STEPS; step++) {
+
+        t_eos_dsp_step *s = &pattern->parts[part].steps[step];
+
+        s->note = note;
+        s->flags = flags;
+        s->ratchet = ratchet;
+        s->micro = micro;
+        s->prob = prob;
+        s->vel = 100;
+        s->gate = 255;
+    }
+}
+
+static void advance_exact(t_eos_playhead *playhead, uint32_t frames,
+                          t_recording *recording) {
+
+    eos_playhead_advance(playhead, frames, record_trigger, recording);
+}
+
+static void advance_chunks(t_eos_playhead *playhead, uint32_t total,
+                           uint32_t chunk, t_recording *recording) {
+
+    uint32_t done = 0;
+
+    while (done < total) {
+
+        uint32_t take = (total - done < chunk) ? (total - done) : chunk;
+
+        advance_exact(playhead, take, recording);
+        done += take;
+    }
+}
+
+static void test_layout(void) {
+
+    CHECK(sizeof(t_eos_dsp_step) == 8);
+    CHECK(sizeof(t_eos_dsp_part) == (4 + (EOS_MAX_STEPS * 8)));
+    CHECK(sizeof(t_eos_dsp_pattern) == (16 + (EOS_PART_COUNT * 1028)));
+    CHECK(sizeof(t_eos_dsp_pattern) * 2 < 40000);
+    CHECK(sizeof(t_eos_shared) < 40000);
+    CHECK((EOS_SHARED_CPU_BASE - 0xC0000000u) == EOS_SHARED_DSP_BASE);
+    CHECK((EOS_SHARED_OFFSET & 0x3u) == 0);
+}
+
+static void test_clock(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    CHECK(eos_playhead_frames_per_step(&playhead) == FRAMES_PER_STEP_120);
+
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 1);
+    CHECK(eos_playhead_step(&playhead) == 1);
+
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 2);
+
+    CHECK(eos_playhead_frames_to_next(&playhead) == FRAMES_PER_STEP_120);
+
+    /* Tempo applies from the next step: 6000 frames now covers two steps. */
+    eos_playhead_set_tempo(&playhead, 240000);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(eos_playhead_frames_per_step(&playhead) == 3000);
+    CHECK(recording.count == 4);
+
+    eos_playhead_stop(&playhead);
+    advance_exact(&playhead, 3000, &recording);
+    CHECK(recording.count == 4);
+}
+
+static void test_pattern_length(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+    uint16_t step;
+
+    pattern_default(&pattern, 1);
+
+    /* Notes encode the step index so wraps are visible in the recording. */
+    for (step = 0; step < EOS_MAX_STEPS; step++) {
+        pattern.parts[0].steps[step].note = (uint8_t)step;
+        pattern.parts[0].steps[step].flags = EOS_DSP_STEP_ACTIVE;
+    }
+
+    pattern.parts[0].length = 128;
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    for (step = 0; step < EOS_MAX_STEPS; step++) {
+        advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    }
+
+    CHECK(recording.count == 128);
+
+    CHECK(recording.note[0] == 0);
+    CHECK(recording.note[127] == 127);
+
+    /* The 128th step wraps back to step 0. */
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 129);
+    CHECK(recording.note[128] == 0);
+}
+
+static void test_polyrhythm(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+    int step;
+    int part0 = 0;
+    int part1 = 0;
+
+    pattern_default(&pattern, 1);
+
+    pattern.parts[0].length = 16;
+    pattern.parts[1].length = 12;
+
+    for (step = 0; step < EOS_MAX_STEPS; step++) {
+
+        pattern.parts[0].steps[step].note = (uint8_t)(step % 16);
+        pattern.parts[0].steps[step].flags = EOS_DSP_STEP_ACTIVE;
+
+        pattern.parts[1].steps[step].note = (uint8_t)(step % 12);
+        pattern.parts[1].steps[step].flags = EOS_DSP_STEP_ACTIVE;
+    }
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    for (step = 0; step < 48; step++) {
+        advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    }
+
+    CHECK(recording.count == 96);
+
+    for (int i = 0; i < recording.count; i++) {
+
+        if (recording.part[i] == 0) {
+            CHECK(recording.note[i] == (uint8_t)(part0 % 16));
+            part0++;
+        } else {
+            CHECK(recording.note[i] == (uint8_t)(part1 % 12));
+            part1++;
+        }
+    }
+
+    CHECK(part0 == 48);
+    CHECK(part1 == 48);
+}
+
+static void test_reverse(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+    int i;
+
+    pattern_default(&pattern, 1);
+
+    pattern.parts[0].length = 4;
+    pattern.parts[0].play_mode = EOS_PLAY_REVERSE;
+
+    for (i = 0; i < 4; i++) {
+        pattern.parts[0].steps[i].note = (uint8_t)(10 + i);
+        pattern.parts[0].steps[i].flags = EOS_DSP_STEP_ACTIVE;
+    }
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    for (i = 0; i < 8; i++) {
+        advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    }
+
+    CHECK(recording.count == 8);
+    CHECK(recording.note[0] == 13);
+    CHECK(recording.note[1] == 12);
+    CHECK(recording.note[2] == 11);
+    CHECK(recording.note[3] == 10);
+    CHECK(recording.note[4] == 13);
+}
+
+static void test_ratchet(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 4, 0, 127, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+
+    CHECK(recording.count == 4);
+    CHECK(recording.instances[0] == 4);
+    CHECK(recording.instance[3] == 3);
+    CHECK(recording.gate[0] == (FRAMES_PER_STEP_120 / 4));
+}
+
+static void test_micro_timing(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 1, 12, 127, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    advance_exact(&playhead, 1000, &recording);
+    advance_exact(&playhead, 1000, &recording);
+    CHECK(recording.count == 0);
+
+    advance_exact(&playhead, 1000, &recording);
+    CHECK(recording.count == 1);
+}
+
+static void test_swing(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+    pattern.swing = 50;
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+
+    /* Step 0 is on time. */
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 1);
+
+    /* Step 1 is 1500 frames late: 3 x 500. */
+    advance_exact(&playhead, 500, &recording);
+    advance_exact(&playhead, 500, &recording);
+    CHECK(recording.count == 1);
+
+    advance_exact(&playhead, 500, &recording);
+    CHECK(recording.count == 2);
+}
+
+static void test_probability(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 1, 0, 0, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+    advance_chunks(&playhead, FRAMES_PER_STEP_120 * 16, 1000, &recording);
+    CHECK(recording.count == 0);
+
+    steps_all_active(&pattern, 0, 60, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+    eos_playhead_stop(&playhead);
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+    advance_chunks(&playhead, FRAMES_PER_STEP_120 * 16, 1000, &recording);
+    CHECK(recording.count == 16);
+}
+
+static void test_mute_and_fill(void) {
+
+    static t_eos_dsp_pattern pattern;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&pattern, 1);
+    steps_all_active(&pattern, 0, 60, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+    steps_all_active(&pattern, 1, 64, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_set_gate_mask(&playhead, 0x0001);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 1);
+    CHECK(recording.part[0] == 0);
+
+    /* Fill steps stay silent until the fill is armed. */
+    pattern_default(&pattern, 2);
+    steps_all_active(&pattern, 0, 60, 1, 0, 127,
+                     EOS_DSP_STEP_ACTIVE | EOS_DSP_STEP_FILL);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &pattern);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 0);
+
+    eos_playhead_set_fill(&playhead, true);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 1);
+}
+
+static void test_pattern_handoff(void) {
+
+    static t_eos_dsp_pattern first;
+    static t_eos_dsp_pattern second;
+    t_eos_playhead playhead;
+    t_recording recording;
+
+    pattern_default(&first, 1);
+    steps_all_active(&first, 0, 60, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+
+    pattern_default(&second, 2);
+    steps_all_active(&second, 0, 67, 1, 0, 127, EOS_DSP_STEP_ACTIVE);
+
+    eos_playhead_init(&playhead, 48000);
+    eos_playhead_offer(&playhead, &first);
+    eos_playhead_play(&playhead);
+
+    recording_clear(&recording);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 1);
+    CHECK(recording.note[0] == 60);
+
+    eos_playhead_offer(&playhead, &second);
+    advance_exact(&playhead, FRAMES_PER_STEP_120, &recording);
+    CHECK(recording.count == 2);
+    CHECK(recording.note[1] == 67);
+}
+
+static void test_publish(void) {
+
+    static t_eos_pattern editor;
+    static t_eos_shared shared;
+    t_eos_publish publish;
+    volatile t_eos_dsp_pattern *dest;
+
+    eos_patch_defaults(&editor);
+    editor.bpm = 140;
+    editor.swing = 60;
+    editor.pattern[1].length = 128;
+
+    editor.pattern[1].steps[5].note = 42;
+    editor.pattern[1].steps[5].vel = 99;
+    editor.pattern[1].steps[5].gate = 128;
+    editor.pattern[1].steps[5].flags = EOS_STEP_ACTIVE | EOS_STEP_TIE;
+    editor.pattern[1].steps[5].ratchet = 9;
+    editor.pattern[1].steps[5].micro = 30;
+    editor.pattern[1].steps[5].prob = 80;
+
+    memset(&shared, 0, sizeof(shared));
+
+    eos_publish_init(&publish, &shared);
+
+    CHECK(shared.magic == EOS_ACK_MAGIC);
+    CHECK(shared.version == EOS_SHARED_VERSION);
+
+    CHECK(eos_publish_pattern(&publish, &editor, 0x00ff) == 1);
+
+    dest = &shared.ipc.pattern[1];
+
+    CHECK(dest->seq == 1);
+    CHECK(dest->tempo_milli == 140000);
+    CHECK(dest->swing == 60);
+    CHECK(dest->gate_mask == 0x00ff);
+    CHECK(dest->parts[1].length == 128);
+    CHECK(dest->parts[1].steps[5].note == 42);
+    CHECK(dest->parts[1].steps[5].vel == 99);
+    CHECK(dest->parts[1].steps[5].gate == 128);
+    CHECK(dest->parts[1].steps[5].flags ==
+          (EOS_STEP_ACTIVE | EOS_STEP_TIE));
+    CHECK(dest->parts[1].steps[5].ratchet == EOS_RATCHET_MAX);
+    CHECK(dest->parts[1].steps[5].micro == 24);
+    CHECK(dest->parts[1].steps[5].prob == 80);
+
+    /* Second publish goes to the other buffer. */
+    CHECK(eos_publish_pattern(&publish, &editor, 0x0001) == 2);
+    CHECK(shared.ipc.pattern[0].seq == 2);
+    CHECK(shared.ipc.pattern[0].gate_mask == 0x0001);
+
+    eos_publish_control(&publish, 0x0003, true, 90);
+    CHECK(shared.control.gate_mask == 0x0003);
+    CHECK(shared.control.fill == 1);
+    CHECK(shared.control.tempo_milli == 90000);
+    CHECK(shared.control.control_seq == 1);
+
+    CHECK(eos_publish_playhead(&publish) == &shared.playhead);
+}
+
+static void test_patch_roundtrip(void) {
+
+    static t_eos_pattern source;
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+    int result;
+
+    eos_patch_defaults(&source);
+
+    source.bpm = 137;
+    source.swing = 62;
+    source.scene[2].mute = 0x0003;
+    source.scene[2].trim[4] = 128;
+
+    memcpy(source.name, "Roundtrip", 9);
+
+    source.part[3].p[EOS_P_CUTOFF] = 999;
+    source.part[3].p[EOS_P_OSC1_TYPE] = EOS_OSC_FM;
+    source.part[3].p[EOS_P_AMP_LEVEL] = 321;
+
+    source.part[3].mod.slot[0].source = 1;
+    source.part[3].mod.slot[0].dest = EOS_P_CUTOFF;
+    source.part[3].mod.slot[0].depth = -512;
+
+    source.pattern[3].length = 128;
+    source.pattern[3].play_mode = EOS_PLAY_PINGPONG;
+    source.pattern[3].steps[127].note = 12;
+    source.pattern[3].steps[127].flags = EOS_STEP_ACTIVE;
+    source.pattern[3].steps[127].lock_count = 2;
+    source.pattern[3].steps[127].locks[0].param = EOS_P_CUTOFF;
+    source.pattern[3].steps[127].locks[0].value = 700;
+    source.pattern[3].steps[127].locks[1].param = EOS_P_RESONANCE;
+    source.pattern[3].steps[127].locks[1].value = 300;
+
+    source.chain_length = 2;
+    source.chain[0].pattern = 1;
+    source.chain[0].bars = 8;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+    memory.length = 0;
+    memory.read_pos = 0;
+
+    result = eos_patch_write(&source, memory_write, &memory);
+    CHECK(result == 0);
+    CHECK(memory.length > 0);
+    CHECK(memory.length == (14u + eos_patch_payload_length(&source)));
+
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result == 0);
+
+    CHECK(memcmp(&source, &restored, sizeof(source)) == 0);
+}
+
+static void test_patch_rejects(void) {
+
+    static t_eos_pattern source;
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+    int result;
+
+    eos_patch_defaults(&source);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+
+    result = eos_patch_write(&source, memory_write, &memory);
+    CHECK(result == 0);
+
+    /* Corrupt one payload byte: the CRC must reject it. */
+    file[20] ^= 0xff;
+
+    memory.read_pos = 0;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+
+    /* A truncated file must also be rejected. */
+    memory.read_pos = 0;
+    memory.length -= 10;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+
+    /* Bad magic. */
+    eos_patch_defaults(&source);
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+    memory.length = 0;
+    CHECK(eos_patch_write(&source, memory_write, &memory) == 0);
+
+    file[0] = 'X';
+    memory.read_pos = 0;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+}
+
+static void test_scenes(void) {
+
+    static t_eos_scene scenes[EOS_SCENE_COUNT];
+    t_eos_scene_ctx ctx;
+    uint8_t i;
+
+    for (i = 0; i < EOS_SCENE_COUNT; i++) {
+        eos_scene_defaults(&scenes[i], i);
+    }
+
+    eos_scene_init(&ctx, scenes);
+
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+    CHECK(eos_scene_gate_mask(&ctx) == 0xffff);
+
+    scenes[1].mute = 0x0008;
+    eos_scene_select(&ctx, 1, 1000);
+
+    CHECK(eos_scene_fading(&ctx) == true);
+    CHECK(eos_scene_gate_mask(&ctx) == 0xfff7);
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+
+    eos_scene_tick(&ctx, 500);
+    CHECK(eos_scene_gain(&ctx, 3) == 127);
+
+    eos_scene_tick(&ctx, 500);
+    CHECK(eos_scene_fading(&ctx) == false);
+    CHECK(eos_scene_gain(&ctx, 3) == 0);
+
+    /* Solo overrides mute. */
+    eos_scene_clear(&scenes[1]);
+    eos_scene_toggle_solo(&scenes[1], 2);
+    CHECK(eos_scene_part_audible(&scenes[1], 2) == true);
+    CHECK(eos_scene_part_audible(&scenes[1], 3) == false);
+
+    eos_scene_select(&ctx, 0, 0);
+    CHECK(eos_scene_fading(&ctx) == false);
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+}
+
+static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
+
+    t_memory_file *memory = (t_memory_file *)ctx;
+
+    if ((memory == NULL) || (memory->length + length > memory->capacity)) {
+        return -1;
+    }
+
+    memcpy(memory->data + memory->length, data, length);
+    memory->length += length;
+
+    return 0;
+}
+
+static int memory_read(void *ctx, uint8_t *data, uint32_t length) {
+
+    t_memory_file *memory = (t_memory_file *)ctx;
+
+    if ((memory == NULL) || (memory->read_pos + length > memory->length)) {
+        return -1;
+    }
+
+    memcpy(data, memory->data + memory->read_pos, length);
+    memory->read_pos += length;
+
+    return 0;
+}
+
+/*----- End of file --------------------------------------------------*/
