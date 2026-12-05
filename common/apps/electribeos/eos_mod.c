@@ -159,6 +159,19 @@ int32_t eos_mod_sum(const t_eos_mod_matrix *matrix, const int16_t *sources,
     return sum;
 }
 
+int16_t eos_mod_step_random_source(uint32_t step, uint8_t part,
+                                   uint8_t instance) {
+
+    uint32_t x = (step * 2654435761u) + ((uint32_t)part << 8) + instance;
+
+    x ^= x >> 15;
+    x *= 2246822519u;
+    x ^= x >> 13;
+
+    return (int16_t)((int32_t)(x % (2u * EOS_MOD_VALUE_MAX)) -
+                     EOS_MOD_VALUE_MAX);
+}
+
 int16_t eos_mod_env_source(float env) {
 
     float scaled;

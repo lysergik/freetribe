@@ -155,7 +155,8 @@ static void _trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
                      uint8_t instance, uint8_t instances);
 static int16_t _alloc_voice(uint8_t part, uint8_t note);
 static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
-                         uint8_t vel, uint32_t gate_frames);
+                         uint8_t vel, uint32_t gate_frames, uint32_t step,
+                         uint8_t instance);
 static void _voice_release(t_voice *voice);
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                   float fm_depth, t_voice *voice, uint8_t part);
@@ -419,7 +420,8 @@ static void _apply_live(void) {
             }
 
             _voice_start(&g_voice[slot], entries[i].part, entries[i].note,
-                         entries[i].vel, 0);
+                         entries[i].vel, 0, g_playhead.state != 0 ?
+                             g_playhead.state->step : 0u, 0);
             continue;
         }
 
@@ -638,7 +640,7 @@ static void _trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
         voice = &g_voice[slot];
     }
 
-    _voice_start(voice, part, note, vel, gate_frames);
+    _voice_start(voice, part, note, vel, gate_frames, step, instance);
 
     /* SLIDE steps start at the previous note and glide up or down. */
     if ((flags & EOS_DSP_STEP_SLIDE) != 0) {
@@ -715,7 +717,8 @@ static int16_t _alloc_voice(uint8_t part, uint8_t note) {
 }
 
 static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
-                         uint8_t vel, uint32_t gate_frames) {
+                         uint8_t vel, uint32_t gate_frames, uint32_t step,
+                         uint8_t instance) {
 
     float attack_ms;
     float decay_ms;
@@ -863,6 +866,8 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
         sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(vel);
         sources[EOS_SRC_KEYTRACK] = eos_mod_keytrack_source(note);
+        sources[EOS_SRC_STEP_RANDOM] =
+            eos_mod_step_random_source(step, part, instance);
 
         voice->gain *=
             eos_mod_amp_gain(eos_mod_sum(mod, sources, EOS_P_AMP_LEVEL));

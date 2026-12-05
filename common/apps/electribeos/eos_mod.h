@@ -90,6 +90,10 @@ int32_t eos_mod_offset(uint8_t dest, int32_t source_value, int16_t depth);
 int32_t eos_mod_sum(const t_eos_mod_matrix *matrix, const int16_t *sources,
                     uint8_t dest);
 
+/** A per step random value, stable for a given step, part and instance. */
+int16_t eos_mod_step_random_source(uint32_t step, uint8_t part,
+                                   uint8_t instance);
+
 /** Envelope value 0..1 as a mod source. */
 int16_t eos_mod_env_source(float env);
 

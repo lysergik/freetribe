@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-597 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+600 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -100,13 +100,13 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 85% | panel routing for inserts |
-| Mod matrix, scenes | 97% | scene names, modwheel and aftertouch |
+| Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
 | Panel workflow and LEDs | 84% | per-layer detail, scene copy |
 | Sampler | 78% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 86%.**
+**Overall: about 87%.**
 
 ## Status
 
@@ -168,6 +168,8 @@ Verified on host:
   amount, closes with a negative one, and is clamped either way
 * envelope sources: a closed envelope is zero, a full one is the top of the
   matrix range, and the conversion clamps
+* step random: the same step and part give the same value, the next step
+  differs, and it stays in the matrix range
 * lock modes: reverse, ping pong and forward indices agree with the playhead,
   and a reverse part's locks reach the ring
 * lock editing: a focused step takes the knob instead of the part, a repeated

@@ -1475,6 +1475,18 @@ static void test_mod_sources(void) {
     static t_eos_mod_matrix matrix;
     int16_t sources[EOS_SRC_COUNT];
 
+    /* Step random is stable for a step and part, and in range. */
+    {
+        int16_t a = eos_mod_step_random_source(7, 2, 0);
+        int16_t b = eos_mod_step_random_source(7, 2, 0);
+        int16_t c = eos_mod_step_random_source(8, 2, 0);
+
+        check(a == b, "the same step gives the same value", __LINE__);
+        check(a != c, "the next step gives another value", __LINE__);
+        check(a >= -EOS_MOD_VALUE_MAX && a <= EOS_MOD_VALUE_MAX,
+              "step random stays in range", __LINE__);
+    }
+
     check(eos_mod_env_source(0.0f) == 0, "a closed envelope is zero",
           __LINE__);
     check(eos_mod_env_source(1.0f) == EOS_MOD_VALUE_MAX,
