@@ -505,8 +505,10 @@ static void test_ui(void) {
         }
 
         ui.layer = EOS_LAYER_PERFORM;
+        ui.scene = 1;
         eos_ui_refresh_leds(&ui, &pattern, &leds);
-        check(leds.bar_red[ui.scene], "performing goes back to the scene",
+        check(leds.bar_red[1], "performing goes back to the scene", __LINE__);
+        check(!leds.bar_red[0], "the other bars stay dark in perform",
               __LINE__);
     }
 

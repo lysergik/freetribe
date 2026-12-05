@@ -38,15 +38,22 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_seq.c \
            $(APP_DIR)/eos_storage.c
 
-.PHONY: all test clean
+.PHONY: all test sanitize clean
 
 all: test
 
 test: test_eos
 	./test_eos
 
+# Same checks with the address and undefined behaviour checkers, which catch
+# out of bounds reads that still pass. Run it before a release.
+sanitize: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+sanitize: LDFLAGS += -fsanitize=address,undefined
+sanitize: test_eos
+	./test_eos
+
 test_eos: $(SOURCES)
-	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm
+	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
 clean:
 	rm -f test_eos

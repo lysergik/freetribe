@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-644 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+645 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -106,7 +106,7 @@ judgements, not coverage numbers.
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 92%.**
+**Overall: about 93%.**
 
 ## Status
 
@@ -168,6 +168,8 @@ Verified on host:
   wrap, and out of range pages and knobs report no target
 * parts: ENTER copies the selected part to a clipboard, SHIFT + ENTER pastes
   it onto another part, and a copy alone changes nothing
+* memory: the suite also runs under the address and undefined behaviour
+  checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on
