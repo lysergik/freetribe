@@ -34,6 +34,15 @@ They are one physical row of eleven knobs above the pads; their meaning
 never changes with the layer, only their target does. That is the whole
 point: the row is the sound.
 
+`TRIGGER` steps the row through three pages, so every part parameter that
+matters is one button and one knob away:
+
+| Page | Knobs, left to right |
+| --- | --- |
+| 1 | Level, pan, OSC1 pitch, resonance, filter EG, FM depth, amp attack, IFX mix, amp decay, OSC1 shape, LFO1 rate |
+| 2 | OSC2 level, OSC3 level, OSC1 detune, OSC2 pitch, OSC2 shape, OSC2 FM depth, filter attack, filter decay, filter sustain, filter release, pitch depth |
+| 3 | Sample start, sample end, sample tune, sample loop, IFX A, IFX B, IFX C, LFO2 rate, LFO1 depth, LFO2 depth, glide |
+
 ### Buttons
 
 Transport and motion: `RECORD 0x00`, `STOP 0x01`, `PLAY 0x02`, `TAP 0x03`,
@@ -129,7 +138,7 @@ part. `EXIT` returns to PERFORMANCE with the sound intact.
 | Encoder FILTER | Cutoff, then `LPF`/`HPF`/`BPF` choose the mode |
 | `AMP_EG` | Envelope page: attack, decay, sustain, release on knobs |
 | `IFX_ON`, `KNOB_IFX_EDIT` | Insert FX type and its single edit parameter |
-| Knobs | Direct to the parameters printed above them |
+| Knobs | Direct to the parameters of the current page; `TRIGGER` steps the page |
 | `SHIFT` + knob | Fine adjust (1 unit per click instead of 8) |
 | `PART_ERASE` | Reset the parameter under the last touched knob |
 

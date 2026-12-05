@@ -435,7 +435,7 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
  */
 static void _knob_callback(uint8_t index, uint8_t value) {
 
-    uint16_t param = eos_ui_knob_param(index);
+    uint16_t param = eos_ui_knob_param_for(g_ui.part_page, index);
     uint16_t scaled;
 
     if (param == 0xffffu) {

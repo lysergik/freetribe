@@ -411,6 +411,26 @@ static void test_ui(void) {
     ui.browse_slot = 15;
     check(eos_ui_slot_of(&ui) == 249, "slot index is clamped", __LINE__);
 
+    /* Knob pages: TRIGGER steps the eleven knobs through three rows. */
+    ui.layer = EOS_LAYER_PART;
+    ui.part_page = 0;
+    check(eos_ui_knob_param_for(0, 0) == EOS_P_AMP_LEVEL,
+          "page one starts at the level", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(ui.part_page == 1, "trigger steps the page", __LINE__);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_OSC2_LEVEL,
+          "page two starts at osc two level", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_SAMPLE_START,
+          "page three starts at the sample start", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(ui.part_page == 0, "the pages wrap", __LINE__);
+
+    check(eos_ui_knob_param_for(EOS_PART_PAGES, 0) == 0xffffu,
+          "no page past the last", __LINE__);
+    check(eos_ui_knob_param_for(0, 11) == 0xffffu, "no knob past the eleventh",
+          __LINE__);
+
     /* The filter keys pick the part's filter model. */
     ui.layer = EOS_LAYER_PERFORM;
     check(eos_ui_button(&ui, &pattern, EOS_BTN_HPF, true),

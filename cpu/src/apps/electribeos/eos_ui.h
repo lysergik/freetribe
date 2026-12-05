@@ -79,6 +79,8 @@
 #define EOS_BAR_COUNT 4
 #define EOS_PAGE_COUNT 8
 #define EOS_UI_NO_LED 0xff
+#define EOS_PART_PAGES 3
+#define EOS_KNOB_COUNT 11
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -97,6 +99,7 @@ typedef struct {
     uint8_t scene;        ///< 0..EOS_SCENE_COUNT-1.
     uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
     uint8_t browse_slot;  ///< 0..15 inside the page.
+    uint8_t part_page;    ///< 0..EOS_PART_PAGES-1, knob target row.
     bool shift;
     bool recording;
     bool mute_armed;
@@ -127,6 +130,9 @@ uint8_t eos_ui_step_of(const t_eos_ui *ui, uint8_t pad);
 uint8_t eos_ui_slot_of(const t_eos_ui *ui);
 uint8_t eos_ui_note_of(uint8_t pad);
 uint16_t eos_ui_knob_param(uint8_t knob);
+
+/** Knob target for one of the part pages. */
+uint16_t eos_ui_knob_param_for(uint8_t page, uint8_t knob);
 
 bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
                    bool state);

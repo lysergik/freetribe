@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-600 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+607 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -101,12 +101,12 @@ judgements, not coverage numbers.
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 85% | panel routing for inserts |
 | Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 84% | per-layer detail, scene copy |
+| Panel workflow and LEDs | 88% | per-layer detail, scene copy |
 | Sampler | 84% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 88%.**
+**Overall: about 89%.**
 
 ## Status
 
@@ -164,6 +164,8 @@ Verified on host:
   mark and unmark from the sequencer
 * filter keys: LPF, HPF and BPF select the part's filter model, and IFX_ON
   bypasses the insert and brings it back
+* knob pages: TRIGGER steps the eleven knobs through three rows, the rows
+  wrap, and out of range pages and knobs report no target
 * filter envelope: the coefficient ignores it at zero, opens with a positive
   amount, closes with a negative one, and is clamped either way
 * envelope sources: a closed envelope is zero, a full one is the top of the

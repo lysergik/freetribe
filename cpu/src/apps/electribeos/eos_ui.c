@@ -38,14 +38,36 @@ static uint8_t _layer_button(uint8_t layer);
 
 /*----- Static variable definitions ----------------------------------*/
 
-/* The eleven knobs, in panel order: the same eleven targets every layer. */
-static const uint16_t g_knob_param[] = {
-    EOS_P_AMP_LEVEL,        EOS_P_PAN,
-    EOS_P_OSC1_PITCH,       EOS_P_RESONANCE,
-    EOS_P_FILTER_EG_AMOUNT, EOS_P_OSC1_FM_DEPTH,
-    EOS_P_AMP_ATTACK,       EOS_P_IFX_MIX,
-    EOS_P_AMP_DECAY,        EOS_P_OSC1_SHAPE,
-    EOS_P_LFO1_RATE,
+/*
+ * The eleven knobs in panel order, one row per part page. Page one is the
+ * performance row, two reaches the rest of the oscillators and envelopes,
+ * three covers the sampler and insert effect.
+ */
+static const uint16_t g_knob_param[EOS_PART_PAGES][11] = {
+    {
+        EOS_P_AMP_LEVEL,        EOS_P_PAN,
+        EOS_P_OSC1_PITCH,       EOS_P_RESONANCE,
+        EOS_P_FILTER_EG_AMOUNT, EOS_P_OSC1_FM_DEPTH,
+        EOS_P_AMP_ATTACK,       EOS_P_IFX_MIX,
+        EOS_P_AMP_DECAY,        EOS_P_OSC1_SHAPE,
+        EOS_P_LFO1_RATE,
+    },
+    {
+        EOS_P_OSC2_LEVEL,       EOS_P_OSC3_LEVEL,
+        EOS_P_OSC1_DETUNE,      EOS_P_OSC2_PITCH,
+        EOS_P_OSC2_SHAPE,       EOS_P_OSC2_FM_DEPTH,
+        EOS_P_FILTER_ATTACK,    EOS_P_FILTER_DECAY,
+        EOS_P_FILTER_SUSTAIN,   EOS_P_FILTER_RELEASE,
+        EOS_P_PITCH_DEPTH,
+    },
+    {
+        EOS_P_SAMPLE_START,     EOS_P_SAMPLE_END,
+        EOS_P_SAMPLE_TUNE,      EOS_P_SAMPLE_LOOP,
+        EOS_P_IFX_A,            EOS_P_IFX_B,
+        EOS_P_IFX_C,            EOS_P_LFO2_RATE,
+        EOS_P_LFO1_DEPTH,       EOS_P_LFO2_DEPTH,
+        EOS_P_GLIDE,
+    },
 };
 
 /*----- Extern function implementations ------------------------------*/
@@ -108,13 +130,18 @@ uint8_t eos_ui_note_of(uint8_t pad) {
     return (uint8_t)(48u + pad);
 }
 
-uint16_t eos_ui_knob_param(uint8_t knob) {
+uint16_t eos_ui_knob_param_for(uint8_t page, uint8_t knob) {
 
-    if (knob >= (sizeof(g_knob_param) / sizeof(g_knob_param[0]))) {
+    if ((page >= EOS_PART_PAGES) || (knob >= 11u)) {
         return 0xffffu;
     }
 
-    return g_knob_param[knob];
+    return g_knob_param[page][knob];
+}
+
+uint16_t eos_ui_knob_param(uint8_t knob) {
+
+    return eos_ui_knob_param_for(0, knob);
 }
 
 static bool _chain_append(t_eos_pattern *pattern, uint8_t slot) {
@@ -154,7 +181,7 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
         return false;
     }
 
-    param = eos_ui_knob_param(knob);
+    param = eos_ui_knob_param_for(ui->part_page, knob);
 
     if ((param == 0xffffu) || (param >= EOS_PART_PARAM_COUNT)) {
         return false;
@@ -305,6 +332,10 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
     case EOS_BTN_PATTERN_SET:
         ui->layer = (ui->layer == EOS_LAYER_PATTERN) ? EOS_LAYER_PERFORM
                                                      : EOS_LAYER_PATTERN;
+        return false;
+
+    case EOS_BTN_TRIGGER:
+        ui->part_page = (uint8_t)((ui->part_page + 1u) % EOS_PART_PAGES);
         return false;
 
     case EOS_BTN_LPF:
