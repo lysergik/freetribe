@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-607 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+631 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -99,14 +99,14 @@ judgements, not coverage numbers.
 | Pattern format, playhead, seek | 95% | nothing known |
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
-| Effects (16) | 85% | panel routing for inserts |
+| Effects (16) | 90% | panel routing for inserts |
 | Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 88% | per-layer detail, scene copy |
+| Panel workflow and LEDs | 90% | per-layer detail, scene copy |
 | Sampler | 84% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 89%.**
+**Overall: about 90%.**
 
 ## Status
 
@@ -166,6 +166,8 @@ Verified on host:
   bypasses the insert and brings it back
 * knob pages: TRIGGER steps the eleven knobs through three rows, the rows
   wrap, and out of range pages and knobs report no target
+* master effect: MFX_SEND reaches every model in turn and wraps back to none,
+  and the bars show which knob page the part layer is on
 * filter envelope: the coefficient ignores it at zero, opens with a positive
   amount, closes with a negative one, and is clamped either way
 * envelope sources: a closed envelope is zero, a full one is the top of the

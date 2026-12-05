@@ -426,6 +426,48 @@ static void test_ui(void) {
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
     check(ui.part_page == 0, "the pages wrap", __LINE__);
 
+    /* MFX_SEND steps the master effect through every model and wraps. */
+    {
+        uint16_t type;
+        uint16_t steps;
+
+        pattern.master[EOS_M_FX_TYPE] = EOS_FX_NONE;
+
+        for (steps = 1; steps < EOS_FX_COUNT; steps++) {
+            check(eos_ui_button(&ui, &pattern, EOS_BTN_MFX_SEND, true),
+                  "mfx key changes the master", __LINE__);
+        }
+
+        type = pattern.master[EOS_M_FX_TYPE];
+        check(type == (EOS_FX_COUNT - 1), "the last model is reached",
+              __LINE__);
+
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_MFX_SEND, true),
+              "mfx key wraps", __LINE__);
+        check(pattern.master[EOS_M_FX_TYPE] == EOS_FX_NONE,
+              "back at no effect", __LINE__);
+    }
+
+    /* The bar LEDs show the knob page in the part layer. */
+    {
+        static t_eos_ui_leds leds;
+        uint8_t bar;
+
+        ui.layer = EOS_LAYER_PART;
+        ui.part_page = 1;
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+
+        for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
+            check(leds.bar_red[bar] == (bar == 1), "only page two is lit",
+                  __LINE__);
+        }
+
+        ui.layer = EOS_LAYER_PERFORM;
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(leds.bar_red[ui.scene], "performing goes back to the scene",
+              __LINE__);
+    }
+
     check(eos_ui_knob_param_for(EOS_PART_PAGES, 0) == 0xffffu,
           "no page past the last", __LINE__);
     check(eos_ui_knob_param_for(0, 11) == 0xffffu, "no knob past the eleventh",

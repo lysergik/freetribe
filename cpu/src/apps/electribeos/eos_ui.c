@@ -334,6 +334,18 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
                                                      : EOS_LAYER_PATTERN;
         return false;
 
+    case EOS_BTN_MFX_SEND:
+
+        /* Steps the master effect through the sixteen models. */
+        if (pattern != 0) {
+            uint16_t type = pattern->master[EOS_M_FX_TYPE];
+
+            pattern->master[EOS_M_FX_TYPE] =
+                (uint16_t)(((uint32_t)type + 1u) % EOS_FX_COUNT);
+            return true;
+        }
+        return false;
+
     case EOS_BTN_TRIGGER:
         ui->part_page = (uint8_t)((ui->part_page + 1u) % EOS_PART_PAGES);
         return false;
@@ -655,6 +667,13 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
     }
 
     for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
+
+        /* The bars show which knob page the part layer is on. */
+        if (ui->layer == EOS_LAYER_PART) {
+            leds->bar_red[bar] = (ui->part_page == bar);
+            leds->bar_blue[bar] = false;
+            continue;
+        }
 
         if (ui->layer != EOS_LAYER_SEQUENCER) {
             leds->bar_red[bar] = (ui->scene == bar);

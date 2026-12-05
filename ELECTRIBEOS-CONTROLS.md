@@ -90,6 +90,7 @@ layer — it is the second function of the control under your finger.
 | `SHIFT` (held) | Arms the fill steps |
 | `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps |
 | `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
+| `MFX_SEND` | Step the master effect through the sixteen models |
 | `LPF`, `HPF`, `BPF` | Select low, high or band pass for the part |
 | `IFX_ON` | Bypass the insert effect, press again to restore it |
 | Knobs (sequencer) | Write a parameter lock on the focused step |
