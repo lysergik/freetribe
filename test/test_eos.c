@@ -1475,6 +1475,13 @@ static void test_mod_sources(void) {
     static t_eos_mod_matrix matrix;
     int16_t sources[EOS_SRC_COUNT];
 
+    check(eos_mod_env_source(0.0f) == 0, "a closed envelope is zero",
+          __LINE__);
+    check(eos_mod_env_source(1.0f) == EOS_MOD_VALUE_MAX,
+          "a full envelope is full source", __LINE__);
+    check(eos_mod_env_source(2.0f) == EOS_MOD_VALUE_MAX,
+          "envelope source clamps", __LINE__);
+
     check(eos_mod_velocity_source(0) == 0, "zero velocity is silent source",
           __LINE__);
     check(eos_mod_velocity_source(127) == EOS_MOD_VALUE_MAX,

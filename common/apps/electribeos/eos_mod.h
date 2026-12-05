@@ -90,6 +90,9 @@ int32_t eos_mod_offset(uint8_t dest, int32_t source_value, int16_t depth);
 int32_t eos_mod_sum(const t_eos_mod_matrix *matrix, const int16_t *sources,
                     uint8_t dest);
 
+/** Envelope value 0..1 as a mod source. */
+int16_t eos_mod_env_source(float env);
+
 /** Velocity as a mod source: 0 at silence, 1024 at full velocity. */
 int16_t eos_mod_velocity_source(uint8_t vel);
 

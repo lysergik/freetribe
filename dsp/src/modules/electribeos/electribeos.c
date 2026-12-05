@@ -105,6 +105,11 @@ typedef struct {
     float frel;
     float famount;    ///< -1..1 from FILTER_EG_AMOUNT.
     uint8_t fstage;
+    float penv;       ///< Pitch envelope, 0..1.
+    float patk;
+    float pdec;
+    int32_t pdepth;   ///< Signed offset in parameter units.
+    uint8_t pstage;
 } t_voice;
 
 typedef struct {
@@ -494,6 +499,31 @@ static void _modulate(void) {
 
         memset(sources, 0, sizeof(sources));
 
+        /* The newest sounding voice of the part feeds the envelope
+         * sources, so a filter sweep can drag the matrix with it. */
+        {
+            uint8_t v;
+            uint32_t newest = 0;
+            const t_voice *pick = 0;
+
+            for (v = 0; v < EOS_VOICE_COUNT; v++) {
+
+                if ((g_voice[v].active == 0) || (g_voice[v].part != part)) {
+                    continue;
+                }
+
+                if ((pick == 0) || (g_voice[v].age > newest)) {
+                    newest = g_voice[v].age;
+                    pick = &g_voice[v];
+                }
+            }
+
+            if (pick != 0) {
+                sources[EOS_SRC_AMP_ENV] = eos_mod_env_source(pick->env);
+                sources[EOS_SRC_FILTER_ENV] = eos_mod_env_source(pick->fenv);
+            }
+        }
+
         sources[EOS_SRC_LFO1] = (int16_t)(sinf(g_lfo[part][0]) * 1024.0f);
         sources[EOS_SRC_LFO2] =
             (int16_t)((1.0f - (4.0f * fabsf((g_lfo[part][1] / EOS_TWO_PI) -
@@ -777,6 +807,29 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
         }
     }
 
+    /* Pitch envelope: attack up, decay back to zero, no sustain. */
+    {
+        float patk_ms = 1.0f + (_param_norm(part, EOS_P_PITCH_ATTACK) *
+                                4000.0f);
+        float pdec_ms = 1.0f + (_param_norm(part, EOS_P_PITCH_DECAY) *
+                                4000.0f);
+
+        voice->penv = 0.0f;
+        voice->pstage = ENV_ATTACK;
+        voice->patk = 1.0f / ((patk_ms / 1000.0f) * sr);
+        voice->pdec = 1.0f / ((pdec_ms / 1000.0f) * sr);
+        voice->pdepth = (int32_t)g_part[part].param[EOS_P_PITCH_DEPTH] -
+                        (EOS_PARAM_MAX / 2);
+
+        if (voice->patk < 1.0e-7f) {
+            voice->patk = 1.0e-7f;
+        }
+
+        if (voice->pdec < 1.0e-7f) {
+            voice->pdec = 1.0e-7f;
+        }
+    }
+
     voice->inc1 = _note_hz(note,
                            (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
                                (EOS_PARAM_MAX / 2),
@@ -1039,6 +1092,7 @@ static void _render(float *left, float *right) {
     float sum_l = 0.0f;
     float sum_r = 0.0f;
     float fgain;
+    float pitch_scale = 1.0f;
 
     memset(bus, 0, sizeof(bus));
 
@@ -1138,6 +1192,24 @@ static void _render(float *left, float *right) {
         fgain = eos_env_filter_gain(g_part[part].cutoff_g, voice->famount,
                                     voice->fenv);
 
+        if (voice->pstage == ENV_ATTACK) {
+            voice->penv += voice->patk;
+
+            if (voice->penv >= 1.0f) {
+                voice->penv = 1.0f;
+                voice->pstage = ENV_DECAY;
+            }
+        } else if (voice->penv > 0.0f) {
+            voice->penv -= voice->pdec;
+
+            if (voice->penv < 0.0f) {
+                voice->penv = 0.0f;
+            }
+        }
+
+        pitch_scale = eos_mod_pitch_scale(
+            (int32_t)((float)voice->pdepth * voice->penv));
+
         type1 = (uint8_t)_param(part, EOS_P_OSC1_TYPE);
         type2 = (uint8_t)_param(part, EOS_P_OSC2_TYPE);
         type3 = (uint8_t)_param(part, EOS_P_OSC3_TYPE);
@@ -1186,9 +1258,12 @@ static void _render(float *left, float *right) {
             }
         }
 
-        voice->phase1 += voice->inc1 * g_mod_pitch[part] * voice->glide;
-        voice->phase2 += voice->inc2 * g_mod_pitch[part] * voice->glide;
-        voice->phase3 += voice->inc3 * g_mod_pitch[part] * voice->glide;
+        voice->phase1 +=
+            voice->inc1 * g_mod_pitch[part] * voice->glide * pitch_scale;
+        voice->phase2 +=
+            voice->inc2 * g_mod_pitch[part] * voice->glide * pitch_scale;
+        voice->phase3 +=
+            voice->inc3 * g_mod_pitch[part] * voice->glide * pitch_scale;
 
         sample *= g_mod_amp[part] * g_scene_gain[part];
 

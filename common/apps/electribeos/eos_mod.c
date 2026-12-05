@@ -159,6 +159,23 @@ int32_t eos_mod_sum(const t_eos_mod_matrix *matrix, const int16_t *sources,
     return sum;
 }
 
+int16_t eos_mod_env_source(float env) {
+
+    float scaled;
+
+    if (env < 0.0f) {
+        env = 0.0f;
+    }
+
+    if (env > 1.0f) {
+        env = 1.0f;
+    }
+
+    scaled = env * (float)EOS_MOD_VALUE_MAX;
+
+    return (int16_t)scaled;
+}
+
 int16_t eos_mod_velocity_source(uint8_t vel) {
 
     if (vel > 127u) {
