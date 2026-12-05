@@ -410,6 +410,34 @@ static void test_ui(void) {
     ui.browse_slot = 15;
     check(eos_ui_slot_of(&ui) == 249, "slot index is clamped", __LINE__);
 
+    /* The filter keys pick the part's filter model. */
+    ui.layer = EOS_LAYER_PERFORM;
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_HPF, true),
+          "high pass key changes the part", __LINE__);
+    check(eos_patch_get(&pattern.part[ui.part], EOS_P_FILTER_TYPE) == EOS_FILTER_HP,
+          "high pass selected", __LINE__);
+
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_BPF, true),
+          "band pass key changes the part", __LINE__);
+    check(eos_patch_get(&pattern.part[ui.part], EOS_P_FILTER_TYPE) == EOS_FILTER_BP,
+          "band pass selected", __LINE__);
+
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_LPF, true),
+          "low pass key changes the part", __LINE__);
+    check(eos_patch_get(&pattern.part[ui.part], EOS_P_FILTER_TYPE) == EOS_FILTER_LP,
+          "low pass selected", __LINE__);
+
+    /* IFX_ON bypasses the insert effect and brings it back. */
+    eos_patch_set(&pattern.part[ui.part], EOS_P_IFX_TYPE, EOS_FX_DELAY);
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_IFX_ON, true),
+          "ifx key changes the part", __LINE__);
+    check(eos_patch_get(&pattern.part[ui.part], EOS_P_IFX_TYPE) == EOS_FX_NONE,
+          "insert bypassed", __LINE__);
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_IFX_ON, true),
+          "ifx key restores", __LINE__);
+    check(eos_patch_get(&pattern.part[ui.part], EOS_P_IFX_TYPE) == EOS_FX_OVERDRIVE,
+          "insert back on", __LINE__);
+
     /* Parameter locks: the step focused in the sequencer takes the knob. */
     ui.layer = EOS_LAYER_SEQUENCER;
     ui.page = 0;

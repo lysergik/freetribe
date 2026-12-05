@@ -81,6 +81,8 @@ layer — it is the second function of the control under your finger.
 | `SHIFT` (held) | Arms the fill steps |
 | `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps |
 | `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
+| `LPF`, `HPF`, `BPF` | Select low, high or band pass for the part |
+| `IFX_ON` | Bypass the insert effect, press again to restore it |
 | Knobs (sequencer) | Write a parameter lock on the focused step |
 | `PART_ERASE` (sequencer) | Clear the focused step's locks |
 | `ENTER` (sequencer) | Copy the focused step's locks |

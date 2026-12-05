@@ -385,6 +385,9 @@ static void _button_callback(uint8_t index, bool state) {
     }
 
     if (eos_ui_button(&g_ui, &g_pattern, index, state)) {
+
+        /* The panel just edited part parameters, so hand them to the DSP. */
+        eos_sync_part(&g_sync, &g_pattern, g_ui.part);
         g_dirty = 1;
     }
 }

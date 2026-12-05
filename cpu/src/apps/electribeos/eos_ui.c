@@ -307,6 +307,37 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
                                                      : EOS_LAYER_PATTERN;
         return false;
 
+    case EOS_BTN_LPF:
+    case EOS_BTN_HPF:
+    case EOS_BTN_BPF:
+
+        /* The three filter keys pick the filter model of the part. */
+        if (pattern != 0) {
+
+            uint16_t type = (index == EOS_BTN_HPF)   ? EOS_FILTER_HP
+                            : (index == EOS_BTN_BPF) ? EOS_FILTER_BP
+                                                     : EOS_FILTER_LP;
+
+            eos_patch_set(&pattern->part[ui->part], EOS_P_FILTER_TYPE, type);
+            return true;
+        }
+        return false;
+
+    case EOS_BTN_IFX_ON:
+
+        /* A single key bypasses the insert effect and brings it back. */
+        if (pattern != 0) {
+
+            uint16_t type =
+                eos_patch_get(&pattern->part[ui->part], EOS_P_IFX_TYPE);
+
+            eos_patch_set(&pattern->part[ui->part], EOS_P_IFX_TYPE,
+                          (type == EOS_FX_NONE) ? EOS_FX_OVERDRIVE
+                                                : EOS_FX_NONE);
+            return true;
+        }
+        return false;
+
     case EOS_BTN_GATE_ARP:
         ui->gate_arp = !ui->gate_arp;
         return false;
