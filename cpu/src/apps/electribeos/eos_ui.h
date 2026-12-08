@@ -115,6 +115,9 @@ typedef struct {
     t_eos_part_patch part_clip; ///< Copied part.
     bool part_clip_valid;
     uint16_t held;    ///< Bit per pad that is sounding.
+    uint32_t tap_ms;      ///< Time of the last tap, milliseconds.
+    uint16_t tap_sum_ms;  ///< Sum of the measured intervals.
+    uint8_t tap_count;    ///< Taps in the current run, 0 = no run yet.
 } t_eos_ui;
 
 typedef struct {
@@ -172,6 +175,19 @@ bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern);
 
 /** Paste the copied part parameters onto the selected part. */
 bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/**
+ * @brief   Tap tempo: feed one TAP press.
+ *
+ * Taps less than two seconds apart belong to the same run. The tempo is the
+ * average of up to four intervals, so one sloppy tap does not throw it, and a
+ * tap that arrives impossibly fast is ignored.
+ *
+ * @param[in,out] ui       Panel state, which remembers the taps.
+ * @param[in]     now_ms   Milliseconds, from any monotonic source.
+ * @return  The new BPM, or 0 when the press only started a run.
+ */
+uint16_t eos_ui_tap_tempo(t_eos_ui *ui, uint32_t now_ms);
 
 /** Clear every lock on the focused sequencer step. */
 bool eos_ui_clear_lock(t_eos_ui *ui, t_eos_pattern *pattern);

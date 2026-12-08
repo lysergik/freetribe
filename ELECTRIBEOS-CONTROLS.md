@@ -124,7 +124,7 @@ step, so a pad sounds on the next audio frame.
 | `SHIFT` + pad | Select part (pads stop being steps for that press) |
 | Knobs | Same eleven targets as PERFORMANCE, but recorded as parameter locks on the last touched step when `RECORD` is lit |
 | `STEP_JUMP` | Jump to the next bar; the DSP applies it at the next step boundary |
-| `TAP` | Tap tempo |
+| `TAP` | Tap tempo: the average of the last four taps, two seconds apart at most, so 20..300 BPM; the red PLAY/TAP area keeps clicking at the new rate |
 | `LEFT`/`RIGHT` | Shift the visible page by one bar |
 | `WRITE` | Save the pattern to the SD card |
 

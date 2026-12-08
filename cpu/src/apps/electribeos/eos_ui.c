@@ -31,6 +31,15 @@
 #include "eos_storage.h"
 #include "eos_ui.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_TAP_TIMEOUT_MS 2000u    ///< Longer than this starts a new run.
+#define EOS_TAP_MIN_INTERVAL_MS 200u ///< 300 BPM.
+#define EOS_TAP_MAX_INTERVAL_MS 3000u ///< 20 BPM.
+#define EOS_TAP_MAX_SPAN 4u         ///< Intervals averaged per run.
+#define EOS_TAP_MIN_BPM 20u
+#define EOS_TAP_MAX_BPM 300u
+
 /*----- Static function prototypes -----------------------------------*/
 
 static uint8_t _clamp_part(int16_t part);
@@ -248,6 +257,68 @@ bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern) {
     pattern->part[ui->part] = ui->part_clip;
 
     return true;
+}
+
+uint16_t eos_ui_tap_tempo(t_eos_ui *ui, uint32_t now_ms) {
+
+    uint32_t interval;
+    uint32_t bpm;
+
+    if (ui == NULL) {
+        return 0;
+    }
+
+    /* The first tap after a pause only starts a run. */
+    if (ui->tap_count == 0u) {
+        ui->tap_ms = now_ms;
+        ui->tap_sum_ms = 0;
+        ui->tap_count = 1u;
+        return 0;
+    }
+
+    interval = now_ms - ui->tap_ms;
+
+    /* A double hit or a press held across the debounce keeps the run going
+     * from the previous tap, so a stray edge does not reset the tempo. */
+    if (interval < EOS_TAP_MIN_INTERVAL_MS) {
+        return 0;
+    }
+
+    if (interval > EOS_TAP_MAX_INTERVAL_MS) {
+        ui->tap_ms = now_ms;
+        ui->tap_sum_ms = 0;
+        ui->tap_count = 1u;
+        return 0;
+    }
+
+    ui->tap_ms = now_ms;
+
+    /* Keep the average over a moving window of the last few intervals. */
+    if (ui->tap_count > EOS_TAP_MAX_SPAN) {
+        ui->tap_count = 1u;
+        ui->tap_sum_ms = 0;
+    }
+
+    ui->tap_sum_ms = (uint16_t)(ui->tap_sum_ms + interval);
+    ui->tap_count++;
+
+    if (ui->tap_sum_ms == 0u) {
+        return 0;
+    }
+
+    /* Milliseconds per beat, rounded to the nearest whole BPM. */
+    bpm = ((60000ul * (ui->tap_count - 1u)) + (ui->tap_sum_ms / 2u)) /
+          ui->tap_sum_ms;
+
+    if (bpm < EOS_TAP_MIN_BPM) {
+        bpm = EOS_TAP_MIN_BPM;
+    }
+
+    if (bpm > EOS_TAP_MAX_BPM) {
+        bpm = EOS_TAP_MAX_BPM;
+    }
+
+    return (uint16_t)bpm;
 }
 
 bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,

@@ -118,6 +118,7 @@ static void test_publish(void);
 static void test_patch_roundtrip(void);
 static void test_patch_rejects(void);
 static void test_scenes(void);
+static void test_tap_tempo(void);
 
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length);
 static int memory_read(void *ctx, uint8_t *data, uint32_t length);
@@ -1935,6 +1936,7 @@ int main(void) {
     test_patch_roundtrip();
     test_patch_rejects();
     test_scenes();
+    test_tap_tempo();
     test_locks();
     test_fx();
     test_ui();
@@ -2574,6 +2576,40 @@ static void test_patch_rejects(void) {
     memory.read_pos = 0;
     result = eos_patch_read(&restored, memory_read, &memory);
     CHECK(result != 0);
+}
+
+static void test_tap_tempo(void) {
+
+    t_eos_ui ui;
+
+    eos_ui_init(&ui);
+
+    CHECK(eos_ui_tap_tempo(&ui, 0) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 500) == 120);
+    CHECK(eos_ui_tap_tempo(&ui, 1000) == 120);
+    CHECK(eos_ui_tap_tempo(&ui, 1510) == 119);
+    CHECK(eos_ui_tap_tempo(&ui, 2000) == 120);
+    CHECK(eos_ui_tap_tempo(&ui, 2500) == 120);
+
+    /* A long pause starts a new run instead of averaging across it. */
+    CHECK(eos_ui_tap_tempo(&ui, 6000) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 6500) == 120);
+
+    /* A stray double hit neither sets nor restarts the tempo. */
+    eos_ui_init(&ui);
+    CHECK(eos_ui_tap_tempo(&ui, 0) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 100) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 500) == 120);
+
+    /* The tap range is the tempo range. */
+    eos_ui_init(&ui);
+    CHECK(eos_ui_tap_tempo(&ui, 0) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 3000) == 20);
+    eos_ui_init(&ui);
+    CHECK(eos_ui_tap_tempo(&ui, 0) == 0);
+    CHECK(eos_ui_tap_tempo(&ui, 200) == 300);
+
+    CHECK(eos_ui_tap_tempo(NULL, 1000) == 0);
 }
 
 static void test_scenes(void) {

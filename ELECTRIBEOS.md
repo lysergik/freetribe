@@ -84,7 +84,8 @@ with the host compiler:
 make -C test
 ```
 
-645 checks covering the clock, tempo changes, 128 step wrap, polyrhythms,
+661 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+polyrhythms,
 reverse playback, ratchets, micro timing, swing, probability, mute/fill,
 double buffer handoff, publishing, file round trip and CRC rejection, and
 scene crossfades.
@@ -101,12 +102,12 @@ judgements, not coverage numbers.
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
 | Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 92% | per-layer detail, scene copy |
+| Panel workflow and LEDs | 94% | per-layer detail, scene copy |
 | Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 93%.**
+**Overall: about 94%.**
 
 ## Status
 
@@ -168,6 +169,8 @@ Verified on host:
   wrap, and out of range pages and knobs report no target
 * parts: ENTER copies the selected part to a clipboard, SHIFT + ENTER pastes
   it onto another part, and a copy alone changes nothing
+* tempo: `TAP` averages the last four taps, restarts after two seconds,
+  ignores a double hit below 200 ms and clamps to the 20..300 BPM range
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,

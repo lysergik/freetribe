@@ -334,6 +334,25 @@ static void _button_callback(uint8_t index, bool state) {
         }
         return;
 
+    case EOS_BTN_TAP: {
+
+        uint16_t bpm;
+
+        if (!state) {
+            return;
+        }
+
+        /* clock_get() counts half milliseconds. */
+        bpm = eos_ui_tap_tempo(&g_ui, clock_get() / 2u);
+
+        if (bpm != 0u) {
+            g_pattern.bpm = bpm;
+            g_dirty = 1;
+            ft_printf("tap %d bpm", (int)bpm);
+        }
+        return;
+    }
+
     case EOS_BTN_STEP_JUMP: {
 
         const volatile t_eos_playhead_state *state =
