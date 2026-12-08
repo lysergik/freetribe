@@ -61,6 +61,9 @@
 /** How often the filter envelope gain is recomputed, in frames. */
 #define EOS_FILTER_EG_CHUNK 64u
 
+/** How often the pitch envelope scale is recomputed, in frames. */
+#define EOS_PITCH_EG_CHUNK 8u
+
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_KARPLUS_TAPS 512
@@ -126,6 +129,7 @@ typedef struct {
     float penv;       ///< Pitch envelope, 0..1.
     float patk;
     float pdec;
+    float pscale;     ///< Pitch envelope scale, refreshed in chunks.
     int32_t pdepth;   ///< Signed offset in parameter units.
     uint8_t pstage;
 } t_voice;
@@ -973,6 +977,7 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
         voice->pdec = 1.0f / ((pdec_ms / 1000.0f) * sr);
         voice->pdepth = (int32_t)g_part[part].param[EOS_P_PITCH_DEPTH] -
                         (EOS_PARAM_MAX / 2);
+        voice->pscale = 1.0f;
 
         if (voice->patk < 1.0e-7f) {
             voice->patk = 1.0e-7f;
@@ -1515,8 +1520,20 @@ static void _render(float *left, float *right) {
             }
         }
 
-        pitch_scale = eos_mod_pitch_scale(
-            (int32_t)((float)voice->pdepth * voice->penv));
+        /* The pitch envelope's exponential is a library call, one per voice
+         * per frame, for a value that moves with an envelope the ear cannot
+         * hear stepping every eight frames. With no depth it is exactly
+         * one and nothing is computed at all. */
+        if (voice->pdepth != 0) {
+
+            if ((g_frame_count & (EOS_PITCH_EG_CHUNK - 1u)) == 0u) {
+                voice->pscale = eos_mod_pitch_scale(
+                    (int32_t)((float)voice->pdepth * voice->penv));
+            }
+
+            pitch_scale = voice->pscale;
+        }
+
 
         type1 = g_part[part].c_osc1;
         type2 = g_part[part].c_osc2;

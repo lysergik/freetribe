@@ -138,26 +138,50 @@ Host, x86-64, `-O1`, three oscillator slots per part, an insert effect on
 every part and a hall on the master bus, each step counting the whole block
 by single stepping it:
 
-| voices | as written | parameters cached | sine table | per frame |
-| --- | --- | --- | --- | --- |
-| 0 | 330,588 | 281,514 | 281,552 | 2,200 |
-| 8 | 1,088,380 | 817,967 | 768,583 | 6,005 |
-| 32 | 3,100,621 | 2,166,717 | 1,935,410 | 15,120 |
+| voices | as written | parameters cached | sine table | pitch scale | per frame |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 330,588 | 281,514 | 281,552 | 284,691 | 2,224 |
+| 8 | 1,088,380 | 817,967 | 768,583 | 739,461 | 5,777 |
+| 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
-numbers that only move when a knob, a lock or a mod writes them. Replacing
-the oscillator's `sinf` with a 1024 entry table and linear interpolation took
-another tenth, and the library calls with it: 20,672 a block down to 4,288.
-A voice now costs 51,700 instructions a block, 404 a frame.
+numbers that only move when a knob, a lock or a mod writes them. The sine
+table took another tenth, and the library calls with it, 20,672 a block down
+to 4,288. Refreshing the pitch envelope's exponential every eight frames
+instead of every frame took a further tenth and its `powf` with it: 704
+calls are left, 128 of them the control rate work in `_apply_cutoff`, the
+rest one per voice every eight frames. A voice now costs 47,700
+instructions a block, 372 a frame.
 
-What the library calls that are left are: 4,096 of the 4,288 are one `powf`
-per voice per frame in `eos_mod_pitch_scale`, so the next one to take out is
-that, and the rest is the control rate work in `_apply_cutoff`. The table
-lookups themselves are now the largest single block of instructions
-(393,216, a fifth of it) because they are inline arithmetic, which on a CPU
-with no FPU is a different kind of expensive: 17% of the block is float
-after this change, against 11% before, even though the block got shorter.
+The table lookups are the largest single block of instructions left (393,216,
+a fifth of it) because they are inline arithmetic, which on a CPU with no
+FPU is a different kind of expensive: 17.5% of the block is float now,
+against 11% when the block was half as long again.
+
+### Did they make it faster?
+
+Instruction counts reproduce; wall time on a shared two core machine does
+not. So the three engines were built side by side and timed against each
+other: fifteen rounds, each running all three in turn with 6000 blocks,
+pinned to one core, measuring process CPU time rather than elapsed time, and
+comparing the medians of the paired differences between rounds.
+
+| build | CPU time per block | against the one before |
+| --- | --- | --- |
+| A: parameters cached, `sinf` in the oscillator | 250.8 µs | - |
+| B: A with the sine table | 241.2 µs | -5.0%, 95% CI -10.4% to +4.2% |
+| C: B with the pitch scale cache | 212.7 µs | -14.0%, 95% CI -18.3% to -8.2% |
+
+So the pitch scale cache is worth 14% of a block on this host, better than
+its share of the instructions because a `powf` costs far more than its
+instruction count, and the sine table is **not measurable**: 10.7% fewer
+instructions bought 5% of time with an interval that includes zero.
+Something has to pay for the two lookups and the interpolation, and glibc's
+`sinf` is fast. On a Blackfin the arithmetic is comparatively cheap and the
+library call dear, so the table should be worth more there, but that is an
+argument about a part nobody has benchmarked, not a measurement. The honest
+statement about this host is that the table is free, not faster.
 
 ### Does 32 voices fit?
 
@@ -172,13 +196,13 @@ measurements.**
   it on this board.
 
 With those two assumptions a frame is 8,333 cycles and a 128 frame block is
-1.07 million cycles. The engine asks for 1.94 million instructions, so 32
-voices are still 1.8 times over budget, and that is before the floating
-point: 17% of those instructions are float on a core with no FPU, where each
-one is several cycles of library code rather than one.
+1.07 million cycles. The engine asks for 1.81 million instructions, so 32
+voices are 1.7 times over budget, and that is before the floating point:
+17.5% of those instructions are float on a core with no FPU, where each one
+is several cycles of library code rather than one.
 
-At one instruction per cycle the budget covers (1.07 million - 282 thousand
-fixed) / 51.7 thousand a voice, about fifteen voices, against eight and a
+At one instruction per cycle the budget covers (1.07 million - 285 thousand
+fixed) / 47.7 thousand a voice, about sixteen voices, against eight and a
 half at the start. That model flatters the engine, because it prices a float
 multiply the same as an integer one: at even five cycles a float operation
 the 330,000 float operations in a block are 1.65 million cycles by

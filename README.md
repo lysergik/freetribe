@@ -104,17 +104,22 @@ linked or flashed, and the SD card paths have only been tested against a
 stream backend. Treat it as an engine that is ready to be put on a board, not
 as a working instrument yet.
 
-It is also still too expensive. Two rounds of work took a 128 frame block
-from 3.1 million instructions to 1.94 million at 32 voices: caching the
-parameters a voice reads instead of looking them up every sample, then
-replacing the oscillator's `sinf` with a table, which also cut its library
-calls from 20,672 a block to 4,288. That is still 1.8 times the 1.07 million
-cycle budget, and both halves of that budget are assumptions (a 400 MHz clock
-and one instruction per cycle) that only the board can confirm; neither
-prices the float arithmetic on a core with no FPU, which is now 17% of the
-block. The voice count the hardware can plausibly run is eight to twelve,
-not 32. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and how they
-were taken.
+It is also still too expensive. Three rounds of work took a 128 frame block
+from 3.1 million instructions to 1.81 million at 32 voices: caching the
+parameters a voice reads instead of looking them up every sample, replacing
+the oscillator's `sinf` with a table, and refreshing the pitch envelope's
+exponential every eight frames. Library calls per block went from 20,672 to
+704. That is still 1.7 times the 1.07 million cycle budget, and both halves
+of that budget are assumptions (a 400 MHz clock and one instruction per
+cycle) that only the board can confirm; neither prices the float arithmetic
+on a core with no FPU, which is now 17.5% of the block. The voice count the
+hardware can plausibly run is eight to twelve, not 32.
+
+One of those changes did not pay off in time, and the documents say so: timed
+against each other on this host, the sine table is worth nothing measurable
+(5% of CPU time, interval includes zero) while the pitch scale cache is
+worth 14%. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers, the method
+and the assumptions.
 
 ## Licence
 

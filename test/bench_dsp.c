@@ -80,7 +80,7 @@ static volatile double g_sink;
 /*----- Static function prototypes -----------------------------------*/
 
 static void *map_shared(void);
-static double now(void);
+static double now(clockid_t clock_id);
 static void render(uint32_t frames);
 static void publish_rests(void);
 static void setup_part(uint8_t part, uint8_t fx);
@@ -98,6 +98,8 @@ int main(void) {
     uint32_t i;
     double started;
     double finished;
+    double cpu_started;
+    double cpu_finished;
     double audio_seconds;
 
     if ((env = getenv("BENCH_VOICES")) != 0) {
@@ -144,27 +146,36 @@ int main(void) {
 
     if (mark) {
         raise(SIGSTOP);
-        started = now();
+        started = now(CLOCK_MONOTONIC);
+        cpu_started = now(CLOCK_PROCESS_CPUTIME_ID);
         render(BLOCK_FRAMES);
-        finished = now();
+        cpu_finished = now(CLOCK_PROCESS_CPUTIME_ID);
+        finished = now(CLOCK_MONOTONIC);
         raise(SIGSTOP);
     } else {
-        started = now();
+        started = now(CLOCK_MONOTONIC);
+        cpu_started = now(CLOCK_PROCESS_CPUTIME_ID);
 
         for (i = 0; i < blocks; i++) {
             render(BLOCK_FRAMES);
         }
 
-        finished = now();
+        cpu_finished = now(CLOCK_PROCESS_CPUTIME_ID);
+        finished = now(CLOCK_MONOTONIC);
     }
 
     audio_seconds = (double)(blocks * BLOCK_FRAMES) / 48000.0;
 
-    printf("voices=%u blocks=%u fx=%s ns_block=%.1f us_frame=%.4f "
-           "realtime=%.2f%%\n",
+    /* Both clocks, because a wall clock on a shared machine measures being
+     * descheduled as often as it measures work: the CPU time is the one that
+     * follows the instruction count. */
+    printf("voices=%u blocks=%u fx=%s ns_block=%.1f cpu_ns_block=%.1f "
+           "us_frame=%.4f realtime=%.2f%%\n",
            voices, mark ? 1u : blocks, fx == EOS_FX_NONE ? "off" : "on",
            ((finished - started) * 1.0e9) / (mark ? 1.0 : (double)blocks),
-           ((finished - started) * 1.0e6) /
+           ((cpu_finished - cpu_started) * 1.0e9) /
+               (mark ? 1.0 : (double)blocks),
+           ((cpu_finished - cpu_started) * 1.0e6) /
                (mark ? (double)BLOCK_FRAMES : (double)(blocks * BLOCK_FRAMES)),
            ((finished - started) / (mark ? ((double)BLOCK_FRAMES / 48000.0)
                                          : audio_seconds)) * 100.0);
@@ -192,11 +203,11 @@ static void *map_shared(void) {
     return got;
 }
 
-static double now(void) {
+static double now(clockid_t clock_id) {
 
     struct timespec t;
 
-    clock_gettime(CLOCK_MONOTONIC, &t);
+    clock_gettime(clock_id, &t);
 
     return (double)t.tv_sec + ((double)t.tv_nsec * 1.0e-9);
 }
