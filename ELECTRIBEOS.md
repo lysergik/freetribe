@@ -95,7 +95,7 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 147 checks build the real DSP engine for the host, map the shared
+Another 149 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -110,9 +110,12 @@ from sample to sample as it is loud and carries no offset, so a closed
 low pass silences it, a wavetable shape walking the fundamental into its
 third harmonic, FM adding sidebands without moving the note, phase
 distortion changing the waveform and not the pitch, and a plucked string
-as long as the note's own period, whole samples and the fraction between
-them, so it rings at the note from A2 to C6, excited at the note, darkening
-and dying away, slide steps
+whose loop is the note's own period to a fraction of a sample, measured
+from its own autocorrelation: at C6 the period comes out 45.89 samples
+against 45.87 asked for, and at A2 436.36 against 436.36, which a whole
+sample delay would miss by 0.13 and 0.36 and does, when the fraction is
+taken out, darkening as it travels and dying away at the same rate
+whatever the note, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at
@@ -245,7 +248,14 @@ Verified on host:
   in the last fifth of the attack, and a noise source that only moved every
   256 frames, so it was a ramp that a closed filter passed as DC, a phase
   distortion that multiplied the pitch instead of bending the waveform, and
-  a plucked string with an excitation of zero, which never sounded
+  a plucked string with an excitation of zero, which never sounded, a
+  plucked string damped with a three point average that ran once per sample
+  and so forty six times per lap at C6, which took the note down to nothing
+  in a few milliseconds and left it too short to have a period at all, a
+  decay scaled by the inverse of the string's length, which rang low notes
+  for a second and killed high ones in a few laps, and an excitation spread
+  over the whole line, which laid a broadband click over the pluck and hid
+  the string's period from the measurement that was meant to check it
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on

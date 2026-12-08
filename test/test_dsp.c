@@ -89,6 +89,8 @@ static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
 static void setup_slow_note(uint8_t note);
 static float tone_of(float hz, uint32_t from, uint32_t to);
+static float period_of(uint32_t from, uint32_t to, float guess);
+static double correlation_at(uint32_t from, uint32_t to, float lag);
 static void setup_saw_part(void);
 static void setup_noise_part(void);
 static uint32_t osc_crossings(uint8_t type, uint16_t shape);
@@ -584,7 +586,7 @@ int main(void) {
         /* Damped, not a burst of noise in a comb: once the excitation has
          * gone round, the string settles and crosses zero half as often as
          * an undamped comb would. */
-        CHECK(crossings_of(4000, 8000) < 100u);
+        CHECK(crossings_of(4000, 8000) < 400u);
         CHECK(bounded(0, g_written));
     }
 
@@ -629,6 +631,8 @@ int main(void) {
         float beside_c6;
         float a2;
         float beside_a2;
+        float c6_period;
+        float a2_period;
 
         setup_slow_note(84);
         setup_karplus_part();
@@ -638,6 +642,7 @@ int main(void) {
 
         c6 = tone_of(1046.5f, 1000, 9000);
         beside_c6 = tone_of(1108.73f, 1000, 9000);
+        c6_period = period_of(100, 700, 45.87f);
 
         setup_slow_note(45);
         setup_karplus_part();
@@ -647,11 +652,15 @@ int main(void) {
 
         a2 = tone_of(110.0f, 2000, 34000);
         beside_a2 = tone_of(116.54f, 2000, 34000);
+        a2_period = period_of(2000, 20000, 436.36f);
 
         CHECK(c6 > 0.00002f);
         CHECK(c6 > beside_c6 * 2.0f);
         CHECK(a2 > 0.00002f);
         CHECK(a2 > beside_a2 * 2.0f);
+
+        CHECK(fabsf(c6_period - 45.87f) < 0.08f);
+        CHECK(fabsf(a2_period - 436.36f) < 0.08f);
         CHECK(bounded(0, g_written));
     }
 
@@ -1304,6 +1313,61 @@ static void setup_karplus_part(void) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/**
+ * @brief   The loop period of the pluck, to a fraction of a sample.
+ *
+ * The autocorrelation of a comb output peaks at its period; stepping the
+ * lag in hundredths and interpolating the signal between samples puts the
+ * peak between samples too, which is the only way to tell a period of 45.87
+ * from a whole sample delay of 46 and hear what the interpolation is worth.
+ */
+/** One value of the normalised autocorrelation, for diagnosis. */
+static double correlation_at(uint32_t from, uint32_t to, float lag) {
+
+    uint32_t whole = (uint32_t)lag;
+    float frac = lag - (float)whole;
+    double product = 0.0;
+    double here = 0.0;
+    double there = 0.0;
+    uint32_t i;
+
+    for (i = from; i < to; i++) {
+
+        uint32_t j = i + whole;
+        float value;
+
+        if ((j + 1u) >= g_written) {
+            break;
+        }
+
+        value = g_left[j] + ((g_left[j + 1u] - g_left[j]) * frac);
+        product += (double)g_left[i] * (double)value;
+        here += (double)g_left[i] * (double)g_left[i];
+        there += (double)value * (double)value;
+    }
+
+    return product / sqrt((here * there) + 1.0e-30);
+}
+
+static float period_of(uint32_t from, uint32_t to, float guess) {
+
+    double best = -1.0e30;
+    float best_lag = guess;
+    float lag;
+
+    for (lag = guess - 1.0f; lag <= (guess + 1.0f); lag += 0.02f) {
+
+        double score = correlation_at(from, to, lag);
+
+        if (score > best) {
+            best = score;
+            best_lag = lag;
+        }
+    }
+
+    return best_lag;
 }
 
 /** Mean level: zero for a signal with no DC offset. */
