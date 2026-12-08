@@ -79,7 +79,7 @@ layer — it is the second function of the control under your finger.
 | Knobs | Level, pan, pitch, resonance, EG, mod depth, attack, IFX edit, decay, OSC edit, mod speed of the selected part |
 | Encoder OSC | Cycle oscillator type / wavetable of the selected part |
 | Encoder FILTER | Cutoff |
-| Encoder MOD | Mod matrix slot depth |
+| Encoder MOD | Mod matrix slot depth, over the sources `LFO 1/2`, `Amp Env`, `Filt Env`, `Pitch Env`, `Vel`, `Key`, `Mod Whl`, `Aftertch`, `Step Val` and `Step Rnd` |
 | Encoder MAIN | Master volume |
 | Encoder INSERT | Insert FX type |
 | `PART_MUTE` + pad | Toggle that part's mute in the current scene |

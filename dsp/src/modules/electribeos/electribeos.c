@@ -469,6 +469,30 @@ static volatile t_eos_shared *_shared(void) {
 }
 
 /**
+ * @brief   Where the part is inside its pattern, as the matrix sees it.
+ *
+ * The index comes from the playhead, so reverse and random play modes sweep
+ * the value the way they play the pattern.
+ */
+static int16_t _part_step_value(uint8_t part) {
+
+    const t_eos_dsp_pattern *pattern = g_playhead.pattern;
+    uint8_t length;
+    uint8_t mode;
+    uint8_t step;
+
+    if ((pattern == 0) || (part >= EOS_PART_COUNT)) {
+        return 0;
+    }
+
+    length = pattern->parts[part].length;
+    mode = pattern->parts[part].play_mode;
+    step = eos_playhead_step_index(g_playhead.step, length, mode, part);
+
+    return eos_mod_step_value_source(step, length);
+}
+
+/**
  * @brief   Run each part's modulation slots at control rate.
  *
  * Filter cutoff is the destination that matters most and is applied here;
@@ -532,6 +556,10 @@ static void _modulate(void) {
          * mod wheel sweep moves every part that routes it. */
         sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(wheel);
         sources[EOS_SRC_AFTERTOUCH] = eos_mod_wheel_source(touch);
+
+        /* Velocity and key track stay per voice, but the step the part is on
+         * belongs here: every voice of the part sweeps together. */
+        sources[EOS_SRC_STEP_VALUE] = _part_step_value(part);
 
         sources[EOS_SRC_LFO1] = (int16_t)(sinf(g_lfo[part][0]) * 1024.0f);
         sources[EOS_SRC_LFO2] =
@@ -873,6 +901,7 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
         sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(vel);
         sources[EOS_SRC_KEYTRACK] = eos_mod_keytrack_source(note);
+        sources[EOS_SRC_STEP_VALUE] = _part_step_value(part);
         sources[EOS_SRC_STEP_RANDOM] =
             eos_mod_step_random_source(step, part, instance);
 

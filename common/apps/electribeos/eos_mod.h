@@ -101,6 +101,16 @@ int16_t eos_mod_env_source(float env);
 int16_t eos_mod_velocity_source(uint8_t vel);
 
 /**
+ * @brief   A step's place in the pattern as a mod source.
+ *
+ * The first of `length` steps is -1024 and every step moves up an equal
+ * slice, so routing this to cutoff sweeps the part across its pattern. A
+ * length of zero counts as one step, and a step past the end is clamped to
+ * the last one.
+ */
+int16_t eos_mod_step_value_source(uint8_t step, uint8_t length);
+
+/**
  * @brief   A performance control (mod wheel, aftertouch) as a mod source.
  *
  * 0..127 in, 0..1024 out, so both controls reach the same range as the

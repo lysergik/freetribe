@@ -198,6 +198,20 @@ int16_t eos_mod_velocity_source(uint8_t vel) {
     return (int16_t)(((int32_t)vel * EOS_MOD_VALUE_MAX) / 127);
 }
 
+int16_t eos_mod_step_value_source(uint8_t step, uint8_t length) {
+
+    if (length == 0u) {
+        length = 1u;
+    }
+
+    if (step >= length) {
+        step = (uint8_t)(length - 1u);
+    }
+
+    return (int16_t)(((int32_t)step * 2 * EOS_MOD_VALUE_MAX) / length -
+                     EOS_MOD_VALUE_MAX);
+}
+
 int16_t eos_mod_wheel_source(uint8_t value) {
 
     if (value > 127u) {

@@ -37,6 +37,7 @@
 
 #include "eos_engine.h"
 #include "eos_param.h"
+#include "eos_playhead.h"
 
 /*----- Macros -------------------------------------------------------*/
 
@@ -748,14 +749,16 @@ static void _update_sources(t_eos_engine *engine, uint8_t part) {
         (int16_t)((engine->aftertouch * 1024) / 127);
 
     {
-        uint8_t length = engine->pattern->pattern[part].length;
-        uint8_t step = (length == 0) ? 0
-                                     : (uint8_t)(engine->seq.global_step %
-                                                 length);
+        const t_eos_part_pattern *track = &engine->pattern->pattern[part];
+        uint8_t length = track->length;
+
+        /* The same step the playhead triggers, so reverse and random play
+         * modes sweep the value the way they walk the pattern. */
+        uint8_t step = eos_playhead_step_index(engine->seq.global_step, length,
+                                               track->play_mode, part);
 
         sources[EOS_SRC_STEP_VALUE] =
-            (int16_t)(((int32_t)step * 2048 / ((length == 0) ? 1 : length)) -
-                      1024);
+            eos_mod_step_value_source(step, length);
 
         sources[EOS_SRC_STEP_RANDOM] =
             (int16_t)(((step * 2654435761u) >> 20) & 0x7ff) - 1024;

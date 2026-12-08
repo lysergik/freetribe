@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-864 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+877 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -101,7 +101,7 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 99% | step value source |
+| Mod matrix, scenes | 100% | nothing known |
 | Panel workflow and LEDs | 98% | per-layer detail |
 | Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
@@ -147,6 +147,9 @@ Verified on host:
   offset, polarity follows the source, and the matrices reach the DSP
 * mod scaling: pitch follows 48 semitones over the range with clamps, and amp
   is a clamped linear gain
+* step value: the first step of a part is the bottom of the matrix range and
+  each step moves up an equal slice, so a slot on cutoff sweeps the pattern;
+  the last step and a step past the end clamp, and a zero length counts as one
 * mod sources: velocity and key track scale to the matrix range and clamp,
   and a velocity slot on level makes a hard note louder than a soft one
 * chaining: the starting bar plays out, per-entry bar counts hold and

@@ -1832,6 +1832,22 @@ static void test_modulation(void) {
     check(strcmp(eos_mod_source_name(EOS_SRC_AFTERTOUCH), "Aftertch") == 0,
           "aftertouch is named", __LINE__);
 
+    /* Step value routed to cutoff sweeps the part across its pattern. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_STEP_VALUE, EOS_P_CUTOFF,
+                           1024),
+          "a step value slot is accepted", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(0, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) < 0,
+          "the first step closes the filter", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(15, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "the last step opens it", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(8, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) == 0,
+          "the middle step leaves the cutoff alone", __LINE__);
+
     /* A slot only sums into its own destination. */
     eos_mod_init(&matrix);
     check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024),
@@ -1927,6 +1943,27 @@ static void test_mod_sources(void) {
     check(eos_mod_keytrack_source(48) < 0, "lower notes track down", __LINE__);
     check(eos_mod_keytrack_source(127) == EOS_MOD_VALUE_MAX,
           "key track clamps at the top", __LINE__);
+
+    /* Step value: the part's place in its pattern, one slice per step. */
+    check(eos_mod_step_value_source(0, 16) == -EOS_MOD_VALUE_MAX,
+          "the first step is the bottom of the range", __LINE__);
+    check(eos_mod_step_value_source(15, 16) == 896,
+          "the last of sixteen steps is high", __LINE__);
+    check(eos_mod_step_value_source(8, 16) == 0,
+          "half way through is the middle", __LINE__);
+    check(eos_mod_step_value_source(64, 128) == 0,
+          "half way through a long pattern is the middle", __LINE__);
+    check(eos_mod_step_value_source(0, 1) == -EOS_MOD_VALUE_MAX,
+          "a one step pattern sits at the bottom", __LINE__);
+    check(eos_mod_step_value_source(9, 1) == -EOS_MOD_VALUE_MAX,
+          "a step past a one step pattern clamps", __LINE__);
+    check(eos_mod_step_value_source(40, 16) ==
+              eos_mod_step_value_source(15, 16),
+          "a step past the length clamps to the last", __LINE__);
+    check(eos_mod_step_value_source(3, 0) == -EOS_MOD_VALUE_MAX,
+          "a zero length counts as one step", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_STEP_VALUE), "Step Val") == 0,
+          "step value is named", __LINE__);
 
     /* A velocity slot on the level makes a soft note quieter than a hard one. */
     eos_mod_init(&matrix);
