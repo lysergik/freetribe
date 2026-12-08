@@ -100,6 +100,7 @@ typedef struct {
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
     uint32_t noise;   ///< State of the noise source, never zero.
+    uint16_t karplus_len; ///< Delay taps, which sets the string's pitch.
     float gain;
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
@@ -776,13 +777,30 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
     memset(voice->karplus, 0, sizeof(voice->karplus));
 
+    /* The string is as long as the note's period, so it plays the note that
+     * asked for it rather than whatever a fixed line is tuned to. The line
+     * holds 256 taps, which is a low B: anything below that is clamped. */
+    {
+        float taps = sr / _note_hz(note, 0, 0);
+
+        if (taps > (float)EOS_KARPLUS_TAPS) {
+            taps = (float)EOS_KARPLUS_TAPS;
+        }
+
+        if (taps < 8.0f) {
+            taps = 8.0f;
+        }
+
+        voice->karplus_len = (uint16_t)(taps + 0.5f);
+    }
+
     /* Any value but zero: zero is the fixed point of the noise generator. */
     voice->noise = 0x9e3779b9u ^ ((uint32_t)part << 8) ^ (uint32_t)note ^
                    (g_voice_age * 2654435761u);
 
     /* Pluck the string: the delay line is the instrument, so it starts with
      * a burst of noise rather than silence, which would ring with nothing. */
-    for (i = 0; i < EOS_KARPLUS_TAPS; i++) {
+    for (i = 0; i < voice->karplus_len; i++) {
         voice->noise ^= voice->noise << 13;
         voice->noise ^= voice->noise >> 17;
         voice->noise ^= voice->noise << 5;
@@ -1045,12 +1063,11 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
     case EOS_OSC_KARPLUS: {
 
+        uint16_t len = voice->karplus_len;
         uint16_t pos = voice->karplus_pos;
-        uint16_t prev = (uint16_t)((pos + (EOS_KARPLUS_TAPS - 1u)) %
-                                   EOS_KARPLUS_TAPS);
-        uint16_t prev2 = (uint16_t)((pos + (EOS_KARPLUS_TAPS - 2u)) %
-                                    EOS_KARPLUS_TAPS);
-        float delayed = voice->karplus[pos];
+        uint16_t prev;
+        uint16_t prev2;
+        float delayed;
 
         /* Karplus-Strong: a three point binomial average damps the top of
          * the string as the wave travels, so the pluck darkens and settles
@@ -1058,11 +1075,27 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
          * keeps almost all of its energy so it rings for about a second.
          * Mixing in an excitation that is always zero left a line that
          * started empty empty for ever. */
+        if (len < 4u) {
+            len = 4u;
+        }
+
+        if (len > EOS_KARPLUS_TAPS) {
+            len = EOS_KARPLUS_TAPS;
+        }
+
+        if (pos >= len) {
+            pos = 0;
+        }
+
+        prev = (uint16_t)((pos + (len - 1u)) % len);
+        prev2 = (uint16_t)((pos + (len - 2u)) % len);
+        delayed = voice->karplus[pos];
+
         voice->karplus[pos] =
             0.25f * (delayed + (2.0f * voice->karplus[prev]) +
                      voice->karplus[prev2]) *
             0.9997f;
-        voice->karplus_pos = (uint16_t)((pos + 1u) % EOS_KARPLUS_TAPS);
+        voice->karplus_pos = (uint16_t)((pos + 1u) % len);
 
         value = delayed;
         break;

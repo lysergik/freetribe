@@ -87,6 +87,8 @@ static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
 static void setup_sine_part(void);
 static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
+static void setup_slow_note(uint8_t note);
+static float tone_of(float hz, uint32_t from, uint32_t to);
 static void setup_saw_part(void);
 static void setup_noise_part(void);
 static uint32_t osc_crossings(uint8_t type, uint16_t shape);
@@ -585,6 +587,39 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The string is as long as the note's period, so C4 rings at 261 Hz and
+     * C5, half the length, at 523: the same line for every note would put
+     * both at once place. */
+    {
+        float at_c4;
+        float beside_c4;
+        float at_c5;
+        float below_c5;
+
+        setup_slow_note(60);
+        setup_karplus_part();
+        g_written = 0;
+        start_transport();
+        render(8000);
+
+        at_c4 = tone_of(261.63f, 1000, 8000);
+        beside_c4 = tone_of(311.13f, 1000, 8000);
+
+        setup_slow_note(72);
+        setup_karplus_part();
+        g_written = 0;
+        start_transport();
+        render(8000);
+
+        at_c5 = tone_of(523.25f, 1000, 8000);
+        below_c5 = tone_of(261.63f, 1000, 8000);
+
+        CHECK(at_c4 > 0.00005f);
+        CHECK(at_c4 > beside_c4 * 2.0f);
+        CHECK(at_c5 > below_c5 * 4.0f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* The sampler: a sine uploaded to the arena plays through the same voice
      * at the rate the note asks for. C4 is the sample's root, so it plays at
      * the rate it was recorded at and an octave up plays it twice as fast. */
@@ -900,21 +935,56 @@ static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
 }
 
 /**
- * Sixteen steps of C4 at twenty BPM, the slowest the sequencer goes: a step
- * of three quarters of a second, which is where a slow envelope has to fit.
+ * Sixteen steps at twenty BPM, the slowest the sequencer goes: a step of
+ * three quarters of a second, which is where a slow envelope has to fit.
  */
-static void setup_slow(void) {
+static void setup_slow_note(uint8_t note) {
 
     uint8_t notes[16];
     uint8_t flags[16];
     uint8_t i;
 
     for (i = 0; i < 16; i++) {
-        notes[i] = 60;
+        notes[i] = note;
         flags[i] = EOS_DSP_STEP_ACTIVE;
     }
 
     setup_steps(0xffffu, 20000u, notes, flags, 16);
+}
+
+static void setup_slow(void) {
+
+    setup_slow_note(60);
+}
+
+/**
+ * @brief   How much of the capture sits at one frequency.
+ *
+ * A single bin of a discrete Fourier transform, in magnitude per sample.
+ * Crossing counts say nothing useful about a plucked string, whose output is
+ * a burst of noise in a comb, but this says whether the comb is tuned to the
+ * note or to something else.
+ */
+static float tone_of(float hz, uint32_t from, uint32_t to) {
+
+    double real = 0.0;
+    double imaginary = 0.0;
+    uint32_t i;
+
+    if (to <= from) {
+        return 0.0f;
+    }
+
+    for (i = from; i < to; i++) {
+        double phase = 2.0 * 3.14159265358979 * (double)hz *
+                       (double)(i - from) / 48000.0;
+
+        real += (double)g_left[i] * cos(phase);
+        imaginary -= (double)g_left[i] * sin(phase);
+    }
+
+    return (float)(sqrt((real * real) + (imaginary * imaginary)) /
+                   (double)(to - from));
 }
 
 /**
