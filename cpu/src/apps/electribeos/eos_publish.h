@@ -56,8 +56,14 @@ void eos_publish_init(t_eos_publish *publish,
 uint32_t eos_publish_pattern(t_eos_publish *publish,
                              const t_eos_pattern *pattern, uint16_t gate_mask);
 
+/**
+ * @brief   Publish the live controls the DSP reads every buffer.
+ *
+ * @param[in] modwheel    Panel mod wheel, 0..127.
+ * @param[in] aftertouch  Panel aftertouch, 0..127.
+ */
 void eos_publish_control(t_eos_publish *publish, uint16_t gate_mask, bool fill,
-                         uint16_t bpm);
+                         uint16_t bpm, uint8_t modwheel, uint8_t aftertouch);
 
 const volatile t_eos_playhead_state *eos_publish_playhead(
     const t_eos_publish *publish);

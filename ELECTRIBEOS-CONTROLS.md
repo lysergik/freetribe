@@ -88,7 +88,8 @@ layer — it is the second function of the control under your finger.
 | `CHORD` | Latch played notes: a pad keeps sounding until pressed again |
 | `GATE_ARP` | Held pads retrigger on every beat while it is lit |
 | `SHIFT` (held) | Arms the fill steps |
-| `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps |
+| `TOUCH_SCALE` | In the sequencer, pads mark fill steps instead of active steps; in performance it hands knob 1 to the mod wheel and knob 2 to aftertouch |
+| Knob 1 / knob 2 (`TOUCH_SCALE` lit) | Mod wheel 0..127 / aftertouch 0..127, published with the transport for the `Mod Whl` and `Aftertch` matrix sources |
 | `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
 | `MFX_SEND` | Step the master effect through the sixteen models |
 | `MFX_HOLD` | Knobs 1..4 edit master mix, A, B and C |

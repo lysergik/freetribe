@@ -42,7 +42,7 @@
 #define EOS_SHARED_OFFSET 0x00200000u
 #define EOS_SHARED_CPU_BASE (0xC0000000u + EOS_SHARED_OFFSET)
 #define EOS_SHARED_DSP_BASE (EOS_SHARED_OFFSET)
-#define EOS_SHARED_VERSION 1u
+#define EOS_SHARED_VERSION 2u ///< 2 added the performance mod wheel and aftertouch.
 
 /* Sample PCM lives below the shared control block, in DSP SDRAM. */
 #define EOS_SAMPLE_ARENA_OFFSET 0x01000000u

@@ -135,6 +135,9 @@ typedef struct {
     uint8_t name_page;        ///< Character page, 0..EOS_NAME_PAGES-1.
     uint8_t name_pos;         ///< Characters typed so far.
     t_eos_scene name_backup;  ///< Scene as it was before renaming.
+    bool perform_mod;         ///< The first two knobs drive the performance controls.
+    uint8_t modwheel;         ///< Performance mod wheel, 0..127.
+    uint8_t aftertouch;       ///< Performance aftertouch, 0..127.
 } t_eos_ui;
 
 typedef struct {
@@ -186,6 +189,16 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
  */
 bool eos_ui_master_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                         uint16_t value);
+
+/**
+ * @brief   A knob as a performance control while `perform_mod` is on.
+ *
+ * Knob 1 is the mod wheel and knob 2 is aftertouch. Panel knobs deliver
+ * 0..255, which halves to the 0..127 the DSP expects.
+ *
+ * @return  true when the knob was a performance control, not a parameter.
+ */
+bool eos_ui_perform_knob(t_eos_ui *ui, uint8_t knob, uint8_t value);
 
 /** Copy the selected part's parameters into the clipboard. */
 bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern);

@@ -523,6 +523,56 @@ static void test_ui(void) {
     eos_ui_button(&ui, &pattern, EOS_BTN_MFX_HOLD, true);
     check(!ui.master_edit, "mfx hold releases", __LINE__);
 
+    /* TOUCH_SCALE in performance hands the first two knobs to the mod wheel
+     * and aftertouch; the rest of the row still edits parameters. */
+    {
+        ui.layer = EOS_LAYER_PERFORM;
+        ui.perform_mod = false;
+        ui.modwheel = 0;
+        ui.aftertouch = 0;
+
+        check(!eos_ui_perform_knob(&ui, 0, 255),
+              "a knob is a parameter until the mode is on", __LINE__);
+
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true) == false,
+              "arming the controls changes no note", __LINE__);
+        check(ui.perform_mod, "touch scale arms the performance controls",
+              __LINE__);
+
+        check(eos_ui_perform_knob(&ui, 0, 255), "knob one is the wheel",
+              __LINE__);
+        check(ui.modwheel == 127, "a fully turned knob is 127", __LINE__);
+        check(ui.aftertouch == 0, "the wheel leaves aftertouch alone",
+              __LINE__);
+
+        check(eos_ui_perform_knob(&ui, 1, 64), "knob two is aftertouch",
+              __LINE__);
+        check(ui.aftertouch == 32, "64 halves to 32", __LINE__);
+
+        check(!eos_ui_perform_knob(&ui, 2, 200),
+              "knob three stays a parameter", __LINE__);
+
+        eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+        check(!ui.perform_mod, "touch scale puts the knobs back", __LINE__);
+
+        check(!eos_ui_perform_knob(NULL, 0, 100),
+              "no panel state means no control", __LINE__);
+
+        /* In the sequencer the same key still marks fill steps. */
+        ui.layer = EOS_LAYER_SEQUENCER;
+        ui.fill_edit = false;
+        eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
+        check(ui.fill_edit && !ui.perform_mod,
+              "the sequencer keeps fill marking", __LINE__);
+        ui.fill_edit = false;
+
+        ui.layer = EOS_LAYER_PERFORM;
+        ui.perform_mod = true;
+        eos_ui_button(&ui, &pattern, EOS_BTN_EXIT, true);
+        check(!ui.perform_mod, "leaving performance puts the knobs back",
+              __LINE__);
+    }
+
     /* MFX_SEND steps the master effect through every model and wraps. */
     {
         uint16_t type;
@@ -1733,7 +1783,45 @@ static void test_modulation(void) {
     t_eos_publish publish;
     int16_t sources[EOS_SRC_COUNT];
 
-    /* A slot only sum s into its own destination. */
+    /* Performance controls as sources: 0..127 in, 0..1024 out. */
+    check(eos_mod_wheel_source(0) == 0, "a resting control is zero",
+          __LINE__);
+    check(eos_mod_wheel_source(127) == 1024, "a full control is 1024",
+          __LINE__);
+    check(eos_mod_wheel_source(64) == 516, "half is half", __LINE__);
+    check(eos_mod_wheel_source(200) == 1024, "an over range value clamps",
+          __LINE__);
+
+    /* A mod wheel slot opens the filter and nothing at rest. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_MODWHEEL, EOS_P_CUTOFF, 1024),
+          "a mod wheel slot is accepted", __LINE__);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) == 0,
+          "a wheel at rest changes nothing", __LINE__);
+    sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(127);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "a raised wheel opens the filter", __LINE__);
+
+    /* Aftertouch goes through its own source. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_AFTERTOUCH, EOS_P_CUTOFF,
+                           1024),
+          "an aftertouch slot is accepted", __LINE__);
+    sources[EOS_SRC_AFTERTOUCH] = eos_mod_wheel_source(100);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "aftertouch opens the filter", __LINE__);
+    sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(127);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) ==
+              eos_mod_offset(EOS_P_CUTOFF, eos_mod_wheel_source(100), 1024),
+          "the wheel does not leak into aftertouch", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_MODWHEEL), "Mod Whl") == 0,
+          "the wheel is named", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_AFTERTOUCH), "Aftertch") == 0,
+          "aftertouch is named", __LINE__);
+
+    /* A slot only sums into its own destination. */
     eos_mod_init(&matrix);
     check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024),
           "slot set", __LINE__);
@@ -2681,11 +2769,19 @@ static void test_publish(void) {
     CHECK(shared.ipc.pattern[0].seq == 2);
     CHECK(shared.ipc.pattern[0].gate_mask == 0x0001);
 
-    eos_publish_control(&publish, 0x0003, true, 90);
+    eos_publish_control(&publish, 0x0003, true, 90, 64, 20);
     CHECK(shared.control.gate_mask == 0x0003);
     CHECK(shared.control.fill == 1);
     CHECK(shared.control.tempo_milli == 90000);
     CHECK(shared.control.control_seq == 1);
+
+    /* The performance controls ride with the transport and are clamped. */
+    CHECK(shared.control.modwheel == 64);
+    CHECK(shared.control.aftertouch == 20);
+    eos_publish_control(&publish, 0x0003, false, 90, 200, 200);
+    CHECK(shared.control.modwheel == 127);
+    CHECK(shared.control.aftertouch == 127);
+    CHECK(shared.control.control_seq == 2);
 
     CHECK(eos_publish_playhead(&publish) == &shared.playhead);
 }

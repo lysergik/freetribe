@@ -100,6 +100,14 @@ int16_t eos_mod_env_source(float env);
 /** Velocity as a mod source: 0 at silence, 1024 at full velocity. */
 int16_t eos_mod_velocity_source(uint8_t vel);
 
+/**
+ * @brief   A performance control (mod wheel, aftertouch) as a mod source.
+ *
+ * 0..127 in, 0..1024 out, so both controls reach the same range as the
+ * envelopes and the LFOs.
+ */
+int16_t eos_mod_wheel_source(uint8_t value);
+
 /** Key track as a mod source: 0 at C4, scaled over four octaves. */
 int16_t eos_mod_keytrack_source(uint8_t note);
 

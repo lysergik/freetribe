@@ -477,6 +477,8 @@ static volatile t_eos_shared *_shared(void) {
 static void _modulate(void) {
 
     volatile t_eos_mod_publish *mods = &_shared()->mods;
+    uint8_t wheel = _shared()->control.modwheel;
+    uint8_t touch = _shared()->control.aftertouch;
     uint8_t part;
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
@@ -525,6 +527,11 @@ static void _modulate(void) {
                 sources[EOS_SRC_FILTER_ENV] = eos_mod_env_source(pick->fenv);
             }
         }
+
+        /* The panel's performance controls arrive with the transport, so a
+         * mod wheel sweep moves every part that routes it. */
+        sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(wheel);
+        sources[EOS_SRC_AFTERTOUCH] = eos_mod_wheel_source(touch);
 
         sources[EOS_SRC_LFO1] = (int16_t)(sinf(g_lfo[part][0]) * 1024.0f);
         sources[EOS_SRC_LFO2] =

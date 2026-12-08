@@ -71,6 +71,8 @@ void eos_publish_init(t_eos_publish *publish,
     shared->ipc.ack.seq = 0;
     shared->control.gate_mask = 0xffff;
     shared->control.fill = 0;
+    shared->control.modwheel = 0;
+    shared->control.aftertouch = 0;
     shared->control.tempo_milli = EOS_TEMPO_DEFAULT_MILLI;
     shared->control.control_seq = 0;
 }
@@ -113,7 +115,7 @@ uint32_t eos_publish_pattern(t_eos_publish *publish,
 }
 
 void eos_publish_control(t_eos_publish *publish, uint16_t gate_mask, bool fill,
-                         uint16_t bpm) {
+                         uint16_t bpm, uint8_t modwheel, uint8_t aftertouch) {
 
     volatile t_eos_control *control;
 
@@ -129,10 +131,20 @@ void eos_publish_control(t_eos_publish *publish, uint16_t gate_mask, bool fill,
         bpm = 300;
     }
 
+    if (modwheel > 127u) {
+        modwheel = 127u;
+    }
+
+    if (aftertouch > 127u) {
+        aftertouch = 127u;
+    }
+
     control = &publish->shared->control;
 
     control->gate_mask = gate_mask;
     control->fill = fill ? 1 : 0;
+    control->modwheel = modwheel;
+    control->aftertouch = aftertouch;
     control->tempo_milli = (uint32_t)bpm * 1000u;
 
     EOS_BARRIER();

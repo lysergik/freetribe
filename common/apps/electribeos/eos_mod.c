@@ -198,6 +198,15 @@ int16_t eos_mod_velocity_source(uint8_t vel) {
     return (int16_t)(((int32_t)vel * EOS_MOD_VALUE_MAX) / 127);
 }
 
+int16_t eos_mod_wheel_source(uint8_t value) {
+
+    if (value > 127u) {
+        value = 127u;
+    }
+
+    return (int16_t)(((int32_t)value * EOS_MOD_VALUE_MAX) / 127);
+}
+
 int16_t eos_mod_keytrack_source(uint8_t note) {
 
     int32_t offset = ((int32_t)note - 60) * EOS_MOD_VALUE_MAX / 48;

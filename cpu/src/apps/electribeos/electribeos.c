@@ -284,7 +284,7 @@ static void _publish_all(void) {
     /* SHIFT held in PERFORM arms the fill steps marked in the sequencer. */
     eos_publish_control(&g_publish, gate_mask,
                         (g_ui.layer == EOS_LAYER_PERFORM) && g_ui.shift,
-                        g_pattern.bpm);
+                        g_pattern.bpm, g_ui.modwheel, g_ui.aftertouch);
 }
 
 static void _paint_leds(void) {
@@ -516,6 +516,12 @@ static void _knob_callback(uint8_t index, uint8_t value) {
 
     uint16_t param = eos_ui_knob_param_for(g_ui.part_page, index);
     uint16_t scaled;
+
+    /* The first two knobs are the performance controls while that mode is
+     * on, and the next publish hands them to the DSP. */
+    if (eos_ui_perform_knob(&g_ui, index, value)) {
+        return;
+    }
 
     if (param == 0xffffu) {
         return;

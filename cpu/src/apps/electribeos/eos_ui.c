@@ -274,6 +274,22 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
     return true;
 }
 
+bool eos_ui_perform_knob(t_eos_ui *ui, uint8_t knob, uint8_t value) {
+
+    if ((ui == NULL) || (!ui->perform_mod) || (knob > 1u)) {
+        return false;
+    }
+
+    /* 0..255 from the panel, 0..127 on the wire. */
+    if (knob == 0u) {
+        ui->modwheel = (uint8_t)(value >> 1);
+    } else {
+        ui->aftertouch = (uint8_t)(value >> 1);
+    }
+
+    return true;
+}
+
 bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern) {
 
     if ((ui == 0) || (pattern == 0)) {
@@ -710,10 +726,14 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
 
     case EOS_BTN_TOUCH_SCALE:
 
-        /* In the sequencer this button switches the pads to fill marking. */
+        /* In the sequencer this button switches the pads to fill marking;
+         * in performance it hands the first two knobs to the mod wheel and
+         * aftertouch. */
         if (ui->layer == EOS_LAYER_SEQUENCER) {
             ui->fill_edit = !ui->fill_edit;
             ui->slide_edit = false;
+        } else if (ui->layer == EOS_LAYER_PERFORM) {
+            ui->perform_mod = !ui->perform_mod;
         }
         return false;
 
@@ -729,6 +749,7 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
     case EOS_BTN_EXIT:
         ui->layer = EOS_LAYER_PERFORM;
         ui->mute_armed = false;
+        ui->perform_mod = false;
         return false;
 
     case EOS_BTN_ENTER:

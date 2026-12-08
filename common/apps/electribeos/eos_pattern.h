@@ -169,11 +169,13 @@ typedef struct __attribute__((packed, aligned(4))) {
 typedef struct __attribute__((packed, aligned(4))) {
     uint16_t gate_mask;
     uint8_t fill;
-    uint8_t reserved;
+    uint8_t modwheel;   ///< Performance mod wheel, 0..127.
     uint32_t tempo_milli;
     uint32_t control_seq;
     uint32_t seek_step;
-    uint32_t seek_seq; ///< Bumped to request a jump at the next boundary.
+    uint32_t seek_seq;   ///< Bumped to request a jump at the next boundary.
+    uint8_t aftertouch;  ///< Performance aftertouch, 0..127.
+    uint8_t reserved[3];
 } t_eos_control;
 
 #define EOS_SAMPLE_REGISTRY_SLOTS 64

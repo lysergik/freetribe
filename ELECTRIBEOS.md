@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-826 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+856 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -101,7 +101,7 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 99% | modwheel and aftertouch |
+| Mod matrix, scenes | 99% | step value source |
 | Panel workflow and LEDs | 98% | per-layer detail |
 | Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
@@ -184,6 +184,9 @@ Verified on host:
   per line cache are checked without the panel
 * display text: `SCENE n`, the name with its cursor and `CHARS PAGE n` are
   built by host-testable functions and checked as exact strings
+* modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
+  knob 2 to aftertouch; the values are clamped, published in the control
+  block and read back as `Mod Whl` and `Aftertch` matrix sources
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
