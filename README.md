@@ -53,8 +53,23 @@ makes parameter locks land on the step they belong to.
 
 ## Building
 
-**Firmware** needs both cross toolchains, `arm-none-eabi-*` for the ARM side
-and `bfin-elf-*` for the DSP side, plus the submodules:
+One script does the whole setup on Debian, Ubuntu, WSL or a GitHub Codespace,
+installs what is missing and builds both processors:
+
+```sh
+./build.sh --install      # apt packages, then the Blackfin toolchain
+./build.sh firmware       # ARM kernel and Blackfin DSP, into build/
+```
+
+`./build.sh doctor` reports what is installed before you start, `./build.sh
+host` runs the host suites, and `./build.sh` with no arguments does all of it.
+The Blackfin toolchain has no Debian package, so the script unpacks Analog
+Devices' 2014R1 release under `/opt` (or `~/.local/opt` when it is not root),
+which is what the `Dockerfile` does; `.devcontainer/devcontainer.json` builds
+that same image for Codespaces, with both toolchains already in it.
+
+**By hand**, it is the submodules and a preset, with `arm-none-eabi-*` and
+`bfin-elf-*` on the path:
 
 ```sh
 git submodule update --init --recursive
@@ -94,6 +109,10 @@ plucked string to a hundredth of a sample. Everything runs on every push.
   coverage, progress and every bug the tests have caught
 * [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
   every knob, button and layer, and the order they are laid out in
+* [TODO.md](TODO.md) - what is next, in the order it should be done
+* [AGENTS.md](AGENTS.md) - the rules and commands for working on the code,
+  human or otherwise
+* [SKILLS.md](SKILLS.md) - recipes for the changes that come up often
 
 ## Status
 

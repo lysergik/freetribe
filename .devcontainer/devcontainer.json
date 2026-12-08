@@ -1,0 +1,23 @@
+{
+    "name": "ElectribeOS",
+    "build": {
+        "dockerfile": "../Dockerfile",
+        "context": ".."
+    },
+    "remoteUser": "user",
+    "containerEnv": {
+        "BFIN_TOOLCHAIN": "/opt/uClinux/bfin-elf/bin",
+        "LIB_GCC": "/usr/lib/gcc/arm-none-eabi/12.2.1",
+        "LIB_C": "/usr/lib/arm-none-eabi"
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "ms-vscode.cmake-tools",
+                "twxs.cmake"
+            ]
+        }
+    },
+    "postCreateCommand": "git submodule update --init --recursive && ./build.sh doctor"
+}
