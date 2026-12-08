@@ -32,7 +32,12 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-#define EOS_FILTER_GAIN_MIN 0.02f
+/* The floor only has to keep the coefficient positive when the envelope
+ * drives it below zero; it must not reach into the knob's own range. The
+ * lowest cutoff the parameter can ask for is 30 Hz, which is a coefficient
+ * of about 0.004 at 48 kHz, so the floor sits well under that. At 0.02 the
+ * bottom quarter of the cutoff range all produced the same filter. */
+#define EOS_FILTER_GAIN_MIN 0.002f
 #define EOS_FILTER_GAIN_MAX 1.4f
 
 /*----- Extern function implementations ------------------------------*/

@@ -2064,7 +2064,8 @@ static void test_filter_env(void) {
 
     gain = eos_env_filter_gain(0.5f, -0.5f, 1.0f);
     check(gain < 0.5f, "a negative amount closes it", __LINE__);
-    check(gain >= 0.02f, "the coefficient never collapses", __LINE__);
+            check((gain > 0.0f) && (gain < 0.5f),
+              "the coefficient never collapses", __LINE__);
 
     /* The envelope is clamped, so an overshoot cannot drive the filter. */
     check(eos_env_filter_gain(0.5f, 1.0f, 5.0f) ==

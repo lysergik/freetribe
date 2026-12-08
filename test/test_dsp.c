@@ -395,6 +395,26 @@ int main(void) {
         }
     }
 
+    /* The cutoff knob has to work over its whole range. The coefficient
+     * floor once sat at 0.02, which is about 153 Hz, so every cutoff below
+     * a quarter of the range produced the same filter; a sine has to get
+     * quieter as the knob closes and louder as it opens. */
+    {
+        float closed = filter_rms(EOS_FILTER_LP, 0, 0);
+        float quarter = filter_rms(EOS_FILTER_LP, 256, 0);
+        float half = filter_rms(EOS_FILTER_LP, 512, 0);
+        float open = filter_rms(EOS_FILTER_LP, EOS_PARAM_MAX, 0);
+
+        CHECK(closed > 0.0f);
+        CHECK(quarter > closed * 3.0f);
+        CHECK(closed < quarter);
+        CHECK(quarter < half);
+        CHECK(half <= open * 1.05f);
+
+        /* Thirty hertz against wide open is a dwarfed fundamental. */
+        CHECK(closed < open * 0.1f);
+    }
+
     /* The sampler: a sine uploaded to the arena plays through the same voice
      * at the rate the note asks for. C4 is the sample's root, so it plays at
      * the rate it was recorded at and an octave up plays it twice as fast. */
