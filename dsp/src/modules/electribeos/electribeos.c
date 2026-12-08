@@ -104,10 +104,8 @@ typedef struct {
     float release_step;
     float low;
     float band;
-    uint64_t sample_pos;   ///< Play head, 16.16 frames.
-    uint32_t sample_start;
-    uint32_t sample_end;
-    uint64_t sample_inc;   ///< Frames per output frame, 16.16.
+    t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
+    uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
     uint8_t sample_slot;
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
@@ -888,8 +886,8 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->gain = (float)vel / 127.0f;
 
     voice->sample_slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
-    voice->sample_pos = 0;
-    voice->sample_inc = 0;
+    voice->sample.ready = 0;
+    voice->sample_epoch = g_samples.epoch;
 
     if ((voice->sample_slot < EOS_SAMPLE_BANK_SLOTS) &&
         g_samples.slot[voice->sample_slot].used) {
@@ -899,35 +897,38 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
         float tune = ((float)g_part[part].param[EOS_P_SAMPLE_TUNE] -
                       ((float)EOS_PARAM_MAX * 0.5f)) /
                      (float)EOS_PARAM_MAX;
+        float position = start * (float)entry->frames;
+        uint32_t first = (uint32_t)position;
 
         /* One output frame advances the read head by the interval from the
          * sample's root note, scaled by the rate the sample was recorded at
          * against the rate this engine runs at. Dividing by the sample rate
          * alone would crawl at a few samples a second. */
-        voice->sample_pos = (uint64_t)(start * (float)entry->frames *
-                                       (float)EOS_SAMPLE_FRAC_ONE);
-        voice->sample_inc =
-            (uint64_t)((_note_hz(note, 0, 0) /
-                        _note_hz((entry->root != 0) ? entry->root : 60, 0,
-                                 0)) *
-                       ((float)entry->rate / sr) * (1.0f + tune) *
-                       (float)EOS_SAMPLE_FRAC_ONE);
+        float step = (_note_hz(note, 0, 0) /
+                      _note_hz((entry->root != 0) ? entry->root : 60, 0, 0)) *
+                     ((float)entry->rate / sr) * (1.0f + tune);
 
         /* SAMPLE_END trims the tail; the play range is start..end. */
-        voice->sample_start =
-            (uint32_t)(voice->sample_pos >> EOS_SAMPLE_FRAC_BITS);
-        voice->sample_end = voice->sample_start +
-                            (uint32_t)(_param_norm(part, EOS_P_SAMPLE_END) *
-                                       (float)(entry->frames -
-                                               voice->sample_start));
+        uint32_t last = first +
+                        (uint32_t)(_param_norm(part, EOS_P_SAMPLE_END) *
+                                   (float)(entry->frames - first));
 
-        if (voice->sample_end < (voice->sample_start + 32u)) {
-            voice->sample_end = voice->sample_start + 32u;
+        if (last < (first + 32u)) {
+            last = first + 32u;
         }
 
-        if (voice->sample_end > entry->frames) {
-            voice->sample_end = entry->frames;
+        if (last > entry->frames) {
+            last = entry->frames;
         }
+
+        /* Everything that does not change while the note sounds is decided
+         * here: the per frame path is a load, an interpolate and an add. */
+        eos_sample_bank_prepare(&g_samples, voice->sample_slot, 0, first, last,
+                                (uint64_t)(position *
+                                           (float)EOS_SAMPLE_FRAC_ONE),
+                                (uint64_t)(step *
+                                           (float)EOS_SAMPLE_FRAC_ONE),
+                                g_part[part].c_loop != 0u, &voice->sample);
     }
 
     voice->phase1 = 0.0f;
@@ -1546,27 +1547,23 @@ static void _render(float *left, float *right) {
 
         sample = 0.0f;
 
-        /* Sampler: one read per frame, so the play position advances once. */
-        if ((type1 == EOS_OSC_SAMPLE) &&
-            eos_sample_bank_used(&g_samples, voice->sample_slot)) {
+        /* Sampler: one read per frame, and the read advances the head. */
+        if (type1 == EOS_OSC_SAMPLE) {
 
-            bool looped = g_part[part].c_loop != 0u;
+            /* A registry update rebuilds the bank and hands the old PCM
+             * back to whoever owns the arena, so a head prepared before it
+             * would point at the wrong frames: stop this voice's sample
+             * rather than play them, until the next trigger. */
+            if (voice->sample_epoch != g_samples.epoch) {
+                voice->sample.ready = 0;
+            }
 
             /* A one shot stops at the end of its play range and stays there
-             * until the next trigger; reading one frame past the end and
-             * resetting the head would loop it for as long as the gate is
-             * open. */
-            if (looped ||
-                (voice->sample_pos <
-                 ((uint64_t)voice->sample_end << EOS_SAMPLE_FRAC_BITS))) {
+             * until the next trigger; the head knows which it is. */
+            voice->sample.looped = (uint8_t)(g_part[part].c_loop != 0u);
 
-                sample += eos_sample_bank_read_fixed(
-                              &g_samples, voice->sample_slot, 0,
-                              voice->sample_pos, voice->sample_start,
-                              voice->sample_end, looped) *
-                          g_part[part].c_level1;
-                voice->sample_pos += voice->sample_inc;
-            }
+            sample += eos_sample_head_next(&voice->sample) *
+                      g_part[part].c_level1;
         }
 
         sample += _osc(type1, voice->phase1, g_part[part].c_shape1,

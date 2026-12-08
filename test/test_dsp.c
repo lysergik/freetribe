@@ -782,6 +782,29 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The registry changes under a sounding voice: a new sample arrives in
+     * the slot the note is playing, the bank rebuilds, and the play head
+     * that was prepared from the old one stops instead of reading frames
+     * that now belong to the new sample. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 24000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(2000);
+
+        CHECK(peak_of(500, 1900) > 0.01f);
+
+        CHECK(publish_ramp(0, 4000u, 48000u, 60));
+        render(SYNC_FRAMES);
+        render(2000);
+
+        CHECK(peak_of(2200, 3900) < 0.002f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* Start trims the head: the same rising ramp read a quarter in and half
      * way in has to begin at twice the height. */
     {

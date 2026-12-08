@@ -206,15 +206,18 @@ PCM published the way the CPU publishes it.
 
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
-| low pass, three oscillators | 1,810,650 | 247.4 µs | - |
-| ladder filter | 1,907,050 | 229.1 µs | +5% instructions, no measurable time |
-| low pass, sampler on oscillator 1 | 2,161,601 | 293.8 µs | +19%, +16% |
-| ladder and sampler | 2,266,056 | 304.4 µs | +25%, +21% |
+| low pass, three oscillators | 1,810,694 | 270.8 µs | - |
+| ladder filter | 1,906,991 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
+| low pass, sampler on oscillator 1 | 1,903,541 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
+| ladder and sampler | 2,007,884 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
 
-The CPU times are medians of interleaved pinned rounds, but the ladder row's
-is from a session whose low pass baseline ran at 239.5 µs, and the sampler
-rows' from one at 247.4: compare the percentages, which are paired
-measurements, rather than the absolute times.
+All four rows come from twelve interleaved pinned rounds in one session, and
+the instruction counts from one build; the intervals are the paired
+difference against the low pass patch in the same round. This host was slow
+that session, which is why the absolute times are higher than the 239 µs of
+the session before: the paired percentages are the part that carries. The
+last two rows are inside the noise in time, and the honest reading is that
+only their instruction counts separate them from the default patch now.
 
 The ladder was the surprise, and it was one line: `tanhf` on the filter's
 output, once per voice per sample, 4,096 calls and 500 thousand instructions
@@ -235,44 +238,53 @@ that the tests can call it, and a call costs a few instructions per sample
 that inlining hid: 20 thousand in the block, 1% of it. That is the price of
 having one copy of the curve that the suite can pin, and it is worth it.
 
-### The sampler, moved to fixed point
+### The sampler, hoisted
 
-The sampler read is the largest single thing a patch can add, so it was moved
-to a 16.16 play head with integer interpolation: the voice keeps a frame
-index with sixteen fraction bits under it, the step between frames is an
-integer multiply and a shift, and one int to float conversion replaces two.
-It saved 86 thousand instructions a patch, 3.8%, and none of them were the
-arithmetic:
+The sampler was the largest single thing a patch could add, and it was
+spending its per frame time on things that do not change while a note sounds:
+clamping the play range to the sample, picking the channel, working out the
+wrap distance, checking that the slot still exists, converting a float
+position and interpolating in float. Those are decided once now, when the
+note starts, into a `t_eos_sample_head`: the channel's first frame, the frame
+count, the play range and its wrap distance in 16.16, the step per output
+frame, and whether it wraps at all. The per frame path is a load, an
+interpolate and an add.
 
-    per read     before 80 instructions    after 81
+| 32 voices | what the sampler adds | per read |
+| --- | --- | --- |
+| float read, through two calls | 437 thousand | 80 |
+| fixed point, still calling per frame | 351 thousand | 81 |
+| prepared head | 93 thousand | 46 |
 
-On this host a float to int conversion is one instruction, so a fixed point
-read is no cheaper than a float one. What the change did remove was a layer
-of function calls between the voice and the read, and that is the 86
-thousand. The 81 instructions are nearly all bookkeeping: bounds checks, the
-loop wrap, the frame and channel arithmetic, all recomputed every frame per
-voice for numbers that are fixed when the note starts. Hoisting those into a
-prepared head is the next thing, and until then the sampler costs about a
-fifth of a block.
+The fixed point step on its own was a wash on this host, because a float to
+int conversion is one instruction here; what it did was make the hoisting
+possible. Hoisting took the read from 81 instructions to 46 and the patch
+from +24% to +5%, and in time the sampler is no longer distinguishable from
+the low pass patch: +0.1%, 95% CI -13.9% to +24.0%, where it was +25% when it
+was first measured.
 
-The case for the fixed point is the target rather than this host: a Blackfin
-has no FPU, where a float play head is three library calls a frame and a
-fixed point one is an add.
+The bank has an epoch now, bumped whenever a slot changes, and a head
+remembers the epoch it was made from. A registry update rebuilds the bank and
+hands the arena back to the CPU, so a voice playing a sample stops rather
+than reading whatever is there now; before, the voice re-read the slot every
+frame and would have played the new sample from its old position. That is a
+change in behaviour, and it is deliberate.
 
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
 is 1.07 million cycles. The default patch asks for 1.81 million
 instructions, so 32 voices are 1.7 times over budget, and the ladder and
-sampler patch asks for 2.27 million, which is 2.1 times. Both are before the
+sampler patch asks for 2.01 million, which is 1.9 times. Both are before the
 floating point: 17.5% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
 At one instruction per cycle the budget covers (1.07 million - 285 thousand
 fixed) / 47.7 thousand a voice, about sixteen voices on the default patch and
-about twelve on the ladder and sampler one, against eight and a half at the
-start. Twelve is the number to plan against, and it moves again when the
-sampler's read is fixed point. That model flatters the engine, because it prices a float
+about fourteen on the ladder and sampler one, against eight and a half at the
+start. Fourteen is the number to plan against, and the next thing that moves
+it is the fixed point envelopes rather than either of the two costs that
+used to dominate a patch. That model flatters the engine, because it prices a float
 multiply the same as an integer one: at even five cycles a float operation
 the 330,000 float operations in a block are 1.65 million cycles by
 themselves. Eight to twelve is still the honest range, and getting 32 needs

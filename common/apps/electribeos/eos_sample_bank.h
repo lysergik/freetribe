@@ -55,7 +55,30 @@ typedef struct {
 
 typedef struct {
     t_eos_sample_slot slot[EOS_SAMPLE_BANK_SLOTS];
+    uint32_t epoch; ///< Bumped whenever a slot changes.
 } t_eos_sample_bank;
+
+/**
+ * @brief   A play head with the read's invariants already worked out.
+ *
+ * Everything that does not change while a note sounds is decided once, in
+ * eos_sample_bank_prepare: which frames are in the play range, whether it
+ * wraps, where the PCM is and how far one output frame moves the head. What
+ * is left per frame is a load, an interpolate and an add.
+ */
+typedef struct {
+    const int16_t *pcm; ///< First frame of the channel.
+    uint64_t pos;       ///< Play head, 16.16 frames.
+    uint64_t inc;       ///< Frames per output frame, 16.16.
+    uint64_t start;     ///< Play range start, 16.16 frames.
+    uint64_t end;       ///< Play range end, 16.16 frames.
+    uint64_t span;      ///< end - start: the wrap distance, 0 if none.
+    uint64_t limit;     ///< The sample's own end, 16.16 frames.
+    uint32_t frames;
+    uint32_t stride;  ///< Frames to the next sample: the channel count.
+    uint8_t looped;   ///< Wrap at the end instead of stopping there.
+    uint8_t ready;    ///< A sample was there when the head was prepared.
+} t_eos_sample_head;
 
 /*----- Extern function prototypes -----------------------------------*/
 
@@ -97,6 +120,26 @@ float eos_sample_bank_read_range(const t_eos_sample_bank *bank, uint8_t slot,
 float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
                                  uint8_t channel, uint64_t position,
                                  uint32_t start, uint32_t end, bool looped);
+
+/**
+ * @brief   Work out a play head's invariants, once per note.
+ *
+ * The range is clamped to the sample, the channel to the ones it has, and
+ * the wrap distance is computed here rather than every frame.
+ *
+ * @return  true if a sample was there to prepare from.
+ */
+bool eos_sample_bank_prepare(const t_eos_sample_bank *bank, uint8_t slot,
+                             uint8_t channel, uint32_t start, uint32_t end,
+                             uint64_t position, uint64_t step, bool looped,
+                             t_eos_sample_head *head);
+
+/**
+ * @brief   The per frame path: interpolate at the head, then advance it.
+ *
+ * @return  The frame, scaled to 1.0, or 0 once a one shot has run out.
+ */
+float eos_sample_head_next(t_eos_sample_head *head);
 
 /*----- End of file --------------------------------------------------*/
 

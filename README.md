@@ -134,13 +134,12 @@ cycle) that only the board can confirm; neither prices the float arithmetic
 on a core with no FPU, which is now 17.5% of the block.
 
 And 1.81 million is the default patch, not the worst one: with the ladder
-filter and the sampler on, the benchmark measures 2.27 million, 2.1 times the
-budget. The ladder's per sample `tanhf` was the reason that patch cost 2.75
-million until it was replaced with a fitted polynomial, a 17% saving on the
-whole block; what is left is the sampler's read, whose play head is now fixed
-point but whose per frame cost is nearly all bookkeeping. The voice count the hardware
-can plausibly run is about twelve on that patch and sixteen on the default,
-not 32.
+filter and the sampler on, the benchmark measures 2.01 million, 1.9 times the
+budget. The patch used to cost 2.75 million: the ladder's per sample `tanhf`
+went to a fitted polynomial, and the sampler's per frame bookkeeping went
+into a play head prepared once per note, which between them took half of it
+away. The voice count the hardware can plausibly run is about fourteen on
+that patch and sixteen on the default, not 32.
 
 One of those changes did not pay off in time, and the documents say so: timed
 against each other on this host, the sine table is worth nothing measurable

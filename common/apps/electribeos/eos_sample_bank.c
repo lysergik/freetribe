@@ -40,7 +40,15 @@ void eos_sample_bank_init(t_eos_sample_bank *bank) {
         return;
     }
 
-    memset(bank, 0, sizeof(*bank));
+    /* The epoch climbs across resets rather than starting again: the engine
+     * rebuilds the bank by initialising it and applying the registry, and a
+     * head must be able to tell that rebuild from the one it was made in. */
+    {
+        uint32_t epoch = bank->epoch;
+
+        memset(bank, 0, sizeof(*bank));
+        bank->epoch = epoch + 1u;
+    }
 }
 
 /**
@@ -80,6 +88,10 @@ bool eos_sample_bank_set(t_eos_sample_bank *bank, uint8_t slot,
     entry->root = root;
     entry->used = true;
 
+    /* A play head made from the old geometry points at the wrong frames. */
+    bank->epoch++;
+
+
     return true;
 }
 
@@ -90,6 +102,7 @@ void eos_sample_bank_clear(t_eos_sample_bank *bank, uint8_t slot) {
     }
 
     memset(&bank->slot[slot], 0, sizeof(bank->slot[slot]));
+    bank->epoch++;
 }
 
 bool eos_sample_bank_used(const t_eos_sample_bank *bank, uint8_t slot) {
@@ -114,86 +127,130 @@ static uint64_t _to_fixed(float position) {
     return (uint64_t)(position * (float)EOS_SAMPLE_FRAC_ONE);
 }
 
-float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
-                                 uint8_t channel, uint64_t position,
-                                 uint32_t loop_start, uint32_t loop_end,
-                                 bool looped) {
+bool eos_sample_bank_prepare(const t_eos_sample_bank *bank, uint8_t slot,
+                             uint8_t channel, uint32_t start, uint32_t end,
+                             uint64_t position, uint64_t step, bool looped,
+                             t_eos_sample_head *head) {
 
     const t_eos_sample_slot *entry;
-    uint64_t start;
-    uint64_t end;
-    uint64_t span;
-    uint32_t index;
-    uint32_t next;
-    int32_t fraction;
-    int32_t first;
-    int32_t second;
+
+    if (head == 0) {
+        return false;
+    }
+
+    memset(head, 0, sizeof(*head));
 
     if ((bank == 0) || (slot >= EOS_SAMPLE_BANK_SLOTS)) {
-        return 0.0f;
+        return false;
     }
 
     entry = &bank->slot[slot];
 
     if (!entry->used) {
-        return 0.0f;
+        return false;
     }
 
-    if (loop_end > entry->frames) {
-        loop_end = entry->frames;
+    if (end == 0) {
+        end = entry->frames;
     }
 
-    if (loop_start > loop_end) {
-        loop_start = loop_end;
+    if (end > entry->frames) {
+        end = entry->frames;
     }
 
-    start = (uint64_t)loop_start << EOS_SAMPLE_FRAC_BITS;
-    end = (uint64_t)loop_end << EOS_SAMPLE_FRAC_BITS;
-
-    /* One shot playback stops at the end of the play range. */
-    if ((!looped) && (position >= end)) {
-        return 0.0f;
-    }
-
-    if (looped && (loop_end > loop_start)) {
-
-        span = end - start;
-
-        while (position >= end) {
-            position -= span;
-        }
-
-        while (position < start) {
-            position += span;
-        }
-    }
-
-    if (position >= ((uint64_t)entry->frames << EOS_SAMPLE_FRAC_BITS)) {
-        return 0.0f;
-    }
-
-    index = (uint32_t)(position >> EOS_SAMPLE_FRAC_BITS);
-
-    /* Fifteen bits of fraction, not sixteen: the widest step between two
-     * frames is 65535 and 65535 * 32767 is the last product that still fits
-     * a signed 32 bit word. The error that rounding costs is a 32768th of a
-     * step, 84 dB down, and it is cheaper than a 64 bit multiply. */
-    fraction = (int32_t)((position >> 1) & 0x7fffu);
-    next = index + 1u;
-
-    if (next >= entry->frames) {
-        next = looped ? loop_start : index;
+    if (start > end) {
+        start = end;
     }
 
     if (channel >= entry->channels) {
         channel = 0;
     }
 
-    first = entry->pcm[(index * entry->channels) + channel];
-    second = entry->pcm[(next * entry->channels) + channel];
+    head->pcm = entry->pcm + channel;
+    head->stride = entry->channels;
+    head->frames = entry->frames;
+    head->start = (uint64_t)start << EOS_SAMPLE_FRAC_BITS;
+    head->end = (uint64_t)end << EOS_SAMPLE_FRAC_BITS;
+    head->span = head->end - head->start;
+    head->limit = (uint64_t)entry->frames << EOS_SAMPLE_FRAC_BITS;
+    head->pos = position;
+    head->inc = step;
+    head->looped = looped ? 1u : 0u;
+    head->ready = 1u;
+
+    return true;
+}
+
+float eos_sample_head_next(t_eos_sample_head *head) {
+
+    uint32_t index;
+    uint32_t next;
+    int32_t fraction;
+    int32_t first;
+    int32_t second;
+
+    if (head->ready == 0u) {
+        return 0.0f;
+    }
+
+    if (head->looped == 0u) {
+
+        /* One shot playback stops at the end of the play range, which is
+         * already inside the sample, so this is the only bound it needs. */
+        if (head->pos >= head->end) {
+            return 0.0f;
+        }
+    } else if (head->span != 0u) {
+
+        while (head->pos >= head->end) {
+            head->pos -= head->span;
+        }
+
+        while (head->pos < head->start) {
+            head->pos += head->span;
+        }
+    } else if (head->pos >= head->limit) {
+
+        /* Looped with nowhere to wrap: only the sample's own end bounds it. */
+        return 0.0f;
+    }
+
+    index = (uint32_t)(head->pos >> EOS_SAMPLE_FRAC_BITS);
+
+    /* Fifteen bits of fraction, not sixteen: the widest step between two
+     * frames is 65535 and 65535 * 32767 is the last product that still fits
+     * a signed 32 bit word. The error that rounding costs is a 32768th of a
+     * step, 84 dB down, and it is cheaper than a 64 bit multiply. */
+    fraction = (int32_t)((head->pos >> 1) & 0x7fffu);
+    next = index + 1u;
+
+    if (next >= head->frames) {
+        next = (head->looped != 0u)
+                   ? (uint32_t)(head->start >> EOS_SAMPLE_FRAC_BITS)
+                   : index;
+    }
+
+    first = head->pcm[index * head->stride];
+    second = head->pcm[next * head->stride];
+
+    head->pos += head->inc;
 
     return (float)(first + (((second - first) * fraction) >> 15)) *
            EOS_SAMPLE_SCALE;
+}
+
+float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
+                                 uint8_t channel, uint64_t position,
+                                 uint32_t start, uint32_t end, bool looped) {
+
+    t_eos_sample_head head;
+
+    if (!eos_sample_bank_prepare(bank, slot, channel, start, end, position, 0,
+                                 looped, &head)) {
+        return 0.0f;
+    }
+
+    return eos_sample_head_next(&head);
 }
 
 float eos_sample_bank_read(const t_eos_sample_bank *bank, uint8_t slot,
