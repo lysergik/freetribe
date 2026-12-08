@@ -2058,6 +2058,13 @@ static void test_filter_env(void) {
     check(eos_env_filter_gain(0.5f, 0.5f, 0.0f) == 0.5f,
           "no envelope leaves the cutoff alone", __LINE__);
 
+    /* Full depth is four octaves, so half depth at the end is two octaves
+     * down: a quarter of the coefficient whatever the base. */
+    /* Full depth is four octaves, so a quarter of it is one octave. */
+    gain = eos_env_filter_gain(0.5f, 0.25f, 1.0f);
+    check(fabsf(gain - 1.0f) < 0.001f, "a quarter depth opens an octave",
+          __LINE__);
+
     gain = eos_env_filter_gain(0.5f, 0.5f, 1.0f);
     check(gain > 0.5f, "a positive amount opens the filter", __LINE__);
     check(gain <= 1.4f, "the coefficient stays stable", __LINE__);
@@ -2067,15 +2074,17 @@ static void test_filter_env(void) {
     check((gain > 0.0f) && (gain < 0.5f),
           "the coefficient never collapses", __LINE__);
 
-    /* A closing sweep has to use the whole envelope, so halfway through the
-     * attack the cutoff is halfway down, and full depth reaches the floor
-     * only when the envelope is done. */
-    check(eos_env_filter_gain(0.5f, -1.0f, 0.5f) == 0.25f,
-          "the closing sweep is linear in the envelope", __LINE__);
+    /* The sweep is even in octaves, so halfway through the attack it is two
+     * octaves down, a quarter of the coefficient, and the same at every
+     * point of the envelope that is halfway done. */
+    check(eos_env_filter_gain(0.5f, -1.0f, 0.5f) == 0.125f,
+          "halfway through the attack is two octaves down", __LINE__);
+    check(eos_env_filter_gain(0.25f, -1.0f, 0.5f) == 0.0625f,
+          "the sweep is the same in octaves whatever the base", __LINE__);
 
     gain = eos_env_filter_gain(0.5f, -1.0f, 1.0f);
-    check((gain > 0.0f) && (gain <= 0.002f),
-          "full depth reaches the floor at the end", __LINE__);
+    check(fabsf(gain - 0.03125f) < 0.001f,
+          "full depth is four octaves down", __LINE__);
 
     /* The envelope is clamped, so an overshoot cannot drive the filter. */
     check(eos_env_filter_gain(0.5f, 1.0f, 5.0f) ==

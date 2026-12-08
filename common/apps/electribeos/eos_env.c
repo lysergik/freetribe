@@ -21,12 +21,16 @@
  *
  * @brief   One filter coefficient per voice, from the part and its envelope.
  *
- * A coefficient is roughly proportional to cutoff, so scaling it by up to
- * 4x with the envelope is a little over two octaves of sweep, which is the
- * useful range for a filter envelope.
+ * The envelope moves the cutoff by an even number of octaves, because a
+ * sweep that is linear in hertz races through the top of the range and
+ * barely moves at the bottom. For a state variable filter in its working
+ * range the coefficient is close enough to proportional to the cutoff that
+ * halving it drops about an octave.
  */
 
 /*----- Includes -----------------------------------------------------*/
+
+#include <math.h>
 
 #include "eos_env.h"
 
@@ -40,12 +44,15 @@
 #define EOS_FILTER_GAIN_MIN 0.002f
 #define EOS_FILTER_GAIN_MAX 1.4f
 
+/* How far a full depth moves the cutoff at the end of the envelope, in
+ * octaves, in either direction. */
+#define EOS_FILTER_EG_OCTAVES 4.0f
+
 /*----- Extern function implementations ------------------------------*/
 
 float eos_env_filter_gain(float base, float amount, float env) {
 
     float gain;
-    float scale;
 
     if (env < 0.0f) {
         env = 0.0f;
@@ -63,15 +70,13 @@ float eos_env_filter_gain(float base, float amount, float env) {
         amount = 1.0f;
     }
 
-    /* The depth is linear in the coefficient and a coefficient cannot go
-     * below zero, so a negative amount has to reach zero at the end of the
-     * envelope, not a third of the way in: with the same three times scale
-     * in both directions a closing sweep spent itself in the first third of
-     * the attack and then sat still. A positive amount has room to overshoot
-     * and opens the filter by up to four times. */
-    scale = (amount < 0.0f) ? 1.0f : 3.0f;
-
-    gain = base * (1.0f + (scale * amount * env));
+    /* The sweep is even in octaves, not in the coefficient: a filter that
+     * covers the same number of hertz per second races through the high end
+     * and crawls at the low end, which is what made a closing sweep appear
+     * to do all its work in the last fifth of the attack. Halving the
+     * coefficient is close enough to dropping an octave for a state variable
+     * filter in its working range. */
+    gain = base * powf(2.0f, amount * env * EOS_FILTER_EG_OCTAVES);
 
     if (gain < EOS_FILTER_GAIN_MIN) {
         gain = EOS_FILTER_GAIN_MIN;

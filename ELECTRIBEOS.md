@@ -95,7 +95,7 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 113 checks build the real DSP engine for the host, map the shared
+Another 116 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -104,8 +104,8 @@ effect rewriting the waveform, a fully wet master delay staying silent until
 its first echo and still sounding after the voice has gone, every filter
 model behaving like its name and staying put at full resonance, the cutoff
 knob closing from thirty hertz to wide open over its whole range, a
-negative filter envelope amount closing the filter over the whole of its
-attack and holding it closed, slide steps
+negative filter envelope amount closing the filter evenly in octaves across
+its whole attack and holding it closed, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at
@@ -226,19 +226,23 @@ Verified on host:
   block and transport field are pinned, so the separately built CPU and DSP
   cannot drift without a version bump
 * DSP render: the engine runs on the host against the shared block mapped at
-  its target address and the output is measured, not just compiled. Eight
+  its target address and the output is measured, not just compiled. Nine
   engine bugs fell out before any hardware: global parameters the engine
   never decoded, a filter coefficient clamped past its stable range, a full
   scale conversion that wrapped the loudest samples to INT32_MIN, insert
   effect edits that never reached the effect, a glide that only ramped
   upward so a downward slide stayed on the old note, sample playback at a
   hundredth of its rate, a one shot that started over inside its step, and
-  a coefficient floor that made the bottom quarter of the cutoff knob inert
+  a coefficient floor that made the bottom quarter of the cutoff knob inert,
+  and a filter envelope sweep that was linear in hertz and so did all its
+  work in the last fifth of the attack
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on
 * filter envelope: the coefficient ignores it at zero, opens with a positive
-  amount, closes with a negative one, and is clamped either way
+  amount, closes with a negative one, is clamped either way, and moves the
+  cutoff evenly in octaves so a sweep of the same depth sounds the same
+  speed at the top and the bottom of the range
 * envelope sources: a closed envelope is zero, a full one is the top of the
   matrix range, and the conversion clamps
 * step random: the same step and part give the same value, the next step

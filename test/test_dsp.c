@@ -87,6 +87,7 @@ static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
 static void setup_sine_part(void);
 static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
+static void setup_saw_part(void);
 static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
 static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
                          uint8_t root);
@@ -423,12 +424,14 @@ int main(void) {
      * the first step; the same note with the amount centred stays put. */
     {
         float start;
+        float quarter;
         float middle;
+        float near;
         float late;
 
         setup_slow();
-        setup_sine_part();
-        setup_filter_eg(700, EOS_PARAM_MAX / 2, 0);
+        setup_saw_part();
+        setup_filter_eg(526, EOS_PARAM_MAX / 2, 0);
         g_written = 0;
         start_transport();
         render(36000);
@@ -440,24 +443,30 @@ int main(void) {
         CHECK(late > start * 0.5f);
 
         setup_slow();
-        setup_sine_part();
-        setup_filter_eg(700, 0, 128);
+        setup_saw_part();
+        setup_filter_eg(526, 0, 128);
         g_written = 0;
         start_transport();
         render(36000);
 
         start = rms_of(1000, 5000);
-        middle = rms_of(12000, 16000);
+        quarter = rms_of(8000, 11000);
+        middle = rms_of(14000, 17000);
+        near = rms_of(19000, 22000);
         late = rms_of(26000, 34000);
 
         CHECK(start > 0.002f);
 
-        /* Half way through the attack the filter is still passing the note:
-         * a depth that spent itself in the first third would have shut it by
-         * now. By the end of the attack it is shut and stays shut until the
-         * next trigger. */
-        CHECK(middle > start * 0.7f);
-        CHECK(late < start * 0.25f);
+        /* Even in octaves: the cutoff starts two octaves above the note and
+         * crosses it halfway through the attack, so the level falls in steps
+         * of similar size across the whole of it rather than only at the
+         * end. A sweep that is linear in hertz still has most of its level
+         * left four fifths of the way through, which `near` catches. */
+        CHECK(quarter < start * 0.95f);
+        CHECK(middle < quarter * 0.95f);
+        CHECK(near < middle * 0.95f);
+        CHECK(late < near * 0.95f);
+        CHECK(near < start * 0.2f);
         CHECK(bounded(0, g_written));
     }
 
@@ -791,6 +800,21 @@ static void setup_slow(void) {
     }
 
     setup_steps(0xffffu, 20000u, notes, flags, 16);
+}
+
+/**
+ * A saw, not a sine: its harmonics are what a falling cutoff takes away, so
+ * the level follows the sweep instead of only dropping as the cutoff passes
+ * one frequency.
+ */
+static void setup_saw_part(void) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 
 /** Filter open, envelope slow enough to hear it move. */

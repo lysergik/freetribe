@@ -58,6 +58,11 @@
 
 /*----- Macros -------------------------------------------------------*/
 
+/** How often the filter envelope gain is recomputed, in frames. */
+#define EOS_FILTER_EG_CHUNK 64u
+
+/*----- Macros -------------------------------------------------------*/
+
 #define EOS_KARPLUS_TAPS 256
 #define EOS_SYNC_FRAMES 64
 #define EOS_TWO_PI 6.28318530718f
@@ -104,6 +109,7 @@ typedef struct {
     float fsus;
     float frel;
     float famount;    ///< -1..1 from FILTER_EG_AMOUNT.
+    float fgain;      ///< Filter coefficient after the envelope.
     uint8_t fstage;
     float penv;       ///< Pitch envelope, 0..1.
     float patk;
@@ -836,6 +842,7 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
         voice->fenv = 0.0f;
         voice->fstage = ENV_ATTACK;
+        voice->fgain = g_part[part].cutoff_g;
         voice->fsus = _param_norm(part, EOS_P_FILTER_SUSTAIN);
         voice->fatk = 1.0f / ((fatk_ms / 1000.0f) * sr);
         voice->fdec = (1.0f - voice->fsus) /
@@ -1250,8 +1257,15 @@ static void _render(float *left, float *right) {
             break;
         }
 
-        fgain = eos_env_filter_gain(g_part[part].cutoff_g, voice->famount,
-                                    voice->fenv);
+        /* The envelope gain is exponential in frequency, which is not cheap
+         * enough to run per sample per voice, so it is refreshed once per
+         * control period: 750 times a second per voice instead of 48000. */
+        if ((g_frame_count & (EOS_FILTER_EG_CHUNK - 1u)) == 0u) {
+            voice->fgain = eos_env_filter_gain(g_part[part].cutoff_g,
+                                               voice->famount, voice->fenv);
+        }
+
+        fgain = voice->fgain;
 
         if (voice->pstage == ENV_ATTACK) {
             voice->penv += voice->patk;
