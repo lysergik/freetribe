@@ -2064,8 +2064,18 @@ static void test_filter_env(void) {
 
     gain = eos_env_filter_gain(0.5f, -0.5f, 1.0f);
     check(gain < 0.5f, "a negative amount closes it", __LINE__);
-            check((gain > 0.0f) && (gain < 0.5f),
-              "the coefficient never collapses", __LINE__);
+    check((gain > 0.0f) && (gain < 0.5f),
+          "the coefficient never collapses", __LINE__);
+
+    /* A closing sweep has to use the whole envelope, so halfway through the
+     * attack the cutoff is halfway down, and full depth reaches the floor
+     * only when the envelope is done. */
+    check(eos_env_filter_gain(0.5f, -1.0f, 0.5f) == 0.25f,
+          "the closing sweep is linear in the envelope", __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, -1.0f, 1.0f);
+    check((gain > 0.0f) && (gain <= 0.002f),
+          "full depth reaches the floor at the end", __LINE__);
 
     /* The envelope is clamped, so an overshoot cannot drive the filter. */
     check(eos_env_filter_gain(0.5f, 1.0f, 5.0f) ==

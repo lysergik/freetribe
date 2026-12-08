@@ -87,7 +87,7 @@ static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
 static void setup_sine_part(void);
 static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
-static void setup_filter_eg(uint16_t amount, uint16_t attack);
+static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
 static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
                          uint8_t root);
 static void render(uint32_t frames);
@@ -417,46 +417,47 @@ int main(void) {
         CHECK(closed < open * 0.1f);
     }
 
-    /* A negative filter envelope amount has to close the filter as the
-     * envelope runs and hold it closed while the gate is open. Ten BPM is a
-     * second and a half per step, so a one second attack sweeps inside the
-     * first step; the same note with the amount centred stays put. */
+    /* A negative filter envelope amount has to close the filter over the
+     * whole of its attack and hold it closed while the gate is open. Ten BPM
+     * is a second and a half per step, so a one second attack sweeps inside
+     * the first step; the same note with the amount centred stays put. */
     {
-        float early;
+        float start;
         float middle;
         float late;
 
         setup_slow();
         setup_sine_part();
-        setup_filter_eg(EOS_PARAM_MAX / 2, 256);
+        setup_filter_eg(700, EOS_PARAM_MAX / 2, 0);
         g_written = 0;
         start_transport();
-        render(72000);
+        render(36000);
 
-        early = rms_of(1000, 8000);
-        late = rms_of(60000, 70000);
+        start = rms_of(1000, 5000);
+        late = rms_of(26000, 34000);
 
-        CHECK(early > 0.002f);
-        CHECK(late > early * 0.5f);
+        CHECK(start > 0.002f);
+        CHECK(late > start * 0.5f);
 
         setup_slow();
         setup_sine_part();
-        setup_filter_eg(0, 256);
+        setup_filter_eg(700, 0, 128);
         g_written = 0;
         start_transport();
-        render(72000);
+        render(36000);
 
-        early = rms_of(1000, 8000);
-        middle = rms_of(14000, 18000);
-        late = rms_of(60000, 70000);
+        start = rms_of(1000, 5000);
+        middle = rms_of(12000, 16000);
+        late = rms_of(26000, 34000);
 
-        CHECK(early > 0.002f);
+        CHECK(start > 0.002f);
 
-        /* The level falls through the attack rather than dropping at once,
-         * and the floor holds it down instead of letting it come back. */
-        CHECK(middle < early * 0.8f);
-        CHECK(middle > late * 2.0f);
-        CHECK(late < early * 0.25f);
+        /* Half way through the attack the filter is still passing the note:
+         * a depth that spent itself in the first third would have shut it by
+         * now. By the end of the attack it is shut and stays shut until the
+         * next trigger. */
+        CHECK(middle > start * 0.7f);
+        CHECK(late < start * 0.25f);
         CHECK(bounded(0, g_written));
     }
 
@@ -774,7 +775,10 @@ static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
     return true;
 }
 
-/** Sixteen steps of C4 at ten BPM: a step and a half per note. */
+/**
+ * Sixteen steps of C4 at twenty BPM, the slowest the sequencer goes: a step
+ * of three quarters of a second, which is where a slow envelope has to fit.
+ */
 static void setup_slow(void) {
 
     uint8_t notes[16];
@@ -786,11 +790,11 @@ static void setup_slow(void) {
         flags[i] = EOS_DSP_STEP_ACTIVE;
     }
 
-    setup_steps(0xffffu, 10000u, notes, flags, 16);
+    setup_steps(0xffffu, 20000u, notes, flags, 16);
 }
 
-/** Filter wide open, envelope slow enough to hear it move. */
-static void setup_filter_eg(uint16_t amount, uint16_t attack) {
+/** Filter open, envelope slow enough to hear it move. */
+static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack) {
 
     module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_EG_AMOUNT), amount);
     module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_ATTACK), attack);
@@ -800,8 +804,9 @@ static void setup_filter_eg(uint16_t amount, uint16_t attack) {
                      EOS_PARAM_MAX);
     module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_RELEASE),
                      EOS_PARAM_MAX);
-    module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), 900);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), cutoff);
 }
+
 
 /** A pure sine from the note, so the filter has one thing to work on. */
 static void setup_sine_part(void) {

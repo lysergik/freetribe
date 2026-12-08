@@ -45,6 +45,7 @@
 float eos_env_filter_gain(float base, float amount, float env) {
 
     float gain;
+    float scale;
 
     if (env < 0.0f) {
         env = 0.0f;
@@ -62,7 +63,15 @@ float eos_env_filter_gain(float base, float amount, float env) {
         amount = 1.0f;
     }
 
-    gain = base * (1.0f + (3.0f * amount * env));
+    /* The depth is linear in the coefficient and a coefficient cannot go
+     * below zero, so a negative amount has to reach zero at the end of the
+     * envelope, not a third of the way in: with the same three times scale
+     * in both directions a closing sweep spent itself in the first third of
+     * the attack and then sat still. A positive amount has room to overshoot
+     * and opens the filter by up to four times. */
+    scale = (amount < 0.0f) ? 1.0f : 3.0f;
+
+    gain = base * (1.0f + (scale * amount * env));
 
     if (gain < EOS_FILTER_GAIN_MIN) {
         gain = EOS_FILTER_GAIN_MIN;

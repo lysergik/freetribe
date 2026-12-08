@@ -95,7 +95,7 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 114 checks build the real DSP engine for the host, map the shared
+Another 113 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -104,8 +104,8 @@ effect rewriting the waveform, a fully wet master delay staying silent until
 its first echo and still sounding after the voice has gone, every filter
 model behaving like its name and staying put at full resonance, the cutoff
 knob closing from thirty hertz to wide open over its whole range, a
-negative filter envelope amount closing the filter through the note and
-holding it closed, slide steps
+negative filter envelope amount closing the filter over the whole of its
+attack and holding it closed, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at
