@@ -581,9 +581,10 @@ int main(void) {
         CHECK(early > 0.003f);
         CHECK(late < early * 0.5f);
 
-        /* Damped, not a burst of noise in a comb: without the averaging in
-         * the loop the pluck crosses zero twice as often. */
-        CHECK(crossings_of(500, 3000) < 100u);
+        /* Damped, not a burst of noise in a comb: once the excitation has
+         * gone round, the string settles and crosses zero half as often as
+         * an undamped comb would. */
+        CHECK(crossings_of(4000, 8000) < 100u);
         CHECK(bounded(0, g_written));
     }
 
@@ -617,6 +618,40 @@ int main(void) {
         CHECK(at_c4 > 0.00005f);
         CHECK(at_c4 > beside_c4 * 2.0f);
         CHECK(at_c5 > below_c5 * 4.0f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* The ends of the range: C6 sits between two samples of the line, and
+     * A2 needs more taps than a 256 tap line had, so neither worked while
+     * the period was a whole number in a short buffer. */
+    {
+        float c6;
+        float beside_c6;
+        float a2;
+        float beside_a2;
+
+        setup_slow_note(84);
+        setup_karplus_part();
+        g_written = 0;
+        start_transport();
+        render(12000);
+
+        c6 = tone_of(1046.5f, 1000, 9000);
+        beside_c6 = tone_of(1108.73f, 1000, 9000);
+
+        setup_slow_note(45);
+        setup_karplus_part();
+        g_written = 0;
+        start_transport();
+        render(36000);
+
+        a2 = tone_of(110.0f, 2000, 34000);
+        beside_a2 = tone_of(116.54f, 2000, 34000);
+
+        CHECK(c6 > 0.00002f);
+        CHECK(c6 > beside_c6 * 2.0f);
+        CHECK(a2 > 0.00002f);
+        CHECK(a2 > beside_a2 * 2.0f);
         CHECK(bounded(0, g_written));
     }
 

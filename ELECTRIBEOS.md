@@ -95,7 +95,7 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 142 checks build the real DSP engine for the host, map the shared
+Another 147 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -110,8 +110,9 @@ from sample to sample as it is loud and carries no offset, so a closed
 low pass silences it, a wavetable shape walking the fundamental into its
 third harmonic, FM adding sidebands without moving the note, phase
 distortion changing the waveform and not the pitch, and a plucked string
-as long as the note's own period, so C4 rings at 261 Hz and C5 at 523,
-excited at the note, darkening and dying away, slide steps
+as long as the note's own period, whole samples and the fraction between
+them, so it rings at the note from A2 to C6, excited at the note, darkening
+and dying away, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at

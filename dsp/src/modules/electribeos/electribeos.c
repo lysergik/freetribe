@@ -63,7 +63,7 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-#define EOS_KARPLUS_TAPS 256
+#define EOS_KARPLUS_TAPS 512
 #define EOS_SYNC_FRAMES 64
 #define EOS_TWO_PI 6.28318530718f
 #define EOS_NO_VOICE 0xff
@@ -100,7 +100,9 @@ typedef struct {
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
     uint32_t noise;   ///< State of the noise source, never zero.
-    uint16_t karplus_len; ///< Delay taps, which sets the string's pitch.
+    uint16_t karplus_len;   ///< Delay taps, which sets the string's pitch.
+    float karplus_frac;     ///< The rest of the period, in samples.
+    float karplus_fb;       ///< Loop feedback, scaled to the string's length.
     float gain;
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
@@ -168,6 +170,8 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 static void _voice_release(t_voice *voice);
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                   float fm_depth, t_voice *voice, uint8_t part);
+static float _karplus_read(const t_voice *voice, uint16_t pos, uint16_t len,
+                           float frac, uint16_t back);
 static float _filter(t_voice *voice, uint8_t part, float input, float g);
 static void _update_coefficients(uint8_t part);
 static void _apply_cutoff(uint8_t part, int32_t cutoff);
@@ -777,21 +781,31 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
     memset(voice->karplus, 0, sizeof(voice->karplus));
 
-    /* The string is as long as the note's period, so it plays the note that
-     * asked for it rather than whatever a fixed line is tuned to. The line
-     * holds 256 taps, which is a low B: anything below that is clamped. */
+    /* The string is as long as the note's period, whole taps and the
+     * fraction between them, so it plays the note that asked for it rather
+     * than the nearest whole sample. The line holds 512 taps, which reaches
+     * down to about F sharp 2; anything below that is clamped. */
     {
         float taps = sr / _note_hz(note, 0, 0);
 
-        if (taps > (float)EOS_KARPLUS_TAPS) {
-            taps = (float)EOS_KARPLUS_TAPS;
+        if (taps > (float)(EOS_KARPLUS_TAPS - 3)) {
+            taps = (float)(EOS_KARPLUS_TAPS - 3);
         }
 
-        if (taps < 8.0f) {
-            taps = 8.0f;
+        if (taps < 4.0f) {
+            taps = 4.0f;
         }
 
-        voice->karplus_len = (uint16_t)(taps + 0.5f);
+        voice->karplus_len = (uint16_t)taps;
+        voice->karplus_frac = taps - (float)voice->karplus_len;
+
+        /* Decay per lap rather than per sample: a long string laps its line
+         * far more slowly than a short one, so at a fixed per sample
+         * coefficient a low note would die in the first few laps while a
+         * high one rang. This keeps the ring about as long across the
+         * range. */
+        voice->karplus_fb =
+            powf(0.995f, 256.0f / (float)voice->karplus_len);
     }
 
     /* Any value but zero: zero is the fixed point of the noise generator. */
@@ -799,8 +813,11 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
                    (g_voice_age * 2654435761u);
 
     /* Pluck the string: the delay line is the instrument, so it starts with
-     * a burst of noise rather than silence, which would ring with nothing. */
-    for (i = 0; i < voice->karplus_len; i++) {
+     * a burst of noise rather than silence, which would ring with nothing.
+     * The whole line, not just the first period of it: the loop reads a
+     * period behind the write pointer, so at the start that is the far end
+     * of the buffer. */
+    for (i = 0; i < EOS_KARPLUS_TAPS; i++) {
         voice->noise ^= voice->noise << 13;
         voice->noise ^= voice->noise >> 17;
         voice->noise ^= voice->noise << 5;
@@ -1003,6 +1020,25 @@ static void _voice_release(t_voice *voice) {
     }
 }
 
+/**
+ * @brief   Read the plucked string at a fractional distance.
+ *
+ * `len` taps back plus `frac` of the next one, then `back` more taps: the
+ * whole sample part and the fraction together are the period of the note,
+ * so a note whose period falls between two samples still plays in tune.
+ */
+static float _karplus_read(const t_voice *voice, uint16_t pos, uint16_t len,
+                           float frac, uint16_t back) {
+
+    uint16_t first = (uint16_t)((pos + EOS_KARPLUS_TAPS - (len + back)) %
+                                EOS_KARPLUS_TAPS);
+    uint16_t second =
+        (uint16_t)((first + EOS_KARPLUS_TAPS - 1u) % EOS_KARPLUS_TAPS);
+
+    return voice->karplus[first] +
+           ((voice->karplus[second] - voice->karplus[first]) * frac);
+}
+
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                   float fm_depth, t_voice *voice, uint8_t part) {
 
@@ -1065,39 +1101,38 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
         uint16_t len = voice->karplus_len;
         uint16_t pos = voice->karplus_pos;
-        uint16_t prev;
-        uint16_t prev2;
-        float delayed;
+        float frac = voice->karplus_frac;
+        float first;
+        float second;
+        float third;
 
         /* Karplus-Strong: a three point binomial average damps the top of
          * the string as the wave travels, so the pluck darkens and settles
-         * on its pitch instead of staying a burst of noise, and the loop
-         * keeps almost all of its energy so it rings for about a second.
-         * Mixing in an excitation that is always zero left a line that
-         * started empty empty for ever. */
+         * on its pitch instead of staying a burst of noise. Mixing in an
+         * excitation that is always zero left a line that started empty
+         * empty for ever. */
         if (len < 4u) {
             len = 4u;
         }
 
-        if (len > EOS_KARPLUS_TAPS) {
-            len = EOS_KARPLUS_TAPS;
+        if (len > (EOS_KARPLUS_TAPS - 2u)) {
+            len = EOS_KARPLUS_TAPS - 2u;
         }
 
-        if (pos >= len) {
+        if (pos >= EOS_KARPLUS_TAPS) {
             pos = 0;
         }
 
-        prev = (uint16_t)((pos + (len - 1u)) % len);
-        prev2 = (uint16_t)((pos + (len - 2u)) % len);
-        delayed = voice->karplus[pos];
+        first = _karplus_read(voice, pos, len, frac, 0u);
+        second = _karplus_read(voice, pos, len, frac, 1u);
+        third = _karplus_read(voice, pos, len, frac, 2u);
 
         voice->karplus[pos] =
-            0.25f * (delayed + (2.0f * voice->karplus[prev]) +
-                     voice->karplus[prev2]) *
-            0.9997f;
-        voice->karplus_pos = (uint16_t)((pos + 1u) % len);
+            0.25f * (first + (2.0f * second) + third) * voice->karplus_fb;
+        voice->karplus_pos =
+            (uint16_t)((pos + 1u) % EOS_KARPLUS_TAPS);
 
-        value = delayed;
+        value = first;
         break;
     }
 

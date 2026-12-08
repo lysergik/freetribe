@@ -100,7 +100,7 @@ enum eos_osc_type {
     EOS_OSC_PHASE_DIST, ///< Casio style phase distortion.
     EOS_OSC_NOISE,      ///< Filtered noise / percussion source.
     EOS_OSC_SAMPLE,     ///< Sampler playback from the sample pool.
-    EOS_OSC_KARPLUS,    ///< Plucked string, 256 tap delay line.
+        EOS_OSC_KARPLUS,   ///< Plucked string, 512 tap delay line.
     EOS_OSC_COUNT
 };
 
