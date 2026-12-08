@@ -19,7 +19,7 @@ above it - the pattern engine, sound engine, editor and file formats - is new.
 | --- | --- |
 | **Parts** | 16, each with its own length (1..128), direction (forward, reverse, pingpong, random) and shuffle |
 | **Voices** | 32 allocated dynamically, with a per part voice cap and a mono mode |
-| **Oscillators** | 3 slots per part: analog (saw, sine and square, morphing continuously), wavetable (a sine into its third harmonic for now), 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong plucked string |
+| **Oscillators** | 3 slots per part: analog (saw, sine and square, morphing continuously), wavetable (a sine into its third harmonic for now), 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong |
 | **Filters** | Low pass, high pass, band pass, notch, 4 pole ladder, 3 pole acid, tuned comb |
 | **Modulation** | 8 slot matrix, 2 LFOs, amp and filter envelopes, velocity and key track |
 | **Effects** | 16: chorus, flanger, phaser, tremolo, delay, ping pong, tape echo, plate, hall, spring, compressor, overdrive, fold, bitcrush, decimator, ring mod |
@@ -109,43 +109,46 @@ plucked string to a hundredth of a sample. Everything runs on every push.
   coverage, progress and every bug the tests have caught
 * [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
   every knob, button and layer, and the order they are laid out in
-* [TODO.md](TODO.md) - what is next, in the order it should be done
+* [TODO.md](TODO.md) - release gates and ordered work
 * [AGENTS.md](AGENTS.md) - the rules and commands for working on the code,
   human or otherwise
 * [SKILLS.md](SKILLS.md) - recipes for the changes that come up often
 
 ## Status
 
-The portable half is complete and tested, and the sound engine passes 149
-rendered checks, but this has never run on hardware: there is no cross
-toolchain or Electribe 2 in the build environment, so the firmware has not been
-linked or flashed, and the SD card paths have only been tested against a
-stream backend. Treat it as an engine that is ready to be put on a board, not
-as a working instrument yet.
+The portable implementation and host render suites are substantial and useful,
+but they do not establish target readiness. The repository has not established
+a successful target cross-build or a booted run on an Electribe 2.
 
-It is also still too expensive. Three rounds of work took a 128 frame block
-from 3.1 million instructions to 1.81 million at 32 voices: caching the
-parameters a voice reads instead of looking them up every sample, replacing
-the oscillator's `sinf` with a table, and refreshing the pitch envelope's
-exponential every eight frames. Library calls per block went from 20,672 to
-704. That is still 1.7 times the 1.07 million cycle budget, and both halves
-of that budget are assumptions (a 400 MHz clock and one instruction per
-cycle) that only the board can confirm; neither prices the float arithmetic
-on a core with no FPU, which is now 17.5% of the block.
+Verified today:
 
-And 1.81 million is the default patch, not the worst one: with the ladder
-filter and the sampler on, the benchmark measures 2.01 million, 1.9 times the
-budget. The patch used to cost 2.75 million: the ladder's per sample `tanhf`
-went to a fitted polynomial, and the sampler's per frame bookkeeping went
-into a play head prepared once per note, which between them took half of it
-away. The voice count the hardware can plausibly run is about fourteen on
-that patch and sixteen on the default, not 32.
+- Host sequencing, editor, format, storage, and shared-layout checks.
+- DSP algorithm and rendered-output checks on the host compiler.
+- ASan/UBSan host coverage and target-source syntax checks.
+- Instruction-count and host timing estimates for selected DSP patches.
 
-One of those changes did not pay off in time, and the documents say so: timed
-against each other on this host, the sine table is worth nothing measurable
-(5% of CPU time, interval includes zero) while the pitch scale cache is
-worth 14%. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers, the method
-and the assumptions.
+Not verified today:
+
+- ARM kernel or Blackfin DSP target linking and flashing.
+- BF527 clock, cycle cost, cache behavior, codec timing, or audio overrun margin.
+- Shared-memory cache/coherency behavior between both processors.
+- SD-card save/load/power-cycle/WAV-import behavior on hardware.
+- Panel encoders and hardware-specific control mappings.
+- USB/MIDI end-to-end behavior.
+- ARM stack and heap high-water marks.
+
+Host instruction counts remain an estimate of embedded cost, not an embedded
+measurement. The 400 MHz clock, one-instruction-per-cycle model, float-cycle
+cost, 32-voice capacity, and worst-case patch voice counts are assumptions until
+replaced with BF527 cycle-counter measurements taken at 48 kHz.
+
+The ladder-and-sampler benchmark is reported at roughly 2.01 million host
+instructions for 128 frames; the measured host patch costs and assumptions are
+documented in [ELECTRIBEOS.md](ELECTRIBEOS.md). Do not translate those numbers
+into a hardware voice count or release claim.
+
+No release date or firmware-ready claim is supported until the P0 gates in
+[TODO.md](TODO.md) have recorded hardware evidence.
 
 ## Licence
 
