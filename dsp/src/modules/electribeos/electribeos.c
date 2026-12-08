@@ -793,9 +793,15 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
                       ((float)EOS_PARAM_MAX * 0.5f)) /
                      (float)EOS_PARAM_MAX;
 
+        /* One output frame advances the read head by the interval from the
+         * sample's root note, scaled by the rate the sample was recorded at
+         * against the rate this engine runs at. Dividing by the sample rate
+         * alone would crawl at a few samples a second. */
         voice->sample_pos = start * (float)entry->frames;
-        voice->sample_inc = (_note_hz(note, 0, 0) * (1.0f + tune)) /
-                            (float)entry->rate;
+        voice->sample_inc = (_note_hz(note, 0, 0) /
+                             _note_hz((entry->root != 0) ? entry->root : 60, 0,
+                                      0)) *
+                            ((float)entry->rate / sr) * (1.0f + tune);
 
         /* SAMPLE_END trims the tail; the play range is start..end. */
         voice->sample_start = (uint32_t)voice->sample_pos;
@@ -1277,16 +1283,19 @@ static void _render(float *left, float *right) {
 
             bool looped = g_part[part].param[EOS_P_SAMPLE_LOOP] != 0;
 
-            sample += eos_sample_bank_read_range(
-                          &g_samples, voice->sample_slot, 0,
-                          voice->sample_pos, voice->sample_start,
-                          voice->sample_end, looped) *
-                      _param_norm(part, EOS_P_OSC1_LEVEL);
-            voice->sample_pos += voice->sample_inc;
+            /* A one shot stops at the end of its play range and stays there
+             * until the next trigger; reading one frame past the end and
+             * resetting the head would loop it for as long as the gate is
+             * open. */
+            if (looped ||
+                (voice->sample_pos < (float)voice->sample_end)) {
 
-            if ((!looped) && (voice->sample_pos >= (float)voice->sample_end)) {
-                voice->sample_pos = (float)voice->sample_start;
-                sample = 0.0f;
+                sample += eos_sample_bank_read_range(
+                              &g_samples, voice->sample_slot, 0,
+                              voice->sample_pos, voice->sample_start,
+                              voice->sample_end, looped) *
+                          _param_norm(part, EOS_P_OSC1_LEVEL);
+                voice->sample_pos += voice->sample_inc;
             }
         }
 

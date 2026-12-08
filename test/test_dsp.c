@@ -54,6 +54,9 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define CAPTURE_FRAMES 96000u ///< Two seconds at 48 kHz.
+#define SAMPLE_PCM_OFFSET 0x1000u   ///< Zero means "no sample" to the bank.
+#define SAMPLE_MAX_FRAMES 48000u    ///< A second of PCM is plenty here.
+#define SAMPLE_ARENA_MAP_BYTES 0x00100000u ///< One MiB of the arena.
 #define SYNC_FRAMES 64u      ///< The engine reads shared memory this often.
 #define FRAMES_PER_STEP 6000u ///< 120 BPM sixteenths at 48 kHz.
 #define OUTPUT_SCALE 2147483647.0 ///< Full scale of a fract32.
@@ -77,6 +80,10 @@ static uint32_t g_written;
 
 static void check(bool condition, const char *what, int line);
 static volatile t_eos_shared *map_shared(void);
+static int16_t *map_arena(void);
+static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
+                           uint8_t root);
+static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
 static void render(uint32_t frames);
 static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
                         const uint8_t *notes, const uint8_t *flags,
@@ -321,6 +328,72 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The sampler: a sine uploaded to the arena plays through the same voice
+     * at the rate the note asks for. C4 is the sample's root, so it plays at
+     * the rate it was recorded at and an octave up plays it twice as fast. */
+    {
+        uint32_t native;
+        uint32_t octave;
+        float seconds = 2500.0f / 48000.0f;
+
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 24000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES); /* one control period adopts the registry. */
+        start_transport();
+        render(4000);
+        native = crossings_of(500, 3000);
+
+        CHECK(native > 8u);
+        CHECK(((float)native / (2.0f * seconds)) > 195.0f);
+        CHECK(((float)native / (2.0f * seconds)) < 250.0f);
+        CHECK(bounded(0, g_written));
+
+        setup(0xffffu, 72);
+        CHECK(publish_sample(0, 24000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(4000);
+        octave = crossings_of(500, 3000);
+
+        CHECK(octave > (native * 3u) / 2u);
+        CHECK(octave < (native * 5u) / 2u);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* One shot: the play range ends 4000 frames into a 6000 frame step, so
+     * the rest of the step has to be silent rather than start over. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 4000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(6000);
+
+        CHECK(peak_of(500, 3800) > 0.01f);
+        CHECK(peak_of(4400, 5800) < 0.001f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* Looped, the same short sample keeps sounding to the end of the step. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 4000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, EOS_PARAM_MAX);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(6000);
+
+        CHECK(peak_of(4400, 5800) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* A mod wheel routed to oscillator pitch must be audible: a full wheel
      * at full depth is four octaves, which is four times the crossings. */
     {
@@ -397,6 +470,98 @@ static volatile t_eos_shared *map_shared(void) {
     memset(mapped, 0, length);
 
     return (volatile t_eos_shared *)mapped;
+}
+
+/**
+ * @brief   Map the sample arena where the DSP expects to find it.
+ *
+ * The CPU writes PCM there and publishes the registry entry that points at
+ * it; on the target the DSP reads the same address.
+ */
+static int16_t *map_arena(void) {
+
+    static int16_t *mapped;
+    void *where = (void *)(uintptr_t)EOS_SAMPLE_ARENA_DSP_BASE;
+
+    if (mapped != 0) {
+        return mapped;
+    }
+
+    mapped = mmap(where, SAMPLE_ARENA_MAP_BYTES, PROT_READ | PROT_WRITE,
+                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+
+    if (mapped == MAP_FAILED) {
+        mapped = 0;
+        return 0;
+    }
+
+    memset(mapped, 0, SAMPLE_ARENA_MAP_BYTES);
+
+    return mapped;
+}
+
+/**
+ * @brief   Put a sine into the arena and publish it, as the CPU does.
+ *
+ * The entry is written before the sequence number, because the engine
+ * rebuilds its bank on the sequence changing; zero is not a valid offset,
+ * so the PCM sits a page into the arena.
+ */
+static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
+                           uint8_t root) {
+
+    static uint32_t pressed;
+    static int16_t pcm[SAMPLE_MAX_FRAMES];
+    t_eos_sample_entry entry;
+    int16_t *arena;
+    uint32_t i;
+
+    if ((frames == 0) || (frames > SAMPLE_MAX_FRAMES) ||
+        (slot >= EOS_SAMPLE_REGISTRY_SLOTS)) {
+        return false;
+    }
+
+    arena = map_arena();
+
+    if (arena == 0) {
+        return false;
+    }
+
+    for (i = 0; i < frames; i++) {
+        pcm[i] = (int16_t)(sin(((double)i * 2.0 * 3.14159265358979 * 220.0) /
+                               (double)rate) *
+                           19660.0);
+    }
+
+    memcpy((uint8_t *)arena + SAMPLE_PCM_OFFSET, pcm, frames * 2u);
+
+    memset(&entry, 0, sizeof(entry));
+    entry.offset = SAMPLE_PCM_OFFSET;
+    entry.frames = frames;
+    entry.rate = rate;
+    entry.loop_start = 0;
+    entry.loop_end = frames;
+    entry.channels = 1;
+    entry.root = root;
+    entry.used = 1;
+
+    memcpy((void *)&g_shared->samples.entry[slot], &entry, sizeof(entry));
+    g_shared->samples.seq = ++pressed;
+
+    return true;
+}
+
+/** The part 1 settings the sampler needs, which setup() leaves analog. */
+static void setup_sample_part(uint16_t end_param, uint16_t loop_param) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_SAMPLE);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_SLOT), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_START), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_END), end_param);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_TUNE),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_LOOP), loop_param);
 }
 
 /** Run the engine, keeping the left channel of what it produced. */
