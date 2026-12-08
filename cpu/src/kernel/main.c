@@ -49,6 +49,8 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "system/fatal_error.h"
 
+#include "knl_tasks.h"
+
 #include "usr_main.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -92,6 +94,8 @@ int main(void)
 
 static void _startup_task(void *params)
 {
+	(void)params;
+
 	DLOG(__FUNCTION__);
 	
 	// @TODO: wait for MCU to be ready
@@ -103,8 +107,17 @@ static void _startup_task(void *params)
 	// svc_dsp_wait_ready(); ///////// IMPORTANT: user task must be sealed from kernel init!
 	
 	_create_user_task();
-	
+
+	/* Panel, display and DSP each get their own FreeRTOS task. They used to
+	 * be written as tasks and never created, which left the whole firmware
+	 * running on one thread. */
+	configASSERT(knl_tasks_start());
+
 	// svc_system_print("Starting user task...");
+
+	/* Setup is done; the scheduler must not come back into a task that has
+	 * returned. */
+	vTaskDelete(NULL);
 	
 	// svc_system_print("Freetribe initialised!");
 	
@@ -114,7 +127,7 @@ static void _startup_task(void *params)
 
 static void _create_startup_task(void)
 {
-	#define STARTUP_TASK_PRIORITY       9
+	#define STARTUP_TASK_PRIORITY       KNL_PRIO_STARTUP
 	#define STARTUP_TASK_STACK_WORDS 1024
 	
 	BaseType_t result = xTaskCreate(
@@ -128,7 +141,7 @@ static void _create_startup_task(void)
 static void _create_user_task(void)
 {
 	#define USER_TASK_STACK_WORDS    1024
-	#define USER_TASK_PRIORITY          2
+	#define USER_TASK_PRIORITY          KNL_PRIO_USER
 	
 	BaseType_t result = xTaskCreate(
 		usr_main_task, "user",

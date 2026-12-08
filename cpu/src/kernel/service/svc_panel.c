@@ -46,7 +46,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "task.h"
 
 #ifdef FREETRIBE_FREERTOS
-#include "knl_main.h"
+#include "knl_tasks.h"
 #endif
 
 #include "svc_panel.h"

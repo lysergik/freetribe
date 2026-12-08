@@ -43,6 +43,7 @@ extern "C" {
 
 /*----- Includes -----------------------------------------------------*/
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /*----- Macros -------------------------------------------------------*/
@@ -95,6 +96,27 @@ t_ipc_status dev_dsp_ipc_read(u32 dsp_address,
 							  u16 count,
 							  void (*callback)(void *, t_ipc_status),
 							  void *user_ctx);
+
+/**
+ * @brief   Run transfer callbacks queued by the interrupt handlers.
+ *
+ * Call from a task, once a pass. Completions are queued rather than called in
+ * the interrupt, so a callback can take a mutex, post to a FreeRTOS queue or
+ * block without stalling the bus.
+ *
+ * @return  Number of completions handled.
+ */
+u32 dev_dsp_ipc_poll(void);
+
+/** True when the bus latched an error and refuses transfers. */
+bool dev_dsp_ipc_failed(void);
+
+/**
+ * @brief   Clear a latched bus error and re-arm the channel.
+ *
+ * @return  true if there was an error to clear.
+ */
+bool dev_dsp_ipc_reset(void);
 
 #ifdef __cplusplus
 }

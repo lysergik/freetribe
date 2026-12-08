@@ -45,11 +45,12 @@ under the terms of the GNU Affero General Public License as published by
 #include <task.h>
 
 #include "dev_dsp.h"
+#include "dev_dsp_ipc.h"
 
 #include "dev_delay.h"
 #include "svc_dsp.h"
 
-#include "knl_main.h"
+#include "knl_tasks.h"
 #include "bfin_ldr.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -117,7 +118,6 @@ static t_system_profile_callback p_system_profile_callback;
 
 /*----- Static function prototypes -----------------------------------*/
 
-static bool _dsp_init(void);
 static void _dsp_boot(void);
 static void _dsp_receive(u8 byte);
 static void _dsp_check_ready(void);
@@ -152,6 +152,11 @@ void svc_dsp_task(void *param)
 	(void)param;
 
 	while (true) {
+
+		/* Callbacks the Host DMA interrupt queued, run here in task context
+		 * so they can block on a mutex or post to a queue. */
+		(void)dev_dsp_ipc_poll();
+
 		svc_dsp_process();
 
 		vTaskDelay(pdMS_TO_TICKS(5));
@@ -163,8 +168,6 @@ void svc_dsp_process(void)
 	static t_dsp_task_state state = STATE_INIT;
 
 	static t_delay_state reset_delay;
-
-	static u8 dsp_byte;
 
 	switch (state) {
 

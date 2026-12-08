@@ -40,6 +40,15 @@
 
 int eos_storage_fatfs_mount(void);
 
+/**
+ * @brief   Follow the card in and out.
+ *
+ * `present` is what the SD driver reports. Removing a card unmounts the
+ * volume and drops the open file handles; reinserting it mounts again, so a
+ * session can outlive a card swap.
+ */
+void eos_storage_fatfs_poll(bool present);
+
 const t_eos_storage *eos_storage_fatfs(void);
 
 /*----- End of file --------------------------------------------------*/

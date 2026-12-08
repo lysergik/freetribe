@@ -87,8 +87,21 @@ typedef struct {
 	void             *user_ctx;
 } t_meta_tx;
 
-_Static_assert(sizeof(t_emifa_metadata) == sizeof(t_meta_read));
-_Static_assert(sizeof(t_emifa_metadata) == sizeof(t_meta_tx  ));
+/* A finished transfer, handled outside the interrupt that finished it. */
+typedef struct {
+	void (*callback)(void *, t_ipc_status);
+	void *user_ctx;
+	t_ipc_status status;
+} t_completion;
+
+#if UINTPTR_MAX == 0xffffffffu
+_Static_assert(sizeof(t_emifa_metadata) == sizeof(t_meta_read),
+               "read metadata fills the header");
+#endif
+#if UINTPTR_MAX == 0xffffffffu
+_Static_assert(sizeof(t_emifa_metadata) == sizeof(t_meta_tx),
+               "transfer metadata fills the header");
+#endif
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -100,8 +113,14 @@ static t_transfer   g_queue[QUEUE_SIZE];
 static rb_t         g_inflight_rbd;
 static t_transfer   g_inflight_reads[QUEUE_SIZE];
 
-static bool         g_lock_driver;
 static bool         g_tx_in_progress;
+static bool         g_failed;
+
+/* Interrupt context pushes here; dev_dsp_ipc_poll() runs the callbacks from
+ * a task. Twenty four calls into a queue from an ISR is how a driver stalls
+ * the scheduler without ever looking broken. */
+static rb_t         g_done_rbd;
+static t_completion g_done[QUEUE_SIZE];
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -116,6 +135,9 @@ static void         _serve_queued_transfer();
 static t_ipc_status _enqueue_transfer(const t_transfer *tx);
 static bool         _try_immediate_send(const t_transfer *tx);
 static void         _store_inflight_read(const t_transfer *tx);
+static void         _complete(void (*callback)(void *, t_ipc_status),
+                              void *user_ctx, t_ipc_status status);
+static void         _fail(const t_transfer *tx);
 
 // Callback handling
 static void _on_idle();
@@ -141,6 +163,11 @@ void dev_dsp_ipc_init()
 	                 g_inflight_reads,
 	                 sizeof(g_inflight_reads[0]),
 	                 ARRAY_SIZE(g_inflight_reads));
+
+	ring_buffer_init(&g_done_rbd,
+	                 g_done,
+	                 sizeof(g_done[0]),
+	                 ARRAY_SIZE(g_done));
 	
 	per_emifa_init(&_on_idle,
 	               &_on_hostwr_done,
@@ -232,8 +259,8 @@ static t_ipc_status _transfer(u32         dsp_address,
                               void            *user_ctx,
                               t_emifa_metadata metadata)
 {
-	if (g_lock_driver)
-		return IPC_DRIVER_LOCKED;
+	if (g_failed)
+		return IPC_FAILED;
 
 	// Max transfer length is 65535 16-bit words
 	if (count >= 32768)
@@ -343,9 +370,7 @@ static void _on_hostwr_done()
 
 	g_tx_in_progress = false;
 
-	if (g_active_tx.callback) {
-		g_active_tx.callback(g_active_tx.user_ctx, IPC_SUCCESS);
-	}
+	_complete(g_active_tx.callback, g_active_tx.user_ctx, IPC_SUCCESS);
 }
 
 /**
@@ -361,9 +386,8 @@ static void _on_hostrd_done(t_emifa_metadata meta)
 	if (IPC_OP_RESPONSE == _get_op_type(meta)) {
 
 		t_meta_read *read_meta = (t_meta_read*)&meta;
-		if (read_meta->callback)
-			read_meta->callback(read_meta->user_ctx, IPC_SUCCESS);
-		
+		_complete(read_meta->callback, read_meta->user_ctx, IPC_SUCCESS);
+
 		// forget oldest inflight read request
 		t_transfer discard;
 		ring_buffer_get(&g_inflight_rbd, &discard);
@@ -402,32 +426,96 @@ static void _on_error(t_emifa_metadata meta)
 {
 	DLOG("_on_error");
 
-	g_lock_driver = false;
+	(void)meta;
 
-	// Empty the queue; fire callbacks of remaining transfers
+	/* Latch the failure and stop taking work. The old code set a lock at the
+	 * end of this function and nothing ever cleared it, so the first bus
+	 * error made the driver refuse every transfer until reboot. */
+	g_failed = true;
+
+	/* Empty the queue; report every transfer the bus never got to. */
 	t_transfer tx;
 	while (RING_BUFFER_OK == ring_buffer_get(&g_rbd, &tx)) {
-		if (tx.callback)
-			tx.callback(tx.user_ctx, IPC_FAILED);
+		_fail(&tx);
 	}
 
 	// CPU->DSP transfer
 	if (g_tx_in_progress) {
 		g_tx_in_progress = false;
-		if (g_active_tx.callback)
-			g_active_tx.callback(g_active_tx.user_ctx, IPC_FAILED);
+		_fail(&g_active_tx);
 	}
 
 	// In-flight CPU->DSP data read requests
 	while (RING_BUFFER_OK == ring_buffer_get(&g_inflight_rbd, &tx)) {
-		if (tx.callback)
-			tx.callback(tx.user_ctx, IPC_FAILED);
+		_fail(&tx);
 	}
-
-	g_lock_driver = true;
-
 }
 
+/**
+ * @brief   Queue a completion for dev_dsp_ipc_poll(), or run it now if the
+ *          ring is full. Dropping a completion would strand the caller that
+ *          is waiting for it, so the fallback is to run it in place.
+ */
+static void _complete(void (*callback)(void *, t_ipc_status),
+                      void *user_ctx, t_ipc_status status)
+{
+	if (callback == NULL)
+		return;
+
+	t_completion done = {
+		.callback = callback,
+		.user_ctx = user_ctx,
+		.status   = status
+	};
+
+	if (RING_BUFFER_OK != ring_buffer_put(&g_done_rbd, &done)) {
+		callback(user_ctx, status);
+	}
+}
+
+static void _fail(const t_transfer *tx)
+{
+	_complete(tx->callback, tx->user_ctx, IPC_FAILED);
+}
+
+/*----- Deferred completion handling ----------------------------------*/
+
+u32 dev_dsp_ipc_poll(void)
+{
+	u32 handled = 0;
+	t_completion done;
+
+	while (handled < QUEUE_SIZE && RING_BUFFER_OK == ring_buffer_get(&g_done_rbd, &done)) {
+		if (done.callback)
+			done.callback(done.user_ctx, done.status);
+		handled++;
+	}
+
+	return handled;
+}
+
+bool dev_dsp_ipc_failed(void)
+{
+	return g_failed;
+}
+
+bool dev_dsp_ipc_reset(void)
+{
+	if (!g_failed)
+		return false;
+
+	g_failed = false;
+	g_tx_in_progress = false;
+
+	/* Re-arm the bus: per_emifa_init() sets the callbacks and puts the state
+	 * machine back to idle. */
+	per_emifa_init(&_on_idle,
+	               &_on_hostwr_done,
+	               &_on_hostrd_done,
+	               &_on_error);
+
+	return true;
+}
 
 /*----- Helpers ------------------------------------------------------*/
 

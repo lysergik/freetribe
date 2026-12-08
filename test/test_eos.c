@@ -1048,7 +1048,9 @@ static void test_sync(void) {
     check(eos_sync_master(&sync, &pattern) == 0, "no sink no master", __LINE__);
 }
 
-#define TEST_RAM_SLOTS 2
+#define TEST_RAM_PATTERN_SLOTS 250
+#define TEST_RAM_STAGING TEST_RAM_PATTERN_SLOTS
+#define TEST_RAM_SLOTS (TEST_RAM_PATTERN_SLOTS + 1)
 #define TEST_RAM_SIZE (96 * 1024)
 
 struct t_eos_file {
@@ -1064,12 +1066,23 @@ typedef struct {
 
 static t_ram_slot g_ram[TEST_RAM_SLOTS];
 
+/* What the card would say if it were nearly full, or failing. */
+static uint64_t g_ram_free = 8u * 1024u * 1024u;
+static int g_ram_write_budget = -1;
+static bool g_ram_rename_fails;
+
+/* "/EOS/PAT_007.eospat" or "/EOS/PAT_007.tmp": a temporary goes to staging. */
 static uint8_t _ram_slot_of(const char *path) {
 
-    int slot = ((path[9] - '0') * 100) + ((path[10] - '0') * 10) +
-               (path[11] - '0');
+    const char *name = strrchr(path, '/');
+    uint8_t slot;
 
-    return (uint8_t)(slot % TEST_RAM_SLOTS);
+    name = (name != NULL) ? (name + 1) : path;
+
+    slot = (uint8_t)(((name[4] - '0') * 100) + ((name[5] - '0') * 10) +
+                     (name[6] - '0'));
+
+    return (strstr(name, ".tmp") != NULL) ? TEST_RAM_STAGING : slot;
 }
 
 static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
@@ -1081,12 +1094,9 @@ static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
 
     if (write) {
         g_ram[slot].length = 0;
+        g_ram[slot].used = true;
     } else if (!g_ram[slot].used) {
         return NULL;
-    }
-
-    if (write) {
-        g_ram[slot].used = true;
     }
 
     g_ram[slot].pos = 0;
@@ -1117,6 +1127,14 @@ static int _ram_write(t_eos_file *file, const uint8_t *data, uint32_t length) {
         return -1;
     }
 
+    if ((g_ram_write_budget >= 0) && (length > (uint32_t)g_ram_write_budget)) {
+        return -1;
+    }
+
+    if (g_ram_write_budget >= 0) {
+        g_ram_write_budget -= (int)length;
+    }
+
     memcpy(&slot->data[slot->pos], data, length);
     slot->pos += length;
 
@@ -1143,10 +1161,61 @@ static bool _ram_exists(void *ctx, const char *path) {
 
 static int _ram_remove(void *ctx, const char *path) {
 
+    uint8_t slot = _ram_slot_of(path);
+
     (void)ctx;
 
-    g_ram[_ram_slot_of(path)].used = false;
-    g_ram[_ram_slot_of(path)].length = 0;
+    g_ram[slot].used = false;
+    g_ram[slot].length = 0;
+
+    return 0;
+}
+
+static int _ram_rename(void *ctx, const char *from, const char *to) {
+
+    uint8_t src = _ram_slot_of(from);
+    uint8_t dst = _ram_slot_of(to);
+
+    (void)ctx;
+
+    if (g_ram_rename_fails || !g_ram[src].used) {
+        return -1;
+    }
+
+    memcpy(&g_ram[dst], &g_ram[src], sizeof(g_ram[0]));
+    g_ram[dst].pos = 0;
+    g_ram[src].used = false;
+    g_ram[src].length = 0;
+
+    return 0;
+}
+
+static int _ram_free_space(void *ctx, uint64_t *bytes) {
+
+    (void)ctx;
+
+    *bytes = g_ram_free;
+
+    return 0;
+}
+
+static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
+                     void *user) {
+
+    char name[32];
+    int slot;
+
+    (void)ctx;
+
+    for (slot = 0; slot < TEST_RAM_PATTERN_SLOTS; slot++) {
+
+        if (!g_ram[slot].used) {
+            continue;
+        }
+
+        snprintf(name, sizeof(name), "PAT_%03d.eospat", slot);
+        visit(user, name);
+    }
 
     return 0;
 }
@@ -1156,8 +1225,23 @@ static void test_storage(void) {
     static t_eos_pattern saved;
     static t_eos_pattern loaded;
     static const t_eos_storage storage = {
-        "ram",   _ram_open,  _ram_read, _ram_write,
+        "ram",
+        _ram_open,
+        _ram_read,
+        _ram_write,
+        _ram_close,
+        _ram_exists,
+        _ram_remove,
+        _ram_rename,
+        _ram_free_space,
+        _ram_list,
+    };
+    /* The shape every backend had before rename existed: it still works,
+     * it just cannot save atomically. */
+    static const t_eos_storage plain = {
+        "plain", _ram_open, _ram_read, _ram_write,
         _ram_close, _ram_exists, _ram_remove,
+        NULL, NULL, NULL,
     };
 
     eos_patch_defaults(&saved);
@@ -1166,9 +1250,14 @@ static void test_storage(void) {
     saved.pattern[3].length = 32;
     saved.pattern[3].steps[5].flags |= EOS_STEP_ACTIVE;
 
+    check(eos_storage_is_atomic(&storage), "ram backend saves atomically",
+          __LINE__);
+    check(!eos_storage_is_atomic(&plain), "plain backend does not", __LINE__);
+
     check(eos_storage_save_pattern(&storage, 0, 7, &saved) == 0,
           "pattern saves", __LINE__);
     check(eos_storage_has_pattern(&storage, 0, 7), "pattern exists", __LINE__);
+    check(!g_ram[TEST_RAM_STAGING].used, "temporary renamed away", __LINE__);
 
     memset(&loaded, 0, sizeof(loaded));
     check(eos_storage_load_pattern(&storage, 0, 7, &loaded) == 0,
@@ -1185,6 +1274,138 @@ static void test_storage(void) {
     check(eos_storage_erase_pattern(&storage, 0, 7) == 0, "erase works", __LINE__);
     check(!eos_storage_has_pattern(&storage, 0, 7), "erased slot empty", __LINE__);
 
+    /* A slot the pattern file naming does not reach is refused, not folded
+     * onto another slot. */
+    check(eos_storage_save_pattern(&storage, 0, 250, &saved) ==
+              EOS_STORAGE_E_ARG,
+          "slot 250 refused", __LINE__);
+    check(eos_storage_load_pattern(&storage, 0, 250, &loaded) ==
+              EOS_STORAGE_E_ARG,
+          "slot 250 cannot load", __LINE__);
+    check(!eos_storage_has_pattern(&storage, 0, 250), "slot 250 does not exist",
+          __LINE__);
+    check(eos_storage_erase_pattern(&storage, 0, 250) == EOS_STORAGE_E_ARG,
+          "slot 250 cannot erase", __LINE__);
+
+    /* A save that fails half way leaves the file that was already there. */
+    check(eos_storage_save_pattern(&storage, 0, 9, &saved) == 0,
+          "second slot saves", __LINE__);
+
+    {
+        t_eos_pattern newer;
+
+        eos_patch_defaults(&newer);
+        newer.bpm = 90;
+
+        g_ram_write_budget = 64;
+        check(eos_storage_save_pattern(&storage, 0, 9, &newer) ==
+                  EOS_STORAGE_E_IO,
+              "a short write fails the save", __LINE__);
+        g_ram_write_budget = -1;
+
+        check(!g_ram[TEST_RAM_STAGING].used, "failed save cleans up", __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 9, &loaded) == 0,
+              "the old pattern still loads", __LINE__);
+        check(loaded.bpm == 143, "and it is the old one", __LINE__);
+    }
+
+    /* A rename that fails is a failed save, not a corrupt one. */
+    {
+        t_eos_pattern newer;
+
+        eos_patch_defaults(&newer);
+        newer.bpm = 80;
+
+        g_ram_rename_fails = true;
+        check(eos_storage_save_pattern(&storage, 0, 9, &newer) ==
+                  EOS_STORAGE_E_IO,
+              "a failed rename fails the save", __LINE__);
+        g_ram_rename_fails = false;
+
+        check(!g_ram[TEST_RAM_STAGING].used, "rename failure cleans up",
+              __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 9, &loaded) == 0,
+              "the old pattern still loads after rename failure", __LINE__);
+        check(loaded.bpm == 143, "and it is still the old one", __LINE__);
+    }
+
+    /* A card with no room is refused before anything is written. */
+    {
+        t_eos_pattern newer;
+
+        eos_patch_defaults(&newer);
+        newer.bpm = 70;
+
+        g_ram_free = 1024;
+        check(eos_storage_save_pattern(&storage, 0, 9, &newer) ==
+                  EOS_STORAGE_E_NOSPACE,
+              "a full card is refused", __LINE__);
+        g_ram_free = 8u * 1024u * 1024u;
+
+        check(!eos_storage_has_pattern(&storage, 0, 10),
+              "a refused save writes nothing", __LINE__);
+    }
+
+    /* Space is readable when the backend offers it. */
+    {
+        uint64_t free_bytes = 0;
+
+        check(eos_storage_free_space(&storage, 0, &free_bytes),
+              "free space is readable", __LINE__);
+        check(free_bytes == g_ram_free, "free space is the backend's", __LINE__);
+        check(!eos_storage_free_space(&plain, 0, &free_bytes),
+              "a backend without it says so", __LINE__);
+    }
+
+    /* The slot map says which files exist without opening 250 of them. */
+    {
+        uint8_t map[(TEST_RAM_PATTERN_SLOTS + 7) / 8];
+        size_t i;
+        unsigned bits = 0;
+
+        check(eos_storage_save_pattern(&storage, 0, 0, &saved) == 0,
+              "slot 0 saves", __LINE__);
+        check(eos_storage_save_pattern(&storage, 0, 249, &saved) == 0,
+              "slot 249 saves", __LINE__);
+
+        memset(map, 0, sizeof(map));
+        check(eos_storage_pattern_map(&storage, 0, map, sizeof(map)) == 0,
+              "the map lists", __LINE__);
+
+        check((map[0] & 1u) != 0, "slot 0 is set", __LINE__);
+        check((map[9 >> 3] & (1u << (9 & 7))) != 0, "slot 9 is set",
+              __LINE__);
+        check((map[249 >> 3] & (1u << (249 & 7))) != 0, "slot 249 is set",
+              __LINE__);
+        check((map[1] & 1u) == 0, "a gap is not set", __LINE__);
+
+        for (i = 0; i < sizeof(map); i++) {
+            unsigned j;
+
+            for (j = 0; j < 8; j++) {
+                bits += (map[i] >> j) & 1u;
+            }
+        }
+
+        check(bits == 3, "exactly three slots are marked", __LINE__);
+        check(eos_storage_pattern_map(&storage, 0, map, 2) ==
+                  EOS_STORAGE_E_ARG,
+              "a short map is refused", __LINE__);
+        check(eos_storage_pattern_map(&plain, 0, map, sizeof(map)) ==
+                  EOS_STORAGE_E_ARG,
+              "a backend that cannot list says so", __LINE__);
+    }
+
+    /* A backend without rename still saves and loads, without atomicity. */
+    check(eos_storage_save_pattern(&plain, 0, 3, &saved) == 0,
+          "plain backend saves", __LINE__);
+    check(eos_storage_has_pattern(&plain, 0, 3), "plain backend exists",
+          __LINE__);
+
     /* Sample sources live beside the patterns. */
     {
         char path[EOS_STORAGE_PATH_LEN];
@@ -1194,6 +1415,12 @@ static void test_storage(void) {
 
         eos_storage_sample_path(path, sizeof(path), 249);
         check(strcmp(path, "/EOS/SMP_249.wav") == 0, "sample path 249", __LINE__);
+
+        eos_storage_path(path, sizeof(path), 42);
+        check(strcmp(path, "/EOS/PAT_042.eospat") == 0, "pattern path", __LINE__);
+
+        eos_storage_temp_path(path, sizeof(path), 42);
+        check(strcmp(path, "/EOS/PAT_042.tmp") == 0, "temporary path", __LINE__);
     }
 
     /* A bad backend is refused rather than dereferenced. */

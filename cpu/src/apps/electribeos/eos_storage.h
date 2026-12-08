@@ -15,7 +15,7 @@
           See the GNU General Public License for more details.
 
    You should have received a copy of the GNU General Public License
- along with this program. If not, see <https://www.gnu.org/licenses/>.
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ----------------------------------------------------------------------*/
 
@@ -25,14 +25,23 @@
  * @brief   Streaming pattern storage on a pluggable file backend.
  *
  * The kernel has no SD card driver yet, so the backend is injected. On the
- * device it will wrap the SD driver once it lands; in tests it is a memory
- * backend. Nothing here buffers a whole pattern.
+ * device it wraps FatFS; in tests it is a memory backend. Nothing here
+ * buffers a whole pattern.
+ *
+ * A save is atomic when the backend can rename: the pattern is written to
+ * `PAT_nnn.tmp`, closed, and only then renamed over `PAT_nnn.eospat`. A
+ * failure at any point leaves the old file in place and removes the
+ * temporary, so a card pulled mid-save costs the new pattern and not the one
+ * that was already there. Backends without rename (the RAM backend in the
+ * suite before this was written) still work, they are just not atomic, and
+ * eos_storage_is_atomic() says so.
  */
 
 #ifndef EOS_STORAGE_H
 #define EOS_STORAGE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "eos_patch.h"
@@ -41,6 +50,17 @@
 
 #define EOS_STORAGE_PATH_LEN 32
 #define EOS_STORAGE_PATTERN_SLOTS 250
+#define EOS_STORAGE_DIR "/EOS"
+
+/**
+ * @brief   Free space a save refuses to go below, in bytes.
+ *
+ * A pattern is a few kilobytes and a FAT cluster is at most 32. It is not a
+ * size measurement: it is the line below which the card is full enough that
+ * writing another file is a bad idea, and it exists so the caller gets a
+ * clean refusal instead of a half written file.
+ */
+#define EOS_STORAGE_MIN_FREE 65536u
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -54,14 +74,48 @@ typedef struct {
     int (*close)(t_eos_file *file);
     bool (*exists)(void *ctx, const char *path);
     int (*remove)(void *ctx, const char *path);
+    /** Optional: rename `from` over `to`, replacing it. NULL disables atomic
+     *  saves. */
+    int (*rename)(void *ctx, const char *from, const char *to);
+    /** Optional: report free bytes. Returns 0 and fills `bytes`, or -1 when
+     *  the backend cannot tell. */
+    int (*free_space)(void *ctx, uint64_t *bytes);
+    /** Optional: call `visit` for every file in the storage directory. */
+    int (*list)(void *ctx, void (*visit)(void *user, const char *name),
+                void *user);
 } t_eos_storage;
+
+/** What a storage call returns. Negative on failure, as before, but named. */
+typedef enum {
+    EOS_STORAGE_OK = 0,
+    EOS_STORAGE_E_ARG = -1,
+    EOS_STORAGE_E_OPEN = -2,
+    EOS_STORAGE_E_IO = -3,
+    EOS_STORAGE_E_FORMAT = -4,
+    EOS_STORAGE_E_CLOSE = -5,
+    EOS_STORAGE_E_NOSPACE = -6,
+} t_eos_storage_status;
+
+/** Called once per file name found by the backend. */
+typedef void (*t_eos_storage_visit)(void *user, const char *name);
 
 /*----- Extern function prototypes -----------------------------------*/
 
+/** Path of a pattern, e.g. "/EOS/PAT_007.eospat". */
 void eos_storage_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** Path the temporary a save writes before renaming it into place. */
+void eos_storage_temp_path(char *buffer, uint32_t size, uint8_t slot);
 
 /** Path of a sample source WAV, e.g. "/EOS/SMP_007.wav". */
 void eos_storage_sample_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** True when this backend can save atomically (it has a rename). */
+bool eos_storage_is_atomic(const t_eos_storage *storage);
+
+/** Free bytes on the medium, or false when the backend cannot tell. */
+bool eos_storage_free_space(const t_eos_storage *storage, void *ctx,
+                            uint64_t *bytes);
 
 int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot, const t_eos_pattern *pattern);
@@ -71,6 +125,16 @@ bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot);
 int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
                               uint8_t slot);
+
+/**
+ * @brief   Mark which slots hold a pattern.
+ *
+ * `map` is EOS_STORAGE_PATTERN_SLOTS bits, least significant bit of byte 0
+ * is slot 0. Files that do not parse as a pattern name are ignored. Returns
+ * EOS_STORAGE_OK, or EOS_STORAGE_E_ARG when the backend cannot list.
+ */
+int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
+                            uint8_t *map, size_t bytes);
 
 /*----- End of file --------------------------------------------------*/
 

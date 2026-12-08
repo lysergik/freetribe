@@ -46,7 +46,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "FreeRTOS.h"
 #include "task.h"
 
-#include "knl_main.h"
+#include "knl_tasks.h"
 #include "usr_main.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -70,10 +70,18 @@ void usr_main_task(void *param)
 {
 	(void)param;
 
+	knl_register_user_task();
+
 	(void)_usr_init();
-		
+
 	for (;;) {
+
 		_usr_run();
+
+		/* Panel and DSP events are queued by their own tasks; run the
+		 * handlers here, in the one task that owns product state. */
+		(void)knl_user_event_process();
+
 		vTaskDelay(pdMS_TO_TICKS(1));
 	}
 }

@@ -39,7 +39,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_seq.c \
            $(APP_DIR)/eos_storage.c
 
-.PHONY: all test dsp sanitize syntax clean
+.PHONY: all test dsp sanitize syntax kernel_syntax clean
 
 all: test dsp
 
@@ -108,6 +108,38 @@ syntax:
 	@for f in $(DSP_SOURCES); do \
 	    echo "  CHECK $$f"; \
 	    $(CC) $(SYNTAX_FLAGS) $(DSP_INCLUDES) $$f || exit 1; \
+	done
+
+# The kernel sources cannot be built here: the FreeRTOS submodule is not
+# checked out and the target needs a cross compiler. They can still be parsed
+# against the declarations in stubs/freertos, which catches signatures and
+# types. Nothing links against the stubs.
+KERNEL_INCLUDES := -Istubs/freertos \
+                   -I../common \
+                   -I../common/apps/electribeos \
+                   -I../cpu/src/api \
+                   -I../cpu/src/kernel \
+                   -I../cpu/src/kernel/device \
+                   -I../cpu/src/kernel/peripheral \
+                   -I../cpu/src/kernel/service \
+                   -I../cpu/src/kernel/system \
+                   -I../cpu/src/user \
+                   -I../cpu/src/resources \
+                   -I../cpu/lib \
+                   -I../cpu/lib/FatFS
+
+KERNEL_SOURCES := ../cpu/src/kernel/main.c \
+                  ../cpu/src/kernel/knl_tasks.c \
+                  ../cpu/src/kernel/device/dev_dsp_ipc.c \
+                  ../cpu/src/kernel/service/svc_dsp.c \
+                  ../cpu/src/kernel/service/svc_panel.c \
+                  ../cpu/src/user/usr_main.c
+
+kernel_syntax:
+	@for f in $(KERNEL_SOURCES); do \
+	    echo "  CHECK $$f"; \
+	    $(CC) $(SYNTAX_FLAGS) -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+	        $(KERNEL_INCLUDES) $$f || exit 1; \
 	done
 
 # Same checks with the address and undefined behaviour checkers, which catch

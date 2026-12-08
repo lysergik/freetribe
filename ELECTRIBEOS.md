@@ -45,6 +45,97 @@ never sends you into a menu for something a knob can reach.
 | `dsp/src/modules/electribeos/` | Playhead driven sound engine |
 | `test/` | Host tests for everything portable |
 
+### The task plane
+
+The CPU half runs FreeRTOS preemptively: `configUSE_PREEMPTION 1`, a 1 kHz
+tick and time slicing on. That was true of the configuration before this
+work and not true of the firmware, because the service tasks were written and
+never created - `knl_main.c` was entirely inside `#if 0` - and the one task
+`main` did create asked for priority 9 while `configMAX_PRIORITIES` was 5, so
+`xTaskCreate` failed and the scheduler was left with nothing to run. The
+firmware was one thread and would not have started.
+
+`knl_tasks.c` now creates the three services that exist and deletes the
+startup task instead of returning from it:
+
+| task | priority | stack (words) | what it does |
+| --- | ---: | ---: | --- |
+| display | 2 | 512 | flushes changed framebuffer pages |
+| user | 3 | 1024 | sequencer, voices, UI, the product loop |
+| panel | 4 | 4096 | reads five byte packets from the panel MCU |
+| dsp | 5 | 1024 | Host DMA queue and the DSP boot state machine |
+| startup | 6 | 1024 | creates the rest, then `vTaskDelete(NULL)` |
+
+The priorities come from the recovered factory layout, which runs ten tasks
+between 0 and 8 with the voice owner at 7 and the sequencer at 2. ElectribeOS
+keeps those two in one task on purpose: the shared block's double buffer
+exists so the sequencer and the voice state do not need a lock between them.
+
+Two things follow from preemption and are handled rather than assumed:
+
+* **Panel events are not delivered in the panel task.** The panel task parses
+  packets and posts a `t_panel_user_event` through `knl_post_user_event`; the
+  user task runs the registered callbacks in `knl_user_event_process`. The
+  editor's state stays owned by one task, which is what it was written for.
+* **FatFS is not reentrant.** `FF_FS_REENTRANT` is 0, so every storage call
+  takes the recursive kernel filesystem lock (`knl_fs_lock`) before it
+  touches the volume.
+
+None of this has been compiled for the target or run. The FreeRTOS kernel is
+a submodule that is not checked out here and both cross toolchains are
+missing; `make -C test kernel_syntax` parses the kernel sources against
+declarations in `test/stubs/freertos`, which catches types and signatures and
+proves nothing about behaviour.
+
+### Storage on the card
+
+Patterns are streamed to `/EOS/PAT_nnn.eospat` through a backend interface, so
+the same code runs against FatFS on the card and against a memory backend in
+the suite.
+
+* **A save is atomic.** It writes `PAT_nnn.tmp`, closes it, and renames it
+  over the real file. A write error or a rename that fails removes the
+  temporary and leaves the previous pattern untouched - the suite checks the
+  old bpm is still there after both kinds of failure. Backends without a
+  rename still work and are simply not atomic, which
+  `eos_storage_is_atomic()` says out loud.
+* **A full card is refused before the file is touched.** The backend reports
+  free bytes (`f_getfree` once, then FatFS caches the count) and a save below
+  `EOS_STORAGE_MIN_FREE` returns `EOS_STORAGE_E_NOSPACE`.
+* **Slots are bounded.** Slot 250 used to fold onto slot 0 through the file
+  naming; every entry point refuses it now.
+* **The card can come and go.** `eos_storage_fatfs_poll(present)` unmounts
+  the volume and drops the open handles when the card is removed and mounts
+  again when it returns, so a session outlives a card swap instead of
+  returning `FR_DISK_ERR` until reboot.
+* **Which slots are used** comes from one directory read
+  (`eos_storage_pattern_map`), not 250 `f_stat` calls.
+
+The FatFS configuration had `FF_FS_MINIMIZE 1`, which removes `f_stat`,
+`f_unlink`, `f_mkdir`, `f_rename` and `f_getfree` - every call the storage
+layer makes. It is 0 now. This is the kind of mistake that only shows up when
+the image is linked, which is why the kernel targets are parsed in the suite
+even though they cannot be built.
+
+### The DSP channel
+
+`dev_dsp_ipc.c` moves 32 bit words over EMIFA CS2 with a header that carries
+the operation, length, source and destination. It had two defects worth
+naming:
+
+* **Callbacks ran in the interrupt.** A completion handler that took a mutex,
+  posted to a FreeRTOS queue or blocked would do it with interrupts
+  disabled. Completions are queued now and run from `dev_dsp_ipc_poll()` in
+  the DSP task; the queue falls back to an inline call only if it is full.
+* **The first bus error locked the driver for good.** `_on_error` set a lock
+  flag and nothing ever cleared it, so every later transfer returned
+  `IPC_DRIVER_LOCKED` until reboot. A failure now latches `g_failed`, reports
+  every queued and in-flight transfer with `IPC_FAILED`, and clears through
+  `dev_dsp_ipc_reset()`, which re-arms the peripheral.
+
+Both fixes are parsed by `kernel_syntax` and have never run on hardware; the
+register sequence in `per_emifa.c` is unchanged.
+
 ### Pattern format
 
 `t_eos_dsp_pattern`: 16 parts × 128 steps, 8 bytes a step
@@ -88,7 +179,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-933 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+968 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -324,6 +415,28 @@ the envelope and filter arithmetic in fixed point, not just fewer calls.
 Settling it on hardware needs no new tooling: `knl_profile` already times
 `module_process` with the CYCLES registers and reports the load to the CPU,
 which measures the real clock and the real cost at the same time.
+
+## What the reference image says
+
+The factory firmware is mapped in
+[vanasoft23/electribe2-re](https://github.com/vanasoft23/electribe2-re): a
+2 MiB ARM image on an AM1802 running a compact priority RTOS with ten tasks
+and seven binary mutexes, a BF523 running VDK threads and the audio clock,
+Host DMA at `0x60000000` over EMIFA CS2, and SD resources under
+`KORG/electribe/` or `KORG/hacktribe/`. Three things in this tree follow
+directly from that document:
+
+* the task priorities and the split between the product loop and the
+  services, which this kernel had written down but never created;
+* `FF_FS_MINIMIZE 0` and the `/EOS` directory, because the recovered update
+  and resource paths are ordinary FatFS calls and the minimised build removes
+  them;
+* the shape of the DSP channel - a serialised Host DMA queue with a mutex in
+  the factory image, a completion queue here - and the decision to run
+  completions in task context.
+
+Nothing else was copied: the recovered symbols, addresses and record layouts
+are not used, and this remains a clean-room implementation.
 
 ## Progress
 

@@ -56,6 +56,12 @@ whole budget rests on (a 400 MHz clock, one instruction per cycle) have never
 been timed. `./build.sh firmware` produces `build/kernel/kernel.bin` and
 `build/dsp/boot.ldr`; OpenOCD and the debug presets are there for the rest.
 
+The task plane is part of this: `knl_tasks.c` starts the panel, display and
+DSP tasks and `usr_main` pumps the events they post, and none of it has run.
+The first boot log should say whether the scheduler starts at all, whether the
+startup task deletes itself cleanly, and whether the panel task's packets
+arrive in the user task.
+
 Done when a boot log comes back over serial, the DSP reports its start up
 version handshake, and a measured loop replaces the two assumptions in
 `ELECTRIBEOS.md`.

@@ -14,6 +14,9 @@
         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
           See the GNU General Public License for more details.
 
+   You should have received a copy of the GNU General Public License
+ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 ----------------------------------------------------------------------*/
 
 /**
@@ -23,6 +26,10 @@
  *
  * Patterns are streamed, never buffered whole, so saving a 128 step pattern
  * costs one file handle and a 512 byte sector at a time.
+ *
+ * FatFS is built without its own reentrancy (FF_FS_REENTRANT 0), so every
+ * call here is wrapped in the kernel filesystem lock. The lock is recursive:
+ * a save calls open, write and close in turn and each takes it again.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -31,6 +38,8 @@
 #include <string.h>
 
 #include "ff.h"
+
+#include "knl_tasks.h"
 
 #include "eos_storage_fatfs.h"
 
@@ -59,6 +68,10 @@ static int _write(t_eos_file *file, const uint8_t *data, uint32_t length);
 static int _close(t_eos_file *file);
 static bool _exists(void *ctx, const char *path);
 static int _remove(void *ctx, const char *path);
+static int _rename(void *ctx, const char *from, const char *to);
+static int _free_space(void *ctx, uint64_t *bytes);
+static int _list(void *ctx, void (*visit)(void *user, const char *name),
+                 void *user);
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -70,6 +83,9 @@ static const t_eos_storage g_storage = {
     _close,
     _exists,
     _remove,
+    _rename,
+    _free_space,
+    _list,
 };
 
 /*----- Extern function implementations ------------------------------*/
@@ -83,26 +99,65 @@ int eos_storage_fatfs_mount(void) {
 
     FRESULT result;
 
+    knl_fs_lock();
+
     if (g_mounted) {
+        knl_fs_unlock();
         return 0;
     }
 
     result = f_mount(&g_fatfs, "", 1);
 
     if (result != FR_OK) {
+        knl_fs_unlock();
         return -(int)result;
     }
 
     result = f_mkdir(EOS_STORAGE_DIR);
 
     if ((result != FR_OK) && (result != FR_EXIST)) {
+        (void)f_mount(NULL, "", 0);
+        knl_fs_unlock();
         return -(int)result;
     }
 
     memset(g_files, 0, sizeof(g_files));
     g_mounted = true;
 
+    knl_fs_unlock();
+
     return 0;
+}
+
+/**
+ * @brief   Notice the card being removed or put back.
+ *
+ * Call it from the task that owns storage, once a pass. FatFS keeps a
+ * mounted volume and its file handles across a card swap unless it is told:
+ * without this, every call after a removal returns FR_DISK_ERR until the
+ * next reboot, and a reinserted card is never seen.
+ */
+void eos_storage_fatfs_poll(bool present) {
+
+    knl_fs_lock();
+
+    if (!present) {
+
+        if (g_mounted) {
+            (void)f_mount(NULL, "", 0);
+            memset(g_files, 0, sizeof(g_files));
+            g_mounted = false;
+        }
+
+        knl_fs_unlock();
+        return;
+    }
+
+    knl_fs_unlock();
+
+    if (!g_mounted) {
+        (void)eos_storage_fatfs_mount();
+    }
 }
 
 const t_eos_storage *eos_storage_fatfs(void) {
@@ -127,7 +182,10 @@ static t_eos_file *_open(void *ctx, const char *path, bool write) {
 
     (void)ctx;
 
+    knl_fs_lock();
+
     if (!g_mounted) {
+        knl_fs_unlock();
         return NULL;
     }
 
@@ -140,6 +198,7 @@ static t_eos_file *_open(void *ctx, const char *path, bool write) {
     }
 
     if (file == NULL) {
+        knl_fs_unlock();
         return NULL;
     }
 
@@ -150,10 +209,13 @@ static t_eos_file *_open(void *ctx, const char *path, bool write) {
     result = f_open(&file->fil, path, mode);
 
     if (result != FR_OK) {
+        knl_fs_unlock();
         return NULL;
     }
 
     file->in_use = true;
+
+    knl_fs_unlock();
 
     return (t_eos_file *)file;
 }
@@ -162,33 +224,43 @@ static int _read(t_eos_file *file, uint8_t *data, uint32_t length) {
 
     t_eos_fatfs_file *handle = (t_eos_fatfs_file *)file;
     UINT read = 0;
+    int result;
 
     if ((handle == NULL) || (!handle->in_use)) {
         return -1;
     }
 
-    if (f_read(&handle->fil, data, (UINT)length, &read) != FR_OK) {
-        return -1;
-    }
+    knl_fs_lock();
+
+    result = (f_read(&handle->fil, data, (UINT)length, &read) == FR_OK)
+                 ? ((read == (UINT)length) ? 0 : -1)
+                 : -1;
+
+    knl_fs_unlock();
 
     /* A short read is a truncated file, not a success. */
-    return (read == (UINT)length) ? 0 : -1;
+    return result;
 }
 
 static int _write(t_eos_file *file, const uint8_t *data, uint32_t length) {
 
     t_eos_fatfs_file *handle = (t_eos_fatfs_file *)file;
     UINT written = 0;
+    int result;
 
     if ((handle == NULL) || (!handle->in_use)) {
         return -1;
     }
 
-    if (f_write(&handle->fil, data, (UINT)length, &written) != FR_OK) {
-        return -1;
-    }
+    knl_fs_lock();
 
-    return (written == (UINT)length) ? 0 : -1;
+    result = (f_write(&handle->fil, data, (UINT)length, &written) == FR_OK)
+                 ? ((written == (UINT)length) ? 0 : -1)
+                 : -1;
+
+    knl_fs_unlock();
+
+    return result;
 }
 
 static int _close(t_eos_file *file) {
@@ -200,8 +272,12 @@ static int _close(t_eos_file *file) {
         return -1;
     }
 
+    knl_fs_lock();
+
     result = f_close(&handle->fil);
     handle->in_use = false;
+
+    knl_fs_unlock();
 
     return (result == FR_OK) ? 0 : -1;
 }
@@ -209,25 +285,126 @@ static int _close(t_eos_file *file) {
 static bool _exists(void *ctx, const char *path) {
 
     FILINFO info;
+    bool found;
 
     (void)ctx;
 
-    if (!g_mounted) {
-        return false;
-    }
+    knl_fs_lock();
 
-    return (f_stat(path, &info) == FR_OK);
+    found = g_mounted && (f_stat(path, &info) == FR_OK);
+
+    knl_fs_unlock();
+
+    return found;
 }
 
 static int _remove(void *ctx, const char *path) {
 
+    int result;
+
     (void)ctx;
 
-    if (!g_mounted) {
+    knl_fs_lock();
+
+    result = (g_mounted && (f_unlink(path) == FR_OK)) ? 0 : -1;
+
+    knl_fs_unlock();
+
+    return result;
+}
+
+static int _rename(void *ctx, const char *from, const char *to) {
+
+    int result;
+
+    (void)ctx;
+
+    knl_fs_lock();
+
+    result = (g_mounted && (f_rename(from, to) == FR_OK)) ? 0 : -1;
+
+    knl_fs_unlock();
+
+    return result;
+}
+
+static int _free_space(void *ctx, uint64_t *bytes) {
+
+    DWORD clusters = 0;
+    FATFS *fs = NULL;
+    int result = -1;
+
+    (void)ctx;
+
+    if (bytes == NULL) {
         return -1;
     }
 
-    return (f_unlink(path) == FR_OK) ? 0 : -1;
+    knl_fs_lock();
+
+    if (g_mounted && (f_getfree("", &clusters, &fs) == FR_OK) && (fs != NULL)) {
+        *bytes = (uint64_t)clusters * (uint64_t)fs->csize * 512u;
+        result = 0;
+    }
+
+    knl_fs_unlock();
+
+    return result;
+}
+
+static int _list(void *ctx, void (*visit)(void *user, const char *name),
+                 void *user) {
+
+    DIR dir;
+    FILINFO info;
+    FRESULT result;
+    int status = 0;
+
+    (void)ctx;
+
+    if (visit == NULL) {
+        return -1;
+    }
+
+    knl_fs_lock();
+
+    if (!g_mounted) {
+        knl_fs_unlock();
+        return -1;
+    }
+
+    result = f_opendir(&dir, EOS_STORAGE_DIR);
+
+    if (result != FR_OK) {
+        knl_fs_unlock();
+        return -1;
+    }
+
+    for (;;) {
+
+        result = f_readdir(&dir, &info);
+
+        if (result != FR_OK) {
+            status = -1;
+            break;
+        }
+
+        if (info.fname[0] == '\0') {
+            break;
+        }
+
+        if ((info.fattrib & AM_DIR) != 0) {
+            continue;
+        }
+
+        visit(user, info.fname);
+    }
+
+    (void)f_closedir(&dir);
+
+    knl_fs_unlock();
+
+    return status;
 }
 
 /*----- End of file --------------------------------------------------*/
