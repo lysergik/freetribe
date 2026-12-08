@@ -1,0 +1,60 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_display.h
+ *
+ * @brief   Six lines of text on the 128x64 panel, in a 3x5 font.
+ *
+ * The display service only draws pixels, so this is the smallest thing
+ * that turns a scene name into letters: an uppercase 3x5 font drawn at
+ * double size, one cached line at a time. Only rows that changed are
+ * redrawn, so calling it every pass costs nothing.
+ */
+
+#ifndef EOS_DISPLAY_H
+#define EOS_DISPLAY_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_DISPLAY_COLS 18u ///< Characters per line at double size.
+#define EOS_DISPLAY_ROWS 6u  ///< Lines on the panel.
+#define EOS_DISPLAY_ROW_H 10u ///< Line pitch in pixels.
+
+/*----- Extern function prototypes -----------------------------------*/
+
+/** Forget what is on the panel, so the next call redraws every line. */
+void eos_display_reset(void);
+
+/**
+ * @brief   Show a line of text.
+ *
+ * Text is clipped to EOS_DISPLAY_COLS and folded to uppercase; lowercase
+ * and anything outside the font become spaces.
+ */
+void eos_display_show(uint8_t row, const char *text);
+
+/*----- End of file --------------------------------------------------*/
+
+#endif /* EOS_DISPLAY_H */

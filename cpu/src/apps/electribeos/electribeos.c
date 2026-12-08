@@ -39,6 +39,7 @@
 #include "dev_dsp_ipc.h"
 
 #include "eos_chain.h"
+#include "eos_display.h"
 #include "eos_live.h"
 #include "eos_lock.h"
 #include "eos_param.h"
@@ -79,6 +80,9 @@ static int16_t g_synced_part = -1;
 
 static void _publish_all(void);
 static void _paint_leds(void);
+static void _paint_display(void);
+static uint8_t _text(char *dst, uint8_t pos, const char *text);
+static uint8_t _number(char *dst, uint8_t pos, uint16_t value);
 static void _button_callback(uint8_t index, bool state);
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
 static void _knob_callback(uint8_t index, uint8_t value);
@@ -127,6 +131,8 @@ bool app_init(void) {
     ft_register_panel_callback(TRIGGER_EVENT, _trigger_callback);
     ft_register_panel_callback(KNOB_EVENT, _knob_callback);
     ft_register_panel_callback(ENCODER_EVENT, _encoder_callback);
+
+    eos_display_reset();
 
     _publish_all();
     _paint_leds();
@@ -312,6 +318,95 @@ static void _paint_leds(void) {
     ft_set_led(LED_PLAY, g_playing);
     ft_set_led(LED_REC, g_ui.recording);
     ft_set_led(LED_PART_MUTE, g_ui.mute_armed);
+
+    _paint_display();
+}
+
+/**
+ * @brief   Draw the scene number and its name on the panel.
+ *
+ * While the name editor is open the second line is what has been typed so
+ * far plus a cursor, and the rest of the panel is the key legend, because
+ * the pads type letters rather than play.
+ */
+static void _paint_display(void) {
+
+    char line[EOS_DISPLAY_COLS + 1];
+    const t_eos_scene *scene;
+    uint8_t pos;
+
+    if (g_ui.scene >= EOS_SCENE_COUNT) {
+        return;
+    }
+
+    scene = &g_pattern.scene[g_ui.scene];
+
+    pos = _text(line, 0, "SCENE ");
+    pos = _number(line, pos, (uint16_t)(g_ui.scene + 1u));
+    line[pos] = '\0';
+    eos_display_show(0, line);
+
+    pos = _text(line, 0, scene->name);
+
+    if (g_ui.name_edit) {
+        if (pos < EOS_DISPLAY_COLS) {
+            line[pos++] = '_';
+        }
+    }
+
+    line[pos] = '\0';
+    eos_display_show(1, line);
+
+    if (!g_ui.name_edit) {
+        eos_display_show(2, "");
+        eos_display_show(3, "");
+        return;
+    }
+
+    pos = _text(line, 0, "CHARS PAGE ");
+    pos = _number(line, pos, (uint16_t)(g_ui.name_page + 1u));
+    line[pos] = '\0';
+    eos_display_show(2, line);
+
+    eos_display_show(3, "BARS PICK PAGE");
+    eos_display_show(4, "ENTER OK EXIT NO");
+    eos_display_show(5, "ERASE DELETES");
+}
+
+/** Append text to a display line, never past its width. */
+static uint8_t _text(char *dst, uint8_t pos, const char *text) {
+
+    while ((*text != '\0') && (pos < EOS_DISPLAY_COLS)) {
+        dst[pos] = *text;
+        pos++;
+        text++;
+    }
+
+    return pos;
+}
+
+/** Append a number, 0 to 999, to a display line. */
+static uint8_t _number(char *dst, uint8_t pos, uint16_t value) {
+
+    char digits[4];
+    uint8_t count = 0;
+
+    if (value == 0u) {
+        digits[count++] = '0';
+    }
+
+    while ((value != 0u) && (count < 3u)) {
+        digits[count++] = (char)('0' + (value % 10u));
+        value = (uint16_t)(value / 10u);
+    }
+
+    while ((count > 0u) && (pos < EOS_DISPLAY_COLS)) {
+        count--;
+        dst[pos] = digits[count];
+        pos++;
+    }
+
+    return pos;
 }
 
 static void _button_callback(uint8_t index, bool state) {

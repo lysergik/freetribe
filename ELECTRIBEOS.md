@@ -41,7 +41,7 @@ never sends you into a menu for something a knob can reach.
 | Path | Contents |
 | --- | --- |
 | `common/apps/electribeos/` | Shared, hardware free: pattern format, playhead, effect algorithms |
-| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher |
+| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher, 3x5 text display |
 | `dsp/src/modules/electribeos/` | Playhead driven sound engine |
 | `test/` | Host tests for everything portable |
 
@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-748 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+786 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, and knob page coverage of all 60 part
@@ -101,13 +101,13 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 99% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 97% | per-layer detail |
+| Mod matrix, scenes | 99% | modwheel and aftertouch |
+| Panel workflow and LEDs | 98% | per-layer detail |
 | Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 96%.**
+**Overall: about 97%.**
 
 ## Status
 
@@ -176,6 +176,9 @@ Verified on host:
 * scenes: with the mute layer armed `ENTER` copies a scene, `SHIFT` + `ENTER`
   pastes it and `PART_ERASE` clears it, while a plain `ENTER` still copies
   the part
+* names: `SHIFT` + `PART_ERASE` with the mute layer armed renames the scene
+  from three pages of sixteen characters on the pads; `ENTER` keeps, `EXIT`
+  restores, `PART_ERASE` deletes and the name is drawn on the panel
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,

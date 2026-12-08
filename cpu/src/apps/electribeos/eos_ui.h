@@ -82,6 +82,9 @@
 #define EOS_PART_PAGES 6
 #define EOS_KNOB_COUNT 11
 
+/* Character pages the pads type a scene name from. */
+#define EOS_NAME_PAGES 3
+
 /* Knob page order. The last knob is always the part level. */
 #define EOS_PAGE_SOUND 0
 #define EOS_PAGE_OSC1 1
@@ -128,6 +131,10 @@ typedef struct {
     uint32_t tap_ms;      ///< Time of the last tap, milliseconds.
     uint16_t tap_sum_ms;  ///< Sum of the measured intervals.
     uint8_t tap_count;    ///< Taps in the current run, 0 = no run yet.
+    bool name_edit;           ///< The pads type the scene name.
+    uint8_t name_page;        ///< Character page, 0..EOS_NAME_PAGES-1.
+    uint8_t name_pos;         ///< Characters typed so far.
+    t_eos_scene name_backup;  ///< Scene as it was before renaming.
 } t_eos_ui;
 
 typedef struct {
@@ -191,6 +198,33 @@ bool eos_ui_copy_scene(t_eos_ui *ui, const t_eos_pattern *pattern);
 
 /** Paste the copied scene onto the selected scene. */
 bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/** Character the pad types on a name page, or 0 when there is none. */
+char eos_ui_name_char(uint8_t page, uint8_t pad);
+
+/**
+ * @brief   Start renaming the selected scene.
+ *
+ * The scene is copied first, so cancelling puts the old name back. The live
+ * name is emptied: the pads type the new one from the first character.
+ */
+bool eos_ui_name_begin(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/**
+ * @brief   Leave the name editor.
+ *
+ * @param[in] keep  true keeps what was typed, false restores the old scene.
+ */
+bool eos_ui_name_finish(t_eos_ui *ui, t_eos_pattern *pattern, bool keep);
+
+/** Type the pad's character at the end of the name. */
+bool eos_ui_name_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad);
+
+/** Delete the last character of the name. */
+bool eos_ui_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/** Step the character page while renaming. */
+void eos_ui_name_page(t_eos_ui *ui, int8_t delta);
 
 /**
  * @brief   Tap tempo: feed one TAP press.

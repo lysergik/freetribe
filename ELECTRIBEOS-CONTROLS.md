@@ -193,6 +193,26 @@ current scene, `SHIFT` + `ENTER` pastes it onto the selected scene and
 the mute layer armed `ENTER` still copies the part, so the two clipboards
 never fight over the same key.
 
+#### Naming a scene
+
+`SHIFT` + `PART_ERASE` with the mute layer armed opens the name editor. The
+scene's name is emptied and the pads become a keyboard: three character
+pages of sixteen, picked with `BAR_0..2` (or `LEFT`/`RIGHT`) and shown on
+the bar LEDs. Page one is space and `A`..`O`, page two `P`..`Z` and `0`..`4`,
+page three `5`..`9` and `- _ . ! ? / + * ( ) #`.
+
+| Key | Action |
+| --- | --- |
+| Pads | Type a character; eleven fit, a full name refuses more |
+| `BAR_0..2` | Character page |
+| `LEFT`/`RIGHT` | Previous or next character page |
+| `PART_ERASE` | Delete the last character |
+| `ENTER` | Keep the name and close the editor |
+| `EXIT` | Close the editor and put the old scene back, mutes and trims included |
+
+The name is drawn on the panel's first two lines, `SCENE n` then the name,
+with a cursor while it is being typed.
+
 ## Why this order
 
 * The eleven knobs are the sound: six pages reach every parameter, the

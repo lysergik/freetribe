@@ -618,6 +618,110 @@ static void test_ui(void) {
         ui.mute_armed = false;
     }
 
+    /* Scene names: SHIFT + PART_ERASE opens the editor with the mute layer
+     * armed, the pads type, ENTER keeps and EXIT puts the old name back. */
+    {
+        t_eos_ui name_ui;
+
+        eos_ui_init(&name_ui);
+        name_ui.layer = EOS_LAYER_PERFORM;
+        name_ui.mute_armed = true;
+        name_ui.part = 7;
+        name_ui.scene = 3;
+
+        check(eos_ui_name_char(0, 1) == 'A', "pad 1 of page one is A",
+              __LINE__);
+        check(eos_ui_name_char(1, 11) == '0', "page two holds the digits",
+              __LINE__);
+        check(eos_ui_name_char(2, 15) == '#', "page three ends in hash",
+              __LINE__);
+        check(eos_ui_name_char(EOS_NAME_PAGES, 0) == 0,
+              "no character page past the last", __LINE__);
+        check(eos_ui_name_char(0, EOS_PAD_COUNT) == 0,
+              "no character past the sixteenth pad", __LINE__);
+
+        eos_scene_defaults(&pattern.scene[3], 3);
+
+        check(!name_ui.name_edit, "names start closed", __LINE__);
+
+        /* SHIFT is still the shift key while the editor is closed. */
+        name_ui.shift = true;
+        check(eos_ui_button(&name_ui, &pattern, EOS_BTN_PART_ERASE, true),
+              "shift erase opens the editor", __LINE__);
+        check(name_ui.name_edit, "the editor is open", __LINE__);
+        check(pattern.scene[3].name[0] == '\0', "the name starts empty",
+              __LINE__);
+        name_ui.shift = false;
+
+        check(eos_ui_pad(&name_ui, &pattern, 1, true), "pad types a letter",
+              __LINE__);
+        check(eos_ui_pad(&name_ui, &pattern, 2, true), "pad types another",
+              __LINE__);
+        check(strcmp(pattern.scene[3].name, "AB") == 0, "A then B is typed",
+              __LINE__);
+        check(name_ui.part == 7, "typing does not move the part", __LINE__);
+
+        check(eos_ui_name_backspace(&name_ui, &pattern),
+              "erase deletes the last character", __LINE__);
+        check(strcmp(pattern.scene[3].name, "A") == 0, "only the A is left",
+              __LINE__);
+
+        /* The bar keys pick the character page while typing. */
+        check(eos_ui_button(&name_ui, &pattern, EOS_BTN_BAR_1, true) == false,
+              "a bar pick changes no note", __LINE__);
+        check(name_ui.name_page == 1, "bar two is character page two",
+              __LINE__);
+        check(eos_ui_pad(&name_ui, &pattern, 11, true), "a digit is typed",
+              __LINE__);
+        check(strcmp(pattern.scene[3].name, "A0") == 0, "the zero arrives",
+              __LINE__);
+
+        check(eos_ui_button(&name_ui, &pattern, EOS_BTN_ENTER, true),
+              "enter closes the editor", __LINE__);
+        check(!name_ui.name_edit, "the editor is closed", __LINE__);
+        check(strcmp(pattern.scene[3].name, "A0") == 0, "enter keeps the name",
+              __LINE__);
+
+        /* A name that is cancelled leaves the scene exactly as it was. */
+        name_ui.scene = 4;
+        eos_scene_defaults(&pattern.scene[4], 4);
+        name_ui.mute_armed = true;
+        name_ui.shift = true;
+        check(eos_ui_button(&name_ui, &pattern, EOS_BTN_PART_ERASE, true),
+              "the editor opens again", __LINE__);
+        name_ui.shift = false;
+        (void)eos_ui_pad(&name_ui, &pattern, 1, true);
+        check(eos_ui_button(&name_ui, &pattern, EOS_BTN_EXIT, true),
+              "exit closes the editor", __LINE__);
+        check(strcmp(pattern.scene[4].name, "SCENE5") == 0,
+              "exit restores the old name", __LINE__);
+
+        /* Eleven characters fit; the twelfth is refused, not truncated. */
+        name_ui.scene = 5;
+        eos_scene_defaults(&pattern.scene[5], 5);
+        name_ui.shift = true;
+        (void)eos_ui_button(&name_ui, &pattern, EOS_BTN_PART_ERASE, true);
+        name_ui.shift = false;
+        name_ui.name_page = 0;
+
+        {
+            uint8_t typed;
+
+            for (typed = 0; typed < (EOS_SCENE_NAME_LEN - 1u); typed++) {
+                check(eos_ui_pad(&name_ui, &pattern, 1, true),
+                      "characters fit until the name is full", __LINE__);
+            }
+
+            check(!eos_ui_pad(&name_ui, &pattern, 1, true),
+                  "a full name refuses another character", __LINE__);
+            check(strlen(pattern.scene[5].name) == (EOS_SCENE_NAME_LEN - 1u),
+                  "the name is exactly the long limit", __LINE__);
+        }
+
+        (void)eos_ui_button(&name_ui, &pattern, EOS_BTN_ENTER, true);
+        name_ui.mute_armed = false;
+    }
+
     check(eos_ui_knob_param_for(EOS_PART_PAGES, 0) == 0xffffu,
           "no page past the last", __LINE__);
     check(eos_ui_knob_param_for(0, 11) == 0xffffu, "no knob past the eleventh",

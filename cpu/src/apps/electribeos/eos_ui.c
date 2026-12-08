@@ -48,6 +48,19 @@ static uint8_t _layer_button(uint8_t layer);
 /*----- Static variable definitions ----------------------------------*/
 
 /*
+ * The pads type a name: three pages of sixteen characters, picked with the
+ * three bar keys. Uppercase only, with the punctuation a scene name needs.
+ */
+static const char g_name_chars[EOS_NAME_PAGES][EOS_PAD_COUNT] = {
+    {' ', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+     'N', 'O'},
+    {'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '0', '1', '2',
+     '3', '4'},
+    {'5', '6', '7', '8', '9', '-', '_', '.', '!', '?', '/', '+', '*', '(',
+     ')', '#'},
+};
+
+/*
  * The eleven knobs in panel order, one row per part page. Six pages hold
  * every part parameter, so nothing needs a menu: sound, oscillator one,
  * oscillator two and three, the envelopes, modulation, then the sampler.
@@ -308,6 +321,97 @@ bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern) {
     return true;
 }
 
+char eos_ui_name_char(uint8_t page, uint8_t pad) {
+
+    if ((page >= EOS_NAME_PAGES) || (pad >= EOS_PAD_COUNT)) {
+        return 0;
+    }
+
+    return g_name_chars[page][pad];
+}
+
+bool eos_ui_name_begin(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (ui->scene >= EOS_SCENE_COUNT)) {
+        return false;
+    }
+
+    ui->name_backup = pattern->scene[ui->scene];
+    pattern->scene[ui->scene].name[0] = '\0';
+    ui->name_edit = true;
+    ui->name_page = 0;
+    ui->name_pos = 0;
+
+    return true;
+}
+
+bool eos_ui_name_finish(t_eos_ui *ui, t_eos_pattern *pattern, bool keep) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
+        (ui->scene >= EOS_SCENE_COUNT)) {
+        return false;
+    }
+
+    if (keep) {
+        pattern->scene[ui->scene].name[EOS_SCENE_NAME_LEN - 1] = '\0';
+    } else {
+        pattern->scene[ui->scene] = ui->name_backup;
+    }
+
+    ui->name_edit = false;
+
+    return true;
+}
+
+bool eos_ui_name_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
+        (ui->scene >= EOS_SCENE_COUNT) || (pad >= EOS_PAD_COUNT)) {
+        return false;
+    }
+
+    /* One character is kept for the terminator. */
+    if (ui->name_pos >= (EOS_SCENE_NAME_LEN - 1u)) {
+        return false;
+    }
+
+    pattern->scene[ui->scene].name[ui->name_pos] = g_name_chars[ui->name_page][pad];
+    ui->name_pos++;
+    pattern->scene[ui->scene].name[ui->name_pos] = '\0';
+
+    return true;
+}
+
+bool eos_ui_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
+        (ui->scene >= EOS_SCENE_COUNT) || (ui->name_pos == 0)) {
+        return false;
+    }
+
+    ui->name_pos--;
+    pattern->scene[ui->scene].name[ui->name_pos] = '\0';
+
+    return true;
+}
+
+void eos_ui_name_page(t_eos_ui *ui, int8_t delta) {
+
+    int16_t page;
+
+    if ((ui == 0) || (!ui->name_edit)) {
+        return;
+    }
+
+    page = (int16_t)ui->name_page + delta;
+
+    while (page < 0) {
+        page = (int16_t)(page + EOS_NAME_PAGES);
+    }
+
+    ui->name_page = (uint8_t)(page % EOS_NAME_PAGES);
+}
+
 uint16_t eos_ui_tap_tempo(t_eos_ui *ui, uint32_t now_ms) {
 
     uint32_t interval;
@@ -476,6 +580,43 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         return false;
     }
 
+    /* While the name editor is open the keys mean text, not transport. */
+    if (ui->name_edit) {
+
+        switch (index) {
+
+        case EOS_BTN_ENTER:
+            return eos_ui_name_finish(ui, pattern, true);
+
+        case EOS_BTN_EXIT:
+            return eos_ui_name_finish(ui, pattern, false);
+
+        case EOS_BTN_PART_ERASE:
+            return eos_ui_name_backspace(ui, pattern);
+
+        case EOS_BTN_LEFT:
+            eos_ui_name_page(ui, -1);
+            return false;
+
+        case EOS_BTN_RIGHT:
+            eos_ui_name_page(ui, 1);
+            return false;
+
+        case EOS_BTN_BAR_0:
+        case EOS_BTN_BAR_1:
+        case EOS_BTN_BAR_2:
+        case EOS_BTN_BAR_3:
+            ui->name_page = (uint8_t)(index - EOS_BTN_BAR_0);
+            if (ui->name_page >= EOS_NAME_PAGES) {
+                ui->name_page = EOS_NAME_PAGES - 1u;
+            }
+            return false;
+
+        default:
+            return false;
+        }
+    }
+
     switch (index) {
 
     case EOS_BTN_SEQUENCER:
@@ -627,6 +768,12 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
             return eos_ui_clear_lock(ui, pattern);
         }
 
+        /* SHIFT + PART_ERASE with the mute layer armed renames the scene. */
+        if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed && ui->shift &&
+            (pattern != 0)) {
+            return eos_ui_name_begin(ui, pattern);
+        }
+
         /* PART_ERASE with the mute layer armed clears the scene it edits. */
         if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed &&
             (pattern != 0) && (ui->scene < EOS_SCENE_COUNT)) {
@@ -716,6 +863,10 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
 
     if ((ui == 0) || (pattern == 0) || (!state) || (pad >= EOS_PAD_COUNT)) {
         return false;
+    }
+
+    if (ui->name_edit) {
+        return eos_ui_name_pad(ui, pattern, pad);
     }
 
     switch (ui->layer) {
@@ -873,6 +1024,13 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
         if (ui->layer == EOS_LAYER_PART) {
             leds->bar_red[bar] = (ui->part_page == bar);
             leds->bar_blue[bar] = (ui->part_page == (uint8_t)(bar + 4u));
+            continue;
+        }
+
+        /* Renaming shows the character page instead of the scene. */
+        if (ui->name_edit) {
+            leds->bar_red[bar] = (ui->name_page == bar);
+            leds->bar_blue[bar] = false;
             continue;
         }
 
