@@ -257,7 +257,7 @@ position and interpolating in float. Those are decided once now, when the
 note starts, into a `t_eos_sample_head`: the channel's first frame, the frame
 count, the play range and its wrap distance in 16.16, the step per output
 frame, and whether it wraps at all. The per frame path is a load, an
-interpolate and an add.
+interpolate and an add, plus one compare in the engine for the bank's epoch.
 
 | 32 voices | what the sampler adds | per read |
 | --- | --- | --- |
