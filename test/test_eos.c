@@ -394,8 +394,10 @@ static void test_ui(void) {
     check(ui.scene == 4, "shift bar 0 is scene 4", __LINE__);
 
     /* Knobs resolve to the same targets in every layer. */
-    check(eos_ui_knob_param(0) == EOS_P_AMP_LEVEL, "knob 0 is level", __LINE__);
-    check(eos_ui_knob_param(3) == EOS_P_RESONANCE, "knob 3 is resonance", __LINE__);
+    check(eos_ui_knob_param(0) == EOS_P_PAN, "knob 0 is pan", __LINE__);
+    check(eos_ui_knob_param(5) == EOS_P_CUTOFF, "knob 5 is cutoff", __LINE__);
+    check(eos_ui_knob_param(10) == EOS_P_AMP_LEVEL, "the last knob is level",
+          __LINE__);
     check(eos_ui_knob_param(11) == 0xffff, "knob 11 unmapped", __LINE__);
 
     /* The pattern browser reaches all 250 storage slots. */
@@ -412,20 +414,70 @@ static void test_ui(void) {
     ui.browse_slot = 15;
     check(eos_ui_slot_of(&ui) == 249, "slot index is clamped", __LINE__);
 
-    /* Knob pages: TRIGGER steps the eleven knobs through three rows. */
+    /* Knob pages: TRIGGER steps the eleven knobs through six rows. */
     ui.layer = EOS_LAYER_PART;
     ui.part_page = 0;
-    check(eos_ui_knob_param_for(0, 0) == EOS_P_AMP_LEVEL,
-          "page one starts at the level", __LINE__);
+    check(eos_ui_knob_param_for(0, 0) == EOS_P_PAN,
+          "page one starts at the pan", __LINE__);
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
     check(ui.part_page == 1, "trigger steps the page", __LINE__);
-    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_OSC2_LEVEL,
-          "page two starts at osc two level", __LINE__);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_OSC1_TYPE,
+          "page two starts at osc one type", __LINE__);
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
-    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_SAMPLE_START,
-          "page three starts at the sample start", __LINE__);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_OSC2_PITCH,
+          "page three starts at osc two pitch", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_AMP_ATTACK,
+          "page four starts the envelopes", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_PITCH_DEPTH,
+          "page five starts the modulation", __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
+    check(eos_ui_knob_param_for(ui.part_page, 0) == EOS_P_SAMPLE_SLOT,
+          "page six starts the sampler", __LINE__);
     eos_ui_button(&ui, &pattern, EOS_BTN_TRIGGER, true);
     check(ui.part_page == 0, "the pages wrap", __LINE__);
+
+    /* AMP_EG is the one press route to the envelopes, and back. */
+    eos_ui_button(&ui, &pattern, EOS_BTN_AMP_EG, true);
+    check(ui.part_page == EOS_PAGE_ENVELOPES, "amp eg opens the envelopes",
+          __LINE__);
+    eos_ui_button(&ui, &pattern, EOS_BTN_AMP_EG, true);
+    check(ui.part_page == EOS_PAGE_SOUND, "amp eg goes back to the sound",
+          __LINE__);
+
+    /* Every part parameter is on a knob: 60 parameters, six full rows. */
+    {
+        uint8_t seen[EOS_PART_PARAM_COUNT];
+        uint8_t page;
+        uint8_t knob;
+        uint8_t param;
+        uint8_t reachable = 0;
+
+        memset(seen, 0, sizeof(seen));
+
+        for (page = 0; page < EOS_PART_PAGES; page++) {
+            for (knob = 0; knob < 11; knob++) {
+
+                uint16_t target = eos_ui_knob_param_for(page, knob);
+
+                if (target == 0xffffu) {
+                    continue;
+                }
+
+                check(target < EOS_PART_PARAM_COUNT,
+                      "a knob names a real parameter", __LINE__);
+                seen[target] = 1;
+            }
+        }
+
+        for (param = 0; param < EOS_PART_PARAM_COUNT; param++) {
+            reachable = (uint8_t)(reachable + seen[param]);
+        }
+
+        check(reachable == EOS_PART_PARAM_COUNT,
+              "every parameter is reachable from a knob", __LINE__);
+    }
 
     /* ENTER copies the part, SHIFT + ENTER pastes it onto another part. */
     ui.layer = EOS_LAYER_PART;
@@ -503,7 +555,21 @@ static void test_ui(void) {
         for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
             check(leds.bar_red[bar] == (bar == 1), "only page two is lit",
                   __LINE__);
+            check(!leds.bar_blue[bar], "no blue bar on page two", __LINE__);
         }
+
+        /* The fifth and sixth pages move the indication to the blue bars. */
+        ui.part_page = EOS_PAGE_MOD;
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(leds.bar_blue[0] && !leds.bar_red[0],
+              "page five is the first blue bar", __LINE__);
+        check(!leds.bar_blue[1], "page five leaves the second blue bar dark",
+              __LINE__);
+
+        ui.part_page = EOS_PAGE_SAMPLER;
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(leds.bar_blue[1] && !leds.bar_red[1],
+              "page six is the second blue bar", __LINE__);
 
         ui.layer = EOS_LAYER_PERFORM;
         ui.scene = 1;

@@ -146,6 +146,24 @@ part. `EXIT` returns to PERFORMANCE with the sound intact.
 | `SHIFT` + knob | Fine adjust (1 unit per click instead of 8) |
 | `PART_ERASE` | Reset the parameter under the last touched knob |
 
+#### The six knob pages
+
+`TRIGGER` steps through them in this order; `AMP_EG` jumps to page four and
+back. The last knob is the part level on every page, and the bar LEDs show
+the page: red bars one to four, blue bars five and six.
+
+| Page | Knobs 1..10 |
+| --- | --- |
+| 1 Sound | pan, glide, voice mode, voice cap, filter type, cutoff, resonance, drive, keytrack, filter EG amount |
+| 2 Oscillator 1 | type, level, pitch, detune, shape, FM ratio, FM depth, phase; then oscillator 2 type, level |
+| 3 Oscillator 2/3 | osc 2 pitch, detune, shape, FM ratio, FM depth; osc 3 type, level, pitch, detune, mode |
+| 4 Envelopes | amp A/D/S/R, filter A/D/S/R, pitch attack, pitch decay |
+| 5 Modulation | pitch depth, velocity, LFO 1 type/rate/depth, LFO 2 type/rate/depth, insert type, insert mix |
+| 6 Sampler | sample slot, start, end, loop, tune, insert A/B/C, master send |
+
+Every part parameter is on exactly one page, which the host test suite
+asserts, so no sound needs a menu to reach.
+
 ### PATTERN_SET
 
 | Control | Action |
@@ -171,8 +189,9 @@ mute edits never disturb the DSP's pattern buffer.
 
 ## Why this order
 
-* The eleven knobs are the sound; they never remap, so a part can be
-  shaped without looking at the screen.
+* The eleven knobs are the sound: six pages reach every parameter, the
+  last knob is always the level, and one press of `AMP_EG` is the whole
+  envelope section, so a part can be shaped without looking at the screen.
 * The pads are the only 16-wide surface, so they take the current layer's
   16 things: notes, steps, patterns or parts. `SHIFT` disambiguates when
   the layer is steps.

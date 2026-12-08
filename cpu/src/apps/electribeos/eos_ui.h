@@ -79,8 +79,16 @@
 #define EOS_BAR_COUNT 4
 #define EOS_PAGE_COUNT 8
 #define EOS_UI_NO_LED 0xff
-#define EOS_PART_PAGES 3
+#define EOS_PART_PAGES 6
 #define EOS_KNOB_COUNT 11
+
+/* Knob page order. The last knob is always the part level. */
+#define EOS_PAGE_SOUND 0
+#define EOS_PAGE_OSC1 1
+#define EOS_PAGE_OSC2 2
+#define EOS_PAGE_ENVELOPES 3
+#define EOS_PAGE_MOD 4
+#define EOS_PAGE_SAMPLER 5
 
 /*----- Typedefs -----------------------------------------------------*/
 

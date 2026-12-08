@@ -48,34 +48,59 @@ static uint8_t _layer_button(uint8_t layer);
 /*----- Static variable definitions ----------------------------------*/
 
 /*
- * The eleven knobs in panel order, one row per part page. Page one is the
- * performance row, two reaches the rest of the oscillators and envelopes,
- * three covers the sampler and insert effect.
+ * The eleven knobs in panel order, one row per part page. Six pages hold
+ * every part parameter, so nothing needs a menu: sound, oscillator one,
+ * oscillator two and three, the envelopes, modulation, then the sampler.
+ * The last knob is the part level on every page.
  */
 static const uint16_t g_knob_param[EOS_PART_PAGES][11] = {
     {
-        EOS_P_AMP_LEVEL,        EOS_P_PAN,
-        EOS_P_OSC1_PITCH,       EOS_P_RESONANCE,
-        EOS_P_FILTER_EG_AMOUNT, EOS_P_OSC1_FM_DEPTH,
-        EOS_P_AMP_ATTACK,       EOS_P_IFX_MIX,
-        EOS_P_AMP_DECAY,        EOS_P_OSC1_SHAPE,
-        EOS_P_LFO1_RATE,
+        EOS_P_PAN,             EOS_P_GLIDE,
+        EOS_P_VOICE_MODE,      EOS_P_VOICE_CAP,
+        EOS_P_FILTER_TYPE,     EOS_P_CUTOFF,
+        EOS_P_RESONANCE,       EOS_P_DRIVE,
+        EOS_P_KEYTRACK,        EOS_P_FILTER_EG_AMOUNT,
+        EOS_P_AMP_LEVEL,
     },
     {
-        EOS_P_OSC2_LEVEL,       EOS_P_OSC3_LEVEL,
-        EOS_P_OSC1_DETUNE,      EOS_P_OSC2_PITCH,
-        EOS_P_OSC2_SHAPE,       EOS_P_OSC2_FM_DEPTH,
-        EOS_P_FILTER_ATTACK,    EOS_P_FILTER_DECAY,
-        EOS_P_FILTER_SUSTAIN,   EOS_P_FILTER_RELEASE,
-        EOS_P_PITCH_DEPTH,
+        EOS_P_OSC1_TYPE,       EOS_P_OSC1_LEVEL,
+        EOS_P_OSC1_PITCH,      EOS_P_OSC1_DETUNE,
+        EOS_P_OSC1_SHAPE,      EOS_P_OSC1_FM_RATIO,
+        EOS_P_OSC1_FM_DEPTH,   EOS_P_OSC1_PHASE,
+        EOS_P_OSC2_TYPE,       EOS_P_OSC2_LEVEL,
+        EOS_P_AMP_LEVEL,
     },
     {
-        EOS_P_SAMPLE_START,     EOS_P_SAMPLE_END,
-        EOS_P_SAMPLE_TUNE,      EOS_P_SAMPLE_LOOP,
-        EOS_P_IFX_A,            EOS_P_IFX_B,
-        EOS_P_IFX_C,            EOS_P_LFO2_RATE,
-        EOS_P_LFO1_DEPTH,       EOS_P_LFO2_DEPTH,
-        EOS_P_GLIDE,
+        EOS_P_OSC2_PITCH,      EOS_P_OSC2_DETUNE,
+        EOS_P_OSC2_SHAPE,      EOS_P_OSC2_FM_RATIO,
+        EOS_P_OSC2_FM_DEPTH,   EOS_P_OSC3_TYPE,
+        EOS_P_OSC3_LEVEL,      EOS_P_OSC3_PITCH,
+        EOS_P_OSC3_DETUNE,     EOS_P_OSC3_MODE,
+        EOS_P_AMP_LEVEL,
+    },
+    {
+        EOS_P_AMP_ATTACK,      EOS_P_AMP_DECAY,
+        EOS_P_AMP_SUSTAIN,     EOS_P_AMP_RELEASE,
+        EOS_P_FILTER_ATTACK,   EOS_P_FILTER_DECAY,
+        EOS_P_FILTER_SUSTAIN,  EOS_P_FILTER_RELEASE,
+        EOS_P_PITCH_ATTACK,    EOS_P_PITCH_DECAY,
+        EOS_P_AMP_LEVEL,
+    },
+    {
+        EOS_P_PITCH_DEPTH,     EOS_P_AMP_VELOCITY,
+        EOS_P_LFO1_TYPE,       EOS_P_LFO1_RATE,
+        EOS_P_LFO1_DEPTH,      EOS_P_LFO2_TYPE,
+        EOS_P_LFO2_RATE,       EOS_P_LFO2_DEPTH,
+        EOS_P_IFX_TYPE,        EOS_P_IFX_MIX,
+        EOS_P_AMP_LEVEL,
+    },
+    {
+        EOS_P_SAMPLE_SLOT,     EOS_P_SAMPLE_START,
+        EOS_P_SAMPLE_END,      EOS_P_SAMPLE_LOOP,
+        EOS_P_SAMPLE_TUNE,     EOS_P_IFX_A,
+        EOS_P_IFX_B,           EOS_P_IFX_C,
+        EOS_P_MFX_SEND,        0xffffu,
+        EOS_P_AMP_LEVEL,
     },
 };
 
@@ -464,6 +489,14 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         ui->part_page = (uint8_t)((ui->part_page + 1u) % EOS_PART_PAGES);
         return false;
 
+    case EOS_BTN_AMP_EG:
+
+        /* One press reaches the envelopes, the next returns to the sound. */
+        ui->part_page = (ui->part_page == EOS_PAGE_ENVELOPES)
+                            ? EOS_PAGE_SOUND
+                            : EOS_PAGE_ENVELOPES;
+        return false;
+
     case EOS_BTN_LPF:
     case EOS_BTN_HPF:
     case EOS_BTN_BPF:
@@ -793,10 +826,11 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
 
     for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
 
-        /* The bars show which knob page the part layer is on. */
+        /* The bars show which knob page the part layer is on: red for the
+         * first four, blue for the fifth and sixth. */
         if (ui->layer == EOS_LAYER_PART) {
             leds->bar_red[bar] = (ui->part_page == bar);
-            leds->bar_blue[bar] = false;
+            leds->bar_blue[bar] = (ui->part_page == (uint8_t)(bar + 4u));
             continue;
         }
 
