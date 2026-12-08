@@ -84,6 +84,7 @@ with the host compiler:
 ```sh
 make -C test           # host tests
 make -C test sanitize  # the same checks under ASan and UBSan
+make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
 917 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
@@ -93,8 +94,9 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Both commands run on every push and pull request in
-`.github/workflows/tests.yml`.
+All three run on every push and pull request in
+`.github/workflows/tests.yml`, so the app and DSP sources that cannot be
+linked here are still compiled and held to no warnings.
 
 ## Progress
 
@@ -223,7 +225,9 @@ Verified on host:
 * scene mute/solo with crossfade gains
 
 Written but **not built or run** (no `bfin-elf-gcc` or `arm-none-eabi-gcc`
-in the development container):
+in the development container). They are syntax checked with `-Werror` on
+host (`make -C test syntax`, also run by CI), which catches type and warning
+mistakes but proves nothing about linking, struct sizes on target or sound:
 
 * `dsp/src/modules/electribeos/electribeos.c` — playhead driven engine
 * `cpu/src/apps/electribeos/electribeos.c` — panel glue and publishing

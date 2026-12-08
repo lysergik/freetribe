@@ -39,12 +39,50 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_seq.c \
            $(APP_DIR)/eos_storage.c
 
-.PHONY: all test sanitize clean
+.PHONY: all test sanitize syntax clean
 
 all: test
 
 test: test_eos
 	./test_eos
+
+# The firmware halves need the cross toolchains to build, but the host
+# compiler still catches type and warning mistakes in the code that only runs
+# on target. Nothing is linked, so the target headers and libraries are not
+# needed either.
+SYNTAX_FLAGS := -std=c99 -Wall -Wextra -Werror -fsyntax-only
+
+APP_INCLUDES := -I../common \
+                -I../common/apps/electribeos \
+                -I../cpu/src/apps/electribeos \
+                -I../cpu/src/api \
+                -I../cpu/src/kernel \
+                -I../cpu/src/kernel/device \
+                -I../cpu/src/kernel/peripheral \
+                -I../cpu/src/kernel/service \
+                -I../cpu/src/kernel/system \
+                -I../cpu/src/user \
+                -I../cpu/src/bootloader \
+                -I../cpu/lib \
+                -I../cpu/lib/FatFS
+
+DSP_INCLUDES := -I../common \
+                -I../common/apps/electribeos \
+                -I../dsp/src/kernel \
+                -I../dsp/src/kernel/system
+
+APP_SOURCES := $(wildcard ../cpu/src/apps/electribeos/*.c)
+DSP_SOURCES := $(wildcard ../dsp/src/modules/electribeos/*.c)
+
+syntax:
+	@for f in $(APP_SOURCES); do \
+	    echo "  CHECK $$f"; \
+	    $(CC) $(SYNTAX_FLAGS) $(APP_INCLUDES) $$f || exit 1; \
+	done
+	@for f in $(DSP_SOURCES); do \
+	    echo "  CHECK $$f"; \
+	    $(CC) $(SYNTAX_FLAGS) $(DSP_INCLUDES) $$f || exit 1; \
+	done
 
 # Same checks with the address and undefined behaviour checkers, which catch
 # out of bounds reads that still pass. Run it before a release. The binary has
