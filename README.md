@@ -127,9 +127,8 @@ Verified today:
 - ASan/UBSan host coverage and target-source syntax checks.
 - Instruction-count and host timing estimates for selected DSP patches.
 - The kernel task plane, storage layer and DSP channel parse against stub
-  headers built from the real `FreeRTOSConfig.h`, but no firmware image has
-  been built or run, and the `ft_*` API layer is still disabled, so the
-  firmware does not link yet (`TODO.md`, item 0).
+  headers built from the real `FreeRTOSConfig.h`; no firmware image has been
+  built or run in this workspace.
 
 Not verified today:
 

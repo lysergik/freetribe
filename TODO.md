@@ -10,7 +10,6 @@ No release or "firmware ready" claim holds until each of these has recorded
 evidence, because nothing in this repository has run on an Electribe 2.
 
 - [ ] The cross build links: `./build.sh firmware` produces both images.
-      It cannot today: the `ft_*` API layer is still `#if 0` (item 0).
 - [ ] The kernel boots and the DSP completes its start up handshake.
 - [ ] A pattern plays with no dropout at 48 kHz, with the clock and the cycle
       cost measured rather than assumed.
@@ -20,20 +19,6 @@ evidence, because nothing in this repository has run on an Electribe 2.
 
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
-
-## 0. Make the firmware link
-
-`cpu/src/api/freetribe.c` defines `ft_init()` and nothing else: the body that
-implements `ft_register_panel_callback`, `ft_set_led`, `ft_print`, the MIDI
-and the DSP calls is inside `#if 0`, written against a
-`midi_register_event_handler()` that `svc_midi` no longer has. The ElectribeOS
-app calls those symbols, so no amount of kernel or storage work can produce an
-image until this is done, and `kernel_syntax` parses the file without seeing
-the disabled block.
-
-Done when `ft_*` is implemented against the services as they are, MIDI events
-reach the app through `knl_post_user_event` the way panel events already do,
-and `./build.sh firmware` links.
 
 ## 1. Take the float arithmetic down
 

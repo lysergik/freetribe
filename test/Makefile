@@ -116,7 +116,8 @@ syntax:
 # checked out and the target needs a cross compiler. They can still be parsed
 # against the declarations in stubs/freertos, which catches signatures and
 # types. Nothing links against the stubs.
-KERNEL_INCLUDES := -Istubs/freertos \
+KERNEL_INCLUDES := -Istubs \
+                   -Istubs/freertos \
                    -I../common \
                    -I../common/apps/electribeos \
                    -I../cpu/src/apps/electribeos \
