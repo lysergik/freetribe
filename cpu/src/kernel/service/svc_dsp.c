@@ -45,6 +45,7 @@ under the terms of the GNU Affero General Public License as published by
 #include <task.h>
 
 #include "dev_dsp.h"
+#include "dev_dsp_guard.h"
 #include "dev_dsp_ipc.h"
 
 #include "dev_delay.h"
@@ -56,6 +57,14 @@ under the terms of the GNU Affero General Public License as published by
 /*----- Macros -------------------------------------------------------*/
 
 #define MSG_START 0xf0
+
+/* A DSP reply is a handful of bytes over the SPI link: 100 ms is a hundred
+ * times what the protocol needs, and short enough that a dead DSP is noticed
+ * well before a queued transfer could fill the in-flight ring. */
+#define DSP_RESPONSE_TIMEOUT_MS 100
+
+_Static_assert(configTICK_RATE_HZ == 1000,
+               "the DSP timeout reads milliseconds straight from the tick");
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -80,7 +89,9 @@ typedef enum {
 
 /*----- Static variable definitions ----------------------------------*/
 
-static u32 g_pending_response;
+/* Replies that are expected and have not arrived, with the deadline of the
+ * oldest request. */
+static t_dsp_guard g_response_guard;
 
 static volatile bool g_dsp_ready = false;
 
@@ -121,6 +132,7 @@ static t_system_profile_callback p_system_profile_callback;
 static void _dsp_boot(void);
 static void _dsp_receive(u8 byte);
 static void _dsp_check_ready(void);
+static u32 _now_ms(void);
 
 static void _dsp_response_required(void);
 static void _dsp_response_received(void);
@@ -169,6 +181,14 @@ void svc_dsp_process(void)
 
 	static t_delay_state reset_delay;
 
+	/* A request the DSP never answered would keep its transfer in the
+	 * driver's in-flight ring until the ring filled. The guard's deadline is
+	 * where the waiting ends: abort fails everything outstanding with
+	 * IPC_FAILED and re-arms the bus, and the next request starts clean. */
+	if (dev_dsp_guard_overrun(&g_response_guard, _now_ms())) {
+		(void)dev_dsp_ipc_abort();
+	}
+
 	switch (state) {
 
 	case STATE_INIT:
@@ -206,7 +226,7 @@ void svc_dsp_process(void)
 		// if (dev_dsp_spi_rx_dequeue(&dsp_byte)) {
 		// 	_dsp_receive(dsp_byte);
 		// }
-		// else if (g_pending_response > 0) {
+		// else if (g_response_guard.pending > 0) {
 
 		// 	/// TODO: Can we use GPIO to signal?
 		// 	//
@@ -618,14 +638,20 @@ static void _dispatch_system_profile(const void *payload)
 
 static void _dsp_response_required(void)
 {
-	g_pending_response++;
+	dev_dsp_guard_required(&g_response_guard, _now_ms(),
+	                       DSP_RESPONSE_TIMEOUT_MS);
 }
 
 static void _dsp_response_received(void)
 {
-	if (g_pending_response > 0) {
-		g_pending_response--;
-	}
+	dev_dsp_guard_received(&g_response_guard);
+}
+
+static u32 _now_ms(void)
+{
+	/* configTICK_RATE_HZ is 1000 and asserted above, so the tick count is
+	 * already milliseconds. */
+	return (u32)xTaskGetTickCount();
 }
 
 static void _dsp_signal_ready(void)

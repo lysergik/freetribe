@@ -21,7 +21,7 @@
 typedef long BaseType_t;
 typedef unsigned long UBaseType_t;
 typedef uint16_t StackType_t;
-typedef uint16_t TickType_t;
+typedef uint32_t TickType_t;
 
 #define pdPASS 1
 #define pdFAIL 0

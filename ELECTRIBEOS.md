@@ -179,9 +179,19 @@ naming:
 * **A reply that never arrives is the other failure**, and the driver had no
   answer to it: the caller's callback waited in the in-flight ring until the
   ring filled and reads started being dropped. `dev_dsp_ipc_abort()` fails
-  everything queued or in flight with `IPC_FAILED` and re-arms the bus, for
-  a task that counts its own timeout. Nothing calls it yet: the DSP state
-  machine's own timeout is the next thing to write.
+  everything queued or in flight with `IPC_FAILED` and re-arms the bus.
+* **The state machine now calls that abort.** `dev_dsp_guard` counts the
+  requests `svc_dsp` has sent and not been answered (`MODULE_GET_PARAM_VALUE`,
+  `SYSTEM_CHECK_READY`, `SYSTEM_GET_PORT_STATE`, `SYSTEM_GET_PROFILE`) and
+  remembers when the latest one went out. Each pass of `svc_dsp_process`
+  checks it; past `DSP_RESPONSE_TIMEOUT_MS` (100 ms) the guard fires once,
+  clears the count and `dev_dsp_ipc_abort()` clears the DMA side, because a
+  DSP that stopped answering the protocol will not finish a queued transfer
+  either. A reply that arrives exactly at the limit is in time; the
+  comparison is a signed millisecond difference, so the 32 bit counter
+  wrapping after 49 days does not fire it. The guard is plain C, so the
+  overrun, the limit boundary, two requests with one answer and the wrap are
+  host checks.
 
 Both fixes are parsed by `kernel_syntax` and have never run on hardware; the
 register sequence in `per_emifa.c` is unchanged.
@@ -229,7 +239,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1019 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1034 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,

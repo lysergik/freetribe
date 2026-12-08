@@ -61,6 +61,8 @@
 #include "eos_shared.h"
 #include "eos_storage.h"
 
+#include "dev_dsp_guard.h"
+
 /*----- Macros -------------------------------------------------------*/
 
 #define FRAMES_PER_STEP_120 6000u
@@ -123,6 +125,7 @@ static void test_patch_rejects(void);
 static void test_scenes(void);
 static void test_tap_tempo(void);
 static void test_display(void);
+static void test_dsp_guard(void);
 
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length);
 static int memory_read(void *ctx, uint8_t *data, uint32_t length);
@@ -1660,6 +1663,70 @@ static void test_storage(void) {
           __LINE__);
 }
 
+static void test_dsp_guard(void) {
+
+    t_dsp_guard guard;
+
+    memset(&guard, 0, sizeof(guard));
+
+    /* Nothing outstanding: no overrun, at any time. */
+    check(!dev_dsp_guard_overrun(&guard, 0), "an idle guard never overruns",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(NULL, 0), "a null guard is not a crash",
+          __LINE__);
+    dev_dsp_guard_required(NULL, 0, 100);
+    dev_dsp_guard_received(NULL);
+
+    /* A reply that arrives in time: no overrun, even much later. */
+    dev_dsp_guard_required(&guard, 1000, 100);
+    check(!dev_dsp_guard_overrun(&guard, 1099), "not before the limit",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(&guard, 1100),
+          "an answer on the limit is in time", __LINE__);
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 99999),
+          "an answered request is closed", __LINE__);
+
+    /* The overrun path: past the limit the guard fires, once, and forgets
+     * the outstanding request so the channel can be aborted and reused. */
+    dev_dsp_guard_required(&guard, 2000, 100);
+    check(!dev_dsp_guard_overrun(&guard, 2100), "still on the limit", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 2101), "past the limit it overruns",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(&guard, 2102), "and only once", __LINE__);
+
+    /* Two requests, one answer: one is still waiting, and the deadline is
+     * the later request's. */
+    dev_dsp_guard_required(&guard, 3000, 100);
+    dev_dsp_guard_required(&guard, 3050, 100);
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 3150),
+          "one answer is not both answers", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 3151),
+          "the later request is the one that times out", __LINE__);
+
+    /* The millisecond counter wraps every 49 days; the deadline must not
+     * fire on the wrap. */
+    dev_dsp_guard_required(&guard, 0xfffffff0u, 32);
+    check(!dev_dsp_guard_overrun(&guard, 0x00000010u),
+          "32 ms across the wrap is in time", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 0x00000011u),
+          "33 ms across the wrap is not", __LINE__);
+
+    /* A zero limit allows one millisecond, then overruns. */
+    dev_dsp_guard_required(&guard, 500, 0);
+    check(!dev_dsp_guard_overrun(&guard, 500),
+          "a zero limit at the same millisecond is in time", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 501),
+          "a zero limit expires the next millisecond", __LINE__);
+
+    /* An answer that arrives after the abort cannot rearm anything or take
+     * the count below zero. */
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 600),
+          "a stray answer does not rearm the guard", __LINE__);
+}
+
 static void test_live(void) {
 
     t_eos_live_ring ring;
@@ -2852,6 +2919,7 @@ int main(void) {
     test_ui();
     test_sync();
     test_storage();
+    test_dsp_guard();
     test_live();
     test_sample();
     test_sample_bank();

@@ -119,6 +119,11 @@ one FAT volume corrupt it, which is why this has to be a mode the user
 enters, not a background service. A second `FATFS` object mounted on the USB
 volume is *not* the design.
 
+The DSP request timeout is wired (`dev_dsp_guard`): 100 ms without a reply
+and the state machine aborts the DMA channel. Like everything else here it
+has only run on the host, and 100 ms is a judgement, not a measurement - the
+first boot log should say how long the DSP actually takes to answer.
+
 Done when a host mounts the card while the ElectribeOS is in USB mode, writes
 a WAV, and the ElectribeOS sees it after leaving USB mode; and notes arrive
 from a controller into the live ring with the stack watermarks read out.

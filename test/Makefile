@@ -10,6 +10,7 @@ CC ?= gcc
 CFLAGS ?= -std=c99 -O1 -g -Wall -Wextra -Werror \
           -I../common/apps/electribeos \
           -I../cpu/src/apps/electribeos \
+          -I../cpu/src/kernel/device \
           -I../common
 
 SHARED_DIR := ../common/apps/electribeos
@@ -37,7 +38,8 @@ SOURCES := test_eos.c \
            $(SHARED_DIR)/eos_env.c \
            $(APP_DIR)/eos_scene.c \
            $(APP_DIR)/eos_seq.c \
-           $(APP_DIR)/eos_storage.c
+           $(APP_DIR)/eos_storage.c \
+           ../cpu/src/kernel/device/dev_dsp_guard.c
 
 .PHONY: all test dsp sanitize syntax kernel_syntax clean
 
