@@ -18,13 +18,13 @@ above it - the pattern engine, sound engine, editor and file formats - is new.
 | | |
 | --- | --- |
 | **Parts** | 16, each with its own length (1..128), direction (forward, reverse, pingpong, random) and shuffle |
-| **Voices** | 32, dynamically allocated |
-| **Oscillators** | 3 slots per part: analog (saw / square / triangle, continuously variable), 16 wave wavetable, 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong plucked string |
+| **Voices** | 32 allocated dynamically, with a per part voice cap and a mono mode |
+| **Oscillators** | 3 slots per part: analog (saw, sine and square, morphing continuously), wavetable (a sine into its third harmonic for now), 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong plucked string |
 | **Filters** | Low pass, high pass, band pass, notch, 4 pole ladder, 3 pole acid, tuned comb |
 | **Modulation** | 8 slot matrix, 2 LFOs, amp and filter envelopes, velocity and key track |
 | **Effects** | 16: chorus, flanger, phaser, tremolo, delay, ping pong, tape echo, plate, hall, spring, compressor, overdrive, fold, bitcrush, decimator, ring mod |
 | **Sequencing** | Swing, micro timing, ratchets, probability, per step parameter locks, glide, gate arp, fill |
-| **Performance** | 8 mute scenes with crossfade, 64 entry pattern chain, 16 note polyphonic pads |
+| **Performance** | 8 mute scenes with crossfade, 64 entry pattern chain, played notes through a 32 entry ring so a pad sounds on the engine's next sample |
 | **Storage** | SD card, patterns and samples, tagged sections with CRC32, WAV import |
 
 ## How it fits together
@@ -74,7 +74,14 @@ make -C test            # 921 checks: sequencer, editor, formats, storage
 make -C test dsp        # 149 checks: the sound engine, rendered on the host
 make -C test sanitize   # both suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
+make -C test bench      # time a 128 frame block at a chosen load
 ```
+
+`BENCH_VOICES=8 make -C test bench` runs the engine with eight voices, every
+oscillator slot on, an insert effect on each part and a hall on the master
+bus. `test/icount.c` single steps one block and counts its instructions,
+because this machine has no performance counters to borrow; `test/` has the
+report script that turns those counts into per function costs.
 
 The DSP engine is compiled as-is for the host and run against the same shared
 block layout it maps on target, and the tests measure what comes out of it:
@@ -96,6 +103,14 @@ toolchain or Electribe 2 in the build environment, so the firmware has not been
 linked or flashed, and the SD card paths have only been tested against a
 stream backend. Treat it as an engine that is ready to be put on a board, not
 as a working instrument yet.
+
+It is also too expensive. Measured at 32 voices with every oscillator slot and
+both effects on, one 128 frame block is 3.1 million instructions, where a
+400 MHz DSP has 1.07 million cycles for it: three times over budget before
+even counting that a Blackfin has no FPU. Until parameter reads are cached
+and the oscillator stops calling `sinf` per sample, the voice count the
+hardware can actually run is nearer four to ten. See
+[ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and how they were taken.
 
 ## Licence
 

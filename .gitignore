@@ -1,0 +1,11 @@
+# Host test binaries
+test/test_eos
+test/test_eos_san
+test/test_dsp
+test/test_dsp_san
+test/bench_dsp
+test/bench_pcs
+test/icount
+
+# Firmware build
+build/

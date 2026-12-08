@@ -131,4 +131,23 @@ test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
 clean:
-	rm -f test_eos test_eos_san test_dsp test_dsp_san
+	rm -f test_eos test_eos_san test_dsp test_dsp_san bench_dsp bench_pcs icount
+
+# What the engine costs. The benchmark times a 128 frame block at a chosen
+# load; icount single steps one block and counts instructions, because this
+# machine has no performance counters to borrow.
+bench_dsp: bench_dsp.c $(DSP_MODULE) $(DSP_LIBS)
+	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ bench_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
+
+bench: bench_dsp
+	./bench_dsp
+
+icount: icount.c
+	$(CC) -std=c99 -O2 -Wall -Wextra -Werror -o $@ icount.c
+
+# The same benchmark, not position independent, so that the addresses the
+# counter reports are the addresses nm and objdump print.
+bench_pcs: bench_dsp.c $(DSP_MODULE) $(DSP_LIBS)
+	$(CC) $(CFLAGS) $(DSP_INCLUDES) -no-pie -o $@ bench_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS) -no-pie
+
+.PHONY: bench report

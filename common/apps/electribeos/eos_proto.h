@@ -95,7 +95,7 @@ enum eos_module_msg_id {
 enum eos_osc_type {
     EOS_OSC_OFF = 0,
     EOS_OSC_ANALOG,     ///< Saw / square / triangle, continuously variable.
-    EOS_OSC_WAVETABLE,  ///< 16 single cycle waves, morphable.
+    EOS_OSC_WAVETABLE,  ///< Shape morphs a sine into its third harmonic.
     EOS_OSC_FM,         ///< 2 operator phase modulation.
     EOS_OSC_PHASE_DIST, ///< Casio style phase distortion.
     EOS_OSC_NOISE,      ///< Filtered noise / percussion source.

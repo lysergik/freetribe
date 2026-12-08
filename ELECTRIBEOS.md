@@ -127,6 +127,43 @@ rather than eight percent sharp.
 Every command runs on every push and pull request in
 `.github/workflows/tests.yml`.
 
+## What it costs
+
+The DSP gets a frame every 20.8 µs and has to fill it before the next one
+arrives. Until now nothing said what the engine costs, so `test/bench_dsp.c`
+runs the real engine at a chosen load, and `test/icount.c` single steps one
+128 frame block and counts instructions, because a machine with no
+performance counters has no profiler to borrow.
+
+Host, x86-64, `-O1`, three oscillator slots per part, an insert effect on
+every part and a hall on the master bus:
+
+| voices | instructions per block | per frame | float ops | libm calls |
+| --- | --- | --- | --- | --- |
+| 0 | 330,588 | 2,583 | 25,066 | 128 |
+| 8 | 1,088,380 | 8,503 | 87,610 | 5,264 |
+| 32 | 3,100,621 | 24,223 | 275,194 | 20,672 |
+
+A voice costs about 86,600 instructions a block, 676 a frame, of which
+`_param` is nearly a quarter: parameters are read again every frame instead
+of cached at the control period. The fixed cost is the playhead, the two
+effects and the control period, and it alone is 2,583 instructions a frame.
+
+**32 voices do not fit.** The DSP is a BF523 class part; at 400 MHz a frame
+is 8,333 cycles, so a block has 1.07 million of them, and 32 voices ask for
+3.1 million instructions. That is three times over while assuming one
+instruction per cycle and one cycle per instruction, and 8.9% of them are
+floating point in a core with no FPU, where each is a library call: another
+few million cycles. Eight voices already fill a frame on paper.
+
+The real ceiling is somewhere between four and ten voices until the engine
+gets cheaper. The three things that would move it: cache the parameters at
+the control period, replace the per sample `sinf` with a table and an
+interpolator, and keep the envelope and filter coefficients in fixed point.
+Confirming the result on hardware needs no new tooling, `knl_profile`
+already times `module_process` with the CYCLES registers and reports the
+load to the CPU.
+
 ## Progress
 
 Rough share of each area that is written and host-tested. These are

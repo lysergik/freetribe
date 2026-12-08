@@ -1,0 +1,315 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    bench_dsp.c
+ *
+ * @brief   How much of a block the sound engine costs.
+ *
+ * The engine has to fill 48000 frames a second whether it is playing one
+ * note or thirty two with every oscillator slot and an effect on every part.
+ * Nothing in the host tests says whether that fits in the time between two
+ * blocks, so this runs the real engine at a chosen load and times it.
+ *
+ * The number that matters is the time per 128 frame block, because the DSP
+ * gets one block per interrupt: at 48 kHz a block is 2.667 ms of audio, so
+ * the engine has to cost less than that on the machine it runs on. The host
+ * is not that machine, but it is a fixed reference point, and the step
+ * counter in icount.c turns the same block into an instruction count, which
+ * is the part that does carry across a clock speed.
+ *
+ *   ./bench_dsp                     32 voices, 2000 blocks, effects on
+ *   BENCH_VOICES=0 ./bench_dsp      the sequencer alone, no notes
+ *   BENCH_VOICES=8 BENCH_BLOCKS=500 ./bench_dsp
+ *   BENCH_MARK=1 ./bench_dsp        stop either side of one block for icount
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+/* -std=c99 hides the POSIX clock, signals and mapping this file needs. */
+#define _POSIX_C_SOURCE 200809L
+
+#include <math.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "module.h"
+#include "types.h"
+
+#include "eos_live.h"
+#include "eos_param.h"
+#include "eos_pattern.h"
+#include "eos_proto.h"
+#include "eos_shared.h"
+
+/*----- Macros -------------------------------------------------------*/
+
+#define BLOCK_FRAMES 128u   ///< Frames per interrupt on the DSP.
+#define CONTROL_FRAMES 64u  ///< Frames between shared memory reads.
+#define SHARED_MAP_BYTES 0x00040000u
+#define OUTPUT_SCALE 2147483647.0
+#define BLOCKS_DEFAULT 2000u
+#define WARMUP_FRAMES 4800u ///< 100 ms, long enough for the envelopes.
+#define LIVE_BURST 8u       ///< Notes the engine drains per control period.
+
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
+/*----- Static variable definitions ----------------------------------*/
+
+static volatile t_eos_shared *g_shared;
+static volatile double g_sink;
+
+/*----- Static function prototypes -----------------------------------*/
+
+static void *map_shared(void);
+static double now(void);
+static void render(uint32_t frames);
+static void publish_rests(void);
+static void setup_part(uint8_t part, uint8_t fx);
+static void start_voices(uint32_t voices);
+
+/*----- Extern function implementations ------------------------------*/
+
+int main(void) {
+
+    const char *env;
+    uint32_t voices = 32u;
+    uint32_t blocks = BLOCKS_DEFAULT;
+    uint8_t fx = EOS_FX_CHORUS;
+    bool mark = false;
+    uint32_t i;
+    double started;
+    double finished;
+    double audio_seconds;
+
+    if ((env = getenv("BENCH_VOICES")) != 0) {
+        voices = (uint32_t)strtoul(env, 0, 10);
+    }
+
+    if ((env = getenv("BENCH_BLOCKS")) != 0) {
+        blocks = (uint32_t)strtoul(env, 0, 10);
+    }
+
+    if (((env = getenv("BENCH_FX")) != 0) && (strtoul(env, 0, 10) == 0u)) {
+        fx = EOS_FX_NONE;
+    }
+
+    mark = (getenv("BENCH_MARK") != 0);
+
+    g_shared = map_shared();
+
+    if (g_shared == 0) {
+        printf("bench: cannot map the shared block\n");
+        return 1;
+    }
+
+    publish_rests();
+    module_init();
+    render(CONTROL_FRAMES);
+
+    for (i = 0; i < EOS_PART_COUNT; i++) {
+        setup_part((uint8_t)i, fx);
+    }
+
+    /* The master effect is part of the load: a hall on the whole bus costs
+     * the same whether one part or sixteen are playing into it. */
+    module_set_param(EOS_DSP_MFX_TYPE_PARAM, fx == EOS_FX_NONE ? 0u
+                                                              : EOS_FX_HALL);
+    module_set_param(EOS_DSP_MFX_MIX_PARAM, 255);
+    module_set_param(EOS_DSP_MFX_A_PARAM, 600);
+    module_set_param(EOS_DSP_MFX_B_PARAM, 400);
+    module_set_param(EOS_DSP_TRANSPORT_PARAM, 1);
+
+    render(CONTROL_FRAMES);
+    start_voices(voices);
+    render(WARMUP_FRAMES);
+
+    if (mark) {
+        raise(SIGSTOP);
+        started = now();
+        render(BLOCK_FRAMES);
+        finished = now();
+        raise(SIGSTOP);
+    } else {
+        started = now();
+
+        for (i = 0; i < blocks; i++) {
+            render(BLOCK_FRAMES);
+        }
+
+        finished = now();
+    }
+
+    audio_seconds = (double)(blocks * BLOCK_FRAMES) / 48000.0;
+
+    printf("voices=%u blocks=%u fx=%s ns_block=%.1f us_frame=%.4f "
+           "realtime=%.2f%%\n",
+           voices, mark ? 1u : blocks, fx == EOS_FX_NONE ? "off" : "on",
+           ((finished - started) * 1.0e9) / (mark ? 1.0 : (double)blocks),
+           ((finished - started) * 1.0e6) /
+               (mark ? (double)BLOCK_FRAMES : (double)(blocks * BLOCK_FRAMES)),
+           ((finished - started) / (mark ? ((double)BLOCK_FRAMES / 48000.0)
+                                         : audio_seconds)) * 100.0);
+
+    /* Whatever came out, so that the render cannot be optimised away. */
+    if (g_sink == 12345.6789) {
+        printf("unreachable\n");
+    }
+
+    return 0;
+}
+
+/*----- Static function implementations ------------------------------*/
+
+static void *map_shared(void) {
+
+    void *want = (void *)(uintptr_t)EOS_SHARED_DSP_BASE;
+    void *got = mmap(want, SHARED_MAP_BYTES, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+
+    if ((got == MAP_FAILED) || (got != want)) {
+        return 0;
+    }
+
+    return got;
+}
+
+static double now(void) {
+
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+
+    return (double)t.tv_sec + ((double)t.tv_nsec * 1.0e-9);
+}
+
+static void render(uint32_t frames) {
+
+    fract32 in[2] = {0, 0};
+    fract32 out[2] = {0, 0};
+    uint32_t i;
+
+    for (i = 0; i < frames; i++) {
+
+        module_process(in, out);
+        g_sink += (double)out[0] / OUTPUT_SCALE;
+    }
+}
+
+/**
+ * A pattern with no notes in it. The sequencer still walks it, so the cost
+ * of the playhead and the control period is included, but every voice in the
+ * measurement is one this file started and can count.
+ */
+static void publish_rests(void) {
+
+    static t_eos_dsp_pattern pattern;
+    uint8_t part;
+
+    memset(&pattern, 0, sizeof(pattern));
+
+    pattern.tempo_milli = 120000u;
+    pattern.gate_mask = 0xffffu;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        pattern.parts[part].length = 1u;
+        pattern.parts[part].steps[0].note = EOS_DSP_NO_NOTE;
+        pattern.parts[part].steps[0].prob = 127u;
+    }
+
+    memcpy((void *)&g_shared->ipc.pattern[0], &pattern, sizeof(pattern));
+    g_shared->ipc.pattern[0].seq = 1u;
+
+    g_shared->control.tempo_milli = 120000u;
+    g_shared->control.gate_mask = 0xffffu;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        g_shared->gain.gain[part] = EOS_GAIN_UNITY;
+    }
+}
+
+/**
+ * Every oscillator slot on, filter open, an insert effect and a full amp
+ * envelope: the most a part can ask of a voice.
+ */
+static void setup_part(uint8_t part, uint8_t fx) {
+
+    uint16_t id = (uint16_t)((uint16_t)part << 8);
+
+    module_set_param((uint16_t)(id | EOS_P_AMP_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)(id | EOS_P_AMP_ATTACK), 0);
+    module_set_param((uint16_t)(id | EOS_P_AMP_SUSTAIN), EOS_PARAM_MAX);
+
+    module_set_param((uint16_t)(id | EOS_P_OSC1_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)(id | EOS_P_OSC1_SHAPE), 300);
+    module_set_param((uint16_t)(id | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+
+    module_set_param((uint16_t)(id | EOS_P_OSC2_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)(id | EOS_P_OSC2_SHAPE), 0);
+    module_set_param((uint16_t)(id | EOS_P_OSC2_LEVEL), EOS_PARAM_MAX);
+
+    module_set_param((uint16_t)(id | EOS_P_OSC3_TYPE), EOS_OSC_FM);
+    module_set_param((uint16_t)(id | EOS_P_OSC3_LEVEL), EOS_PARAM_MAX);
+
+    module_set_param((uint16_t)(id | EOS_P_CUTOFF), 900);
+    module_set_param((uint16_t)(id | EOS_P_RESONANCE), 300);
+
+    module_set_param((uint16_t)(id | EOS_P_IFX_TYPE), fx);
+    module_set_param((uint16_t)(id | EOS_P_IFX_MIX), 255);
+    module_set_param((uint16_t)(id | EOS_P_IFX_A), 400);
+    module_set_param((uint16_t)(id | EOS_P_IFX_B), 600);
+}
+
+/**
+ * Start held notes through the same ring the pads use, in bursts of eight
+ * because that is how many the engine drains in a control period.
+ */
+static void start_voices(uint32_t voices) {
+
+    uint32_t started = 0;
+
+    while (started < voices) {
+
+        uint32_t burst = voices - started;
+        uint32_t i;
+
+        if (burst > LIVE_BURST) {
+            burst = LIVE_BURST;
+        }
+
+        for (i = 0; i < burst; i++) {
+
+            uint32_t index = started + i;
+            uint8_t part = (uint8_t)(index % EOS_PART_COUNT);
+            uint8_t note =
+                (uint8_t)(45u + (12u * (index / EOS_PART_COUNT)));
+
+            eos_live_note_on(&g_shared->live, part,
+                             (uint8_t)(note > 127u ? 127u : note), 100);
+        }
+
+        started += burst;
+        render(CONTROL_FRAMES);
+    }
+}
+
+/*----- End of file --------------------------------------------------*/
