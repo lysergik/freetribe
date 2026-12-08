@@ -39,12 +39,37 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_seq.c \
            $(APP_DIR)/eos_storage.c
 
-.PHONY: all test sanitize syntax clean
+.PHONY: all test dsp sanitize syntax clean
 
-all: test
+all: test dsp
 
 test: test_eos
 	./test_eos
+
+# The DSP engine, run on the host against the shared block mapped at the
+# address it uses on target. It makes sound, so the checks are about samples.
+DSP_MODULE := ../dsp/src/modules/electribeos/electribeos.c
+
+DSP_LIBS := $(SHARED_DIR)/eos_playhead.c \
+            $(SHARED_DIR)/eos_fx_engine.c \
+            $(SHARED_DIR)/eos_fx.c \
+            $(SHARED_DIR)/eos_live.c \
+            $(SHARED_DIR)/eos_sample.c \
+            $(SHARED_DIR)/eos_sample_bank.c \
+            $(SHARED_DIR)/eos_sample_arena.c \
+            $(SHARED_DIR)/eos_mod.c \
+            $(SHARED_DIR)/eos_env.c \
+            $(SHARED_DIR)/eos_glide.c \
+            $(SHARED_DIR)/eos_param.c
+
+DSP_INCLUDES := -I../dsp/src/kernel \
+                -I../dsp/src/kernel/system
+
+test_dsp: test_dsp.c $(DSP_MODULE) $(DSP_LIBS)
+	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ test_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
+
+dsp: test_dsp
+	./test_dsp
 
 # The firmware halves need the cross toolchains to build, but the host
 # compiler still catches type and warning mistakes in the code that only runs
@@ -93,11 +118,17 @@ test_eos_san: LDFLAGS += -fsanitize=address,undefined
 test_eos_san: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
-sanitize: test_eos_san
+test_dsp_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_dsp_san: LDFLAGS += -fsanitize=address,undefined
+test_dsp_san: test_dsp.c $(DSP_MODULE) $(DSP_LIBS)
+	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ test_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
+
+sanitize: test_eos_san test_dsp_san
 	./test_eos_san
+	./test_dsp_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
 clean:
-	rm -f test_eos test_eos_san
+	rm -f test_eos test_eos_san test_dsp test_dsp_san

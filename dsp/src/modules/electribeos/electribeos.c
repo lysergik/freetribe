@@ -32,8 +32,9 @@
  * number is packed in the high byte (`(part << 8) | param`). Global
  * controls live at EOS_DSP_*_PARAM.
  *
- * Unverified: this file cannot be built without bfin-elf-gcc, which is not
- * available in the development container used for this work.
+ * It is built and rendered on the host by test/test_dsp.c, which maps the
+ * shared block at its target address and measures the samples. The Blackfin
+ * build, its timing under the kernel and the codec are still unverified.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -57,7 +58,6 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-#define EOS_DSP_GLOBAL_MASK 0x0f00u
 #define EOS_KARPLUS_TAPS 256
 #define EOS_SYNC_FRAMES 64
 #define EOS_TWO_PI 6.28318530718f
@@ -277,8 +277,10 @@ void module_process(fract32 *in, fract32 *out) {
         right = -1.0f;
     }
 
-    out[0] = (fract32)(left * 2147483520.0f);
-    out[1] = (fract32)(right * 2147483520.0f);
+    /* 2147483520 is not a float: it rounds up to 2^31, and the conversion
+     * of anything at or above 2^31 is undefined. Scale in double instead. */
+    out[0] = (fract32)((double)left * 2147483647.0);
+    out[1] = (fract32)((double)right * 2147483647.0);
 }
 
 void module_set_param(uint16_t param_index, int32_t value) {
@@ -286,7 +288,7 @@ void module_set_param(uint16_t param_index, int32_t value) {
     uint8_t part;
     uint16_t index;
 
-    if ((param_index & EOS_DSP_GLOBAL_MASK) == EOS_DSP_GLOBAL_MASK) {
+    if ((param_index & EOS_DSP_GLOBAL_MASK) == EOS_DSP_GLOBAL_BASE) {
 
         switch (param_index) {
 
@@ -1059,6 +1061,8 @@ static float _filter(t_voice *voice, uint8_t part, float input, float g) {
 static void _apply_cutoff(uint8_t part, int32_t cutoff) {
 
     float resonance = _param_norm(part, EOS_P_RESONANCE);
+    float damp = 1.6f - (resonance * 1.5f);
+    float limit;
     float hz;
 
     if (cutoff < 0) {
@@ -1077,10 +1081,16 @@ static void _apply_cutoff(uint8_t part, int32_t cutoff) {
 
     g_part[part].cutoff_g = 2.0f * sinf(3.14159265f * hz /
                                         (float)g_sample_rate);
-    g_part[part].cutoff_damp = 1.6f - (resonance * 1.5f);
+    g_part[part].cutoff_damp = damp;
 
-    if (g_part[part].cutoff_g > 1.4f) {
-        g_part[part].cutoff_g = 1.4f;
+    /* The state variable loop is stable while g * (g + damp) < 2, so the
+     * highest usable coefficient depends on the resonance. Past it the
+     * filter gains energy every sample and the output runs away; solving
+     * g^2 + damp*g - 2 = 0 gives the limit for the current damping. */
+    limit = 0.5f * (sqrtf((damp * damp) + 8.0f) - damp);
+
+    if (g_part[part].cutoff_g > limit) {
+        g_part[part].cutoff_g = limit;
     }
 
     if (g_part[part].cutoff_damp < 0.05f) {

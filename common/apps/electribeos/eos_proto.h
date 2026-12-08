@@ -64,14 +64,18 @@
  * module_id through untouched, so the engine decodes it itself. */
 #define EOS_MODULE_PART(part) (0x0100 + ((part) & 0x0f))
 
-/* Global parameter indices on the DSP module (above the part range). */
-#define EOS_DSP_TRANSPORT_PARAM 0x0E00u
-#define EOS_DSP_VOLUME_PARAM 0x0E01u
-#define EOS_DSP_MFX_TYPE_PARAM 0x0E02u
-#define EOS_DSP_MFX_MIX_PARAM 0x0E03u
-#define EOS_DSP_MFX_A_PARAM 0x0E04u
-#define EOS_DSP_MFX_B_PARAM 0x0E05u
-#define EOS_DSP_MFX_C_PARAM 0x0E06u
+/* Global parameter indices on the DSP module. A part parameter is addressed
+ * with the part number in the high byte (0x0000..0x0FFF), so the global
+ * controls sit at 0xE000 and above where no part can reach them. */
+#define EOS_DSP_GLOBAL_MASK 0xf000u
+#define EOS_DSP_GLOBAL_BASE 0xe000u
+#define EOS_DSP_TRANSPORT_PARAM 0xE000u
+#define EOS_DSP_VOLUME_PARAM 0xE001u
+#define EOS_DSP_MFX_TYPE_PARAM 0xE002u
+#define EOS_DSP_MFX_MIX_PARAM 0xE003u
+#define EOS_DSP_MFX_A_PARAM 0xE004u
+#define EOS_DSP_MFX_B_PARAM 0xE005u
+#define EOS_DSP_MFX_C_PARAM 0xE006u
 #define EOS_DSP_TRANSPORT_STOP 0
 #define EOS_DSP_TRANSPORT_PLAY 1
 #define EOS_MODULE_MASTER 0x0200

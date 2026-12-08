@@ -83,7 +83,8 @@ with the host compiler:
 
 ```sh
 make -C test           # host tests
-make -C test sanitize  # the same checks under ASan and UBSan
+make -C test dsp       # the DSP engine itself, rendered on the host
+make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
@@ -94,9 +95,14 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-All three run on every push and pull request in
-`.github/workflows/tests.yml`, so the app and DSP sources that cannot be
-linked here are still compiled and held to no warnings.
+Another 36 checks build the real DSP engine for the host, map the shared
+block at the address it uses on target, publish a pattern the way the CPU
+does and measure what comes out: silence until the transport starts, C4 at
+261 Hz, twice the zero crossings an octave up, silence for a muted part,
+silence after the release, and a mod wheel on pitch lifting the note.
+
+Every command runs on every push and pull request in
+`.github/workflows/tests.yml`.
 
 ## Progress
 
@@ -107,7 +113,7 @@ judgements, not coverage numbers.
 | --- | ---: | --- |
 | Pattern format, playhead, seek | 95% | nothing known |
 | Locks | 97% | lock pages, clear-all |
-| DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
+| DSP engine (voices, osc, filter, EG) | 99% | Blackfin build, timing on hardware |
 | Effects (16) | 93% | panel routing for inserts |
 | Mod matrix, scenes | 100% | nothing known |
 | Panel workflow and LEDs | 98% | per-layer detail |
@@ -115,7 +121,7 @@ judgements, not coverage numbers.
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 97%.**
+**Overall: about 98%.**
 
 ## Status
 
@@ -206,6 +212,11 @@ Verified on host:
 * shared layout: the size of every published record and the offset of every
   block and transport field are pinned, so the separately built CPU and DSP
   cannot drift without a version bump
+* DSP render: the engine runs on the host against the shared block mapped at
+  its target address and the output is measured, not just compiled. Three
+  engine bugs fell out before any hardware: global parameters the engine
+  never decoded, a filter coefficient clamped past its stable range, and a
+  full scale conversion that wrapped the loudest samples to INT32_MIN
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on
@@ -224,12 +235,14 @@ Verified on host:
 * patch file format, CRC, truncation and bad magic rejection
 * scene mute/solo with crossfade gains
 
-Written but **not built or run** (no `bfin-elf-gcc` or `arm-none-eabi-gcc`
-in the development container). They are syntax checked with `-Werror` on
-host (`make -C test syntax`, also run by CI), which catches type and warning
-mistakes but proves nothing about linking, struct sizes on target or sound:
+The DSP engine builds and renders on the host (`make -C test dsp`), so its
+samples are real even though the Blackfin build is not. What is still
+unverified for it: building with `bfin-elf-gcc`, the struct layouts that
+compiler picks, timing under the kernel and the codec's own path.
+The panel app is only syntax checked (`make -C test syntax`, also run by
+CI), which catches type and warning mistakes but proves nothing about
+linking or behaviour:
 
-* `dsp/src/modules/electribeos/electribeos.c` — playhead driven engine
 * `cpu/src/apps/electribeos/electribeos.c` — panel glue and publishing
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
