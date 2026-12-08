@@ -41,8 +41,11 @@ The models share one state variable core in `_filter`, selected by
    frequency, resonance peak, or that it stays finite at full resonance).
 
 Check: the instability test in `test_dsp.c` sweeps every filter type at full
-resonance; it must stay finite. `tanhf` in the ladder tap is per sample —
-measure before adding another nonlinearity per sample.
+resonance; it must stay finite. A nonlinearity in a filter tap runs per voice
+per sample, which is where the ladder's `tanhf` cost 500 thousand instructions
+a block: it is now `_ladder_sat`, an odd polynomial fitted to tanh with a
+checked error bound. Fit and measure rather than reaching for a library call,
+and measure per sample code before adding it.
 
 ## Add an effect
 

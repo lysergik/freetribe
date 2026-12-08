@@ -1240,6 +1240,40 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
     return value;
 }
 
+/**
+ * @brief   tanh, near enough, for the ladder's saturator.
+ *
+ * The ladder passes its output through tanh to keep it bounded, and the
+ * library call cost 500 thousand instructions a block at 32 voices, an
+ * eighth of the whole block, once per voice per sample. The curve does not
+ * need to be exact: this odd polynomial is within 2.2e-4 of tanh out to 2.5,
+ * which is the range the filter reaches, and it is clamped there rather than
+ * followed further, so the output cannot leave 0.9868 either way.
+ *
+ * The coefficients are a minimax fit of tanh on 0..2.5 in float precision,
+ * checked at 80,001 points: worst error 2.2e-4, monotone, no division.
+ */
+static float _ladder_sat(float x) {
+
+    float u;
+
+    if (x > 2.5f) {
+        x = 2.5f;
+    } else if (x < -2.5f) {
+        x = -2.5f;
+    }
+
+    u = x * x;
+
+    return x * (9.986290335655212e-01f +
+                u * (-3.230544328689575e-01f +
+                     u * (1.1011316627264023e-01f +
+                          u * (-2.8578469529747963e-02f +
+                               u * (4.839689005166292e-03f +
+                                    u * (-4.608874151017517e-04f +
+                                         u * 1.8482614905224182e-05f))))));
+}
+
 static float _filter(t_voice *voice, uint8_t part, float input, float g) {
 
     float damp = g_part[part].cutoff_damp;
@@ -1261,7 +1295,7 @@ static float _filter(t_voice *voice, uint8_t part, float input, float g) {
         return high + voice->low;
 
     case EOS_FILTER_LADDER:
-        return tanhf(voice->low * 1.5f);
+        return _ladder_sat(voice->low * 1.5f);
 
     case EOS_FILTER_ACID:
         return voice->low + (voice->band * 0.3f);
