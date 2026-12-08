@@ -36,6 +36,10 @@
 
 #define EOS_SAMPLE_BANK_SLOTS 64
 
+/** Fraction bits under the frame index of a play head. */
+#define EOS_SAMPLE_FRAC_BITS 16u
+#define EOS_SAMPLE_FRAC_ONE (1u << EOS_SAMPLE_FRAC_BITS)
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
@@ -78,6 +82,20 @@ float eos_sample_bank_read(const t_eos_sample_bank *bank, uint8_t slot,
  */
 float eos_sample_bank_read_range(const t_eos_sample_bank *bank, uint8_t slot,
                                  uint8_t channel, float position,
+                                 uint32_t start, uint32_t end, bool looped);
+
+/**
+ * @brief   Read at a play head in 16.16 frames.
+ *
+ * The head is a frame index with EOS_SAMPLE_FRAC_BITS fraction bits under
+ * it, and the interpolation is integer: a voice that plays a sample does one
+ * of these per frame, and on a core with no FPU a float position costs a
+ * library call for every conversion, multiply and add. The index sits above
+ * the fraction in a 64 bit word rather than a 32 bit one, because 16.16 in 32
+ * bits would cap a sample at 65535 frames, a second and a third at 48 kHz.
+ */
+float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
+                                 uint8_t channel, uint64_t position,
                                  uint32_t start, uint32_t end, bool looped);
 
 /*----- End of file --------------------------------------------------*/

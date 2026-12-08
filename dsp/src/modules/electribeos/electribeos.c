@@ -104,10 +104,10 @@ typedef struct {
     float release_step;
     float low;
     float band;
-    float sample_pos;
+    uint64_t sample_pos;   ///< Play head, 16.16 frames.
     uint32_t sample_start;
     uint32_t sample_end;
-    float sample_inc;
+    uint64_t sample_inc;   ///< Frames per output frame, 16.16.
     uint8_t sample_slot;
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
@@ -888,8 +888,8 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->gain = (float)vel / 127.0f;
 
     voice->sample_slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
-    voice->sample_pos = 0.0f;
-    voice->sample_inc = 0.0f;
+    voice->sample_pos = 0;
+    voice->sample_inc = 0;
 
     if ((voice->sample_slot < EOS_SAMPLE_BANK_SLOTS) &&
         g_samples.slot[voice->sample_slot].used) {
@@ -904,14 +904,18 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
          * sample's root note, scaled by the rate the sample was recorded at
          * against the rate this engine runs at. Dividing by the sample rate
          * alone would crawl at a few samples a second. */
-        voice->sample_pos = start * (float)entry->frames;
-        voice->sample_inc = (_note_hz(note, 0, 0) /
-                             _note_hz((entry->root != 0) ? entry->root : 60, 0,
-                                      0)) *
-                            ((float)entry->rate / sr) * (1.0f + tune);
+        voice->sample_pos = (uint64_t)(start * (float)entry->frames *
+                                       (float)EOS_SAMPLE_FRAC_ONE);
+        voice->sample_inc =
+            (uint64_t)((_note_hz(note, 0, 0) /
+                        _note_hz((entry->root != 0) ? entry->root : 60, 0,
+                                 0)) *
+                       ((float)entry->rate / sr) * (1.0f + tune) *
+                       (float)EOS_SAMPLE_FRAC_ONE);
 
         /* SAMPLE_END trims the tail; the play range is start..end. */
-        voice->sample_start = (uint32_t)voice->sample_pos;
+        voice->sample_start =
+            (uint32_t)(voice->sample_pos >> EOS_SAMPLE_FRAC_BITS);
         voice->sample_end = voice->sample_start +
                             (uint32_t)(_param_norm(part, EOS_P_SAMPLE_END) *
                                        (float)(entry->frames -
@@ -1553,9 +1557,10 @@ static void _render(float *left, float *right) {
              * resetting the head would loop it for as long as the gate is
              * open. */
             if (looped ||
-                (voice->sample_pos < (float)voice->sample_end)) {
+                (voice->sample_pos <
+                 ((uint64_t)voice->sample_end << EOS_SAMPLE_FRAC_BITS))) {
 
-                sample += eos_sample_bank_read_range(
+                sample += eos_sample_bank_read_fixed(
                               &g_samples, voice->sample_slot, 0,
                               voice->sample_pos, voice->sample_start,
                               voice->sample_end, looped) *

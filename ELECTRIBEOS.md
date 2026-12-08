@@ -206,10 +206,15 @@ PCM published the way the CPU publishes it.
 
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
-| low pass, three oscillators | 1,810,574 | 239.5 µs | - |
+| low pass, three oscillators | 1,810,650 | 247.4 µs | - |
 | ladder filter | 1,907,050 | 229.1 µs | +5% instructions, no measurable time |
-| low pass, sampler on oscillator 1 | 2,247,486 | 269.7 µs | +24%, +12% |
-| ladder and sampler | 2,351,962 | 285.4 µs | +30%, +22% |
+| low pass, sampler on oscillator 1 | 2,161,601 | 293.8 µs | +19%, +16% |
+| ladder and sampler | 2,266,056 | 304.4 µs | +25%, +21% |
+
+The CPU times are medians of interleaved pinned rounds, but the ladder row's
+is from a session whose low pass baseline ran at 239.5 µs, and the sampler
+rows' from one at 247.4: compare the percentages, which are paired
+measurements, rather than the absolute times.
 
 The ladder was the surprise, and it was one line: `tanhf` on the filter's
 output, once per voice per sample, 4,096 calls and 500 thousand instructions
@@ -230,17 +235,36 @@ that the tests can call it, and a call costs a few instructions per sample
 that inlining hid: 20 thousand in the block, 1% of it. That is the price of
 having one copy of the curve that the suite can pin, and it is worth it.
 
-The sampler is 327,680 instructions, four fifths of a read once per voice per
-frame, interpolating 16 bit PCM, and it is now the largest single thing a
-patch can add: more than the ladder, and close to what all three optimisation
-rounds above saved between them.
+### The sampler, moved to fixed point
+
+The sampler read is the largest single thing a patch can add, so it was moved
+to a 16.16 play head with integer interpolation: the voice keeps a frame
+index with sixteen fraction bits under it, the step between frames is an
+integer multiply and a shift, and one int to float conversion replaces two.
+It saved 86 thousand instructions a patch, 3.8%, and none of them were the
+arithmetic:
+
+    per read     before 80 instructions    after 81
+
+On this host a float to int conversion is one instruction, so a fixed point
+read is no cheaper than a float one. What the change did remove was a layer
+of function calls between the voice and the read, and that is the 86
+thousand. The 81 instructions are nearly all bookkeeping: bounds checks, the
+loop wrap, the frame and channel arithmetic, all recomputed every frame per
+voice for numbers that are fixed when the note starts. Hoisting those into a
+prepared head is the next thing, and until then the sampler costs about a
+fifth of a block.
+
+The case for the fixed point is the target rather than this host: a Blackfin
+has no FPU, where a float play head is three library calls a frame and a
+fixed point one is an add.
 
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
 is 1.07 million cycles. The default patch asks for 1.81 million
 instructions, so 32 voices are 1.7 times over budget, and the ladder and
-sampler patch asks for 2.35 million, which is 2.2 times. Both are before the
+sampler patch asks for 2.27 million, which is 2.1 times. Both are before the
 floating point: 17.5% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 

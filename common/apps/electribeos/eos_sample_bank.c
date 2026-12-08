@@ -101,16 +101,33 @@ bool eos_sample_bank_used(const t_eos_sample_bank *bank, uint8_t slot) {
     return bank->slot[slot].used;
 }
 
-static float _read(const t_eos_sample_bank *bank, uint8_t slot,
-                   uint8_t channel, float position, uint32_t loop_start,
-                   uint32_t loop_end, bool looped) {
+/**
+ * A float position in frames as a 16.16 head. Negative frames clamp to the
+ * start, which is what the voice loop used to do inside the read.
+ */
+static uint64_t _to_fixed(float position) {
+
+    if (position <= 0.0f) {
+        return 0;
+    }
+
+    return (uint64_t)(position * (float)EOS_SAMPLE_FRAC_ONE);
+}
+
+float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
+                                 uint8_t channel, uint64_t position,
+                                 uint32_t loop_start, uint32_t loop_end,
+                                 bool looped) {
 
     const t_eos_sample_slot *entry;
+    uint64_t start;
+    uint64_t end;
+    uint64_t span;
     uint32_t index;
     uint32_t next;
-    float fraction;
-    float first;
-    float second;
+    int32_t fraction;
+    int32_t first;
+    int32_t second;
 
     if ((bank == 0) || (slot >= EOS_SAMPLE_BANK_SLOTS)) {
         return 0.0f;
@@ -130,32 +147,38 @@ static float _read(const t_eos_sample_bank *bank, uint8_t slot,
         loop_start = loop_end;
     }
 
+    start = (uint64_t)loop_start << EOS_SAMPLE_FRAC_BITS;
+    end = (uint64_t)loop_end << EOS_SAMPLE_FRAC_BITS;
+
     /* One shot playback stops at the end of the play range. */
-    if ((!looped) && (position >= (float)loop_end)) {
+    if ((!looped) && (position >= end)) {
         return 0.0f;
     }
 
     if (looped && (loop_end > loop_start)) {
 
-        while (position >= (float)loop_end) {
-            position -= (float)(loop_end - loop_start);
+        span = end - start;
+
+        while (position >= end) {
+            position -= span;
         }
 
-        while (position < (float)loop_start) {
-            position += (float)(loop_end - loop_start);
+        while (position < start) {
+            position += span;
         }
     }
 
-    if (position < 0.0f) {
-        position = 0.0f;
-    }
-
-    if (position >= (float)entry->frames) {
+    if (position >= ((uint64_t)entry->frames << EOS_SAMPLE_FRAC_BITS)) {
         return 0.0f;
     }
 
-    index = (uint32_t)position;
-    fraction = position - (float)index;
+    index = (uint32_t)(position >> EOS_SAMPLE_FRAC_BITS);
+
+    /* Fifteen bits of fraction, not sixteen: the widest step between two
+     * frames is 65535 and 65535 * 32767 is the last product that still fits
+     * a signed 32 bit word. The error that rounding costs is a 32768th of a
+     * step, 84 dB down, and it is cheaper than a 64 bit multiply. */
+    fraction = (int32_t)((position >> 1) & 0x7fffu);
     next = index + 1u;
 
     if (next >= entry->frames) {
@@ -166,10 +189,11 @@ static float _read(const t_eos_sample_bank *bank, uint8_t slot,
         channel = 0;
     }
 
-    first = (float)entry->pcm[(index * entry->channels) + channel];
-    second = (float)entry->pcm[(next * entry->channels) + channel];
+    first = entry->pcm[(index * entry->channels) + channel];
+    second = entry->pcm[(next * entry->channels) + channel];
 
-    return (first + ((second - first) * fraction)) * EOS_SAMPLE_SCALE;
+    return (float)(first + (((second - first) * fraction) >> 15)) *
+           EOS_SAMPLE_SCALE;
 }
 
 float eos_sample_bank_read(const t_eos_sample_bank *bank, uint8_t slot,
@@ -188,8 +212,9 @@ float eos_sample_bank_read(const t_eos_sample_bank *bank, uint8_t slot,
         loop_end = bank->slot[slot].frames;
     }
 
-    return _read(bank, slot, channel, position, bank->slot[slot].loop_start,
-                 loop_end, looped);
+    return eos_sample_bank_read_fixed(bank, slot, channel, _to_fixed(position),
+                                      bank->slot[slot].loop_start, loop_end,
+                                      looped);
 }
 
 float eos_sample_bank_read_range(const t_eos_sample_bank *bank, uint8_t slot,
@@ -209,7 +234,8 @@ float eos_sample_bank_read_range(const t_eos_sample_bank *bank, uint8_t slot,
         return 0.0f;
     }
 
-    return _read(bank, slot, channel, position, start, end, looped);
+    return eos_sample_bank_read_fixed(bank, slot, channel, _to_fixed(position),
+                                      start, end, looped);
 }
 
 /*----- End of file --------------------------------------------------*/

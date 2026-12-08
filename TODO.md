@@ -4,14 +4,19 @@ In the order they should be done. Each item says why it is here and what
 makes it done; a number without a measurement behind it does not belong in
 this file.
 
-## 1. Make the sampler read cheaper
+## 1. Hoist the sampler read's invariants
 
-`BENCH_SAMPLE=1` costs 327,680 instructions a block: 80 per voice per frame,
-inside `eos_sample_bank_read_range`. The interpolation is float and the
-position is a float, which is the expensive part on a core with no FPU. A
-16.16 fixed point position and a fixed point linear interpolation would do
-the same job in a fraction of the work. It is now the largest single cost a
-patch can add, bigger than the ladder was before its saturator was fitted.
+`BENCH_SAMPLE=1` still costs 331,776 instructions a block, 81 per voice per
+frame in `eos_sample_bank_read_fixed`. The fixed point head is in place and
+that was not the problem: on this host the arithmetic is a handful of the 81,
+and the rest is bookkeeping done again every frame for numbers that are fixed
+while the note sounds - bounds checks against `frames`, the loop wrap, the
+frame and channel index arithmetic, the clamp of `loop_start` and `loop_end`.
+
+Prepare those once when the voice starts: a head holding the PCM base for the
+channel, the frame count, the loop span and end in 16.16, and a flag for
+whether wrapping is needed at all. The per frame path then loads, extracts
+the fraction, interpolates and advances.
 
 Done when the read is under 30 instructions, measured the same way.
 
