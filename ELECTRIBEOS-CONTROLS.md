@@ -187,6 +187,12 @@ Scenes are 16 pre-made gate masks per pattern (`t_eos_scene`).
 per-part trim. Crossfading between scenes is a 40-byte control write, so
 mute edits never disturb the DSP's pattern buffer.
 
+With `PART_MUTE` armed the pads edit the scene, so `ENTER` copies the
+current scene, `SHIFT` + `ENTER` pastes it onto the selected scene and
+`PART_ERASE` clears it back to every part audible at unity trim. Without
+the mute layer armed `ENTER` still copies the part, so the two clipboards
+never fight over the same key.
+
 ## Why this order
 
 * The eleven knobs are the sound: six pages reach every parameter, the

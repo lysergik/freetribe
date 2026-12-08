@@ -284,6 +284,30 @@ bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern) {
     return true;
 }
 
+bool eos_ui_copy_scene(t_eos_ui *ui, const t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (ui->scene >= EOS_SCENE_COUNT)) {
+        return false;
+    }
+
+    ui->scene_clip = pattern->scene[ui->scene];
+    ui->scene_clip_valid = true;
+
+    return true;
+}
+
+bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->scene_clip_valid) ||
+        (ui->scene >= EOS_SCENE_COUNT)) {
+        return false;
+    }
+
+    pattern->scene[ui->scene] = ui->scene_clip;
+
+    return true;
+}
+
 uint16_t eos_ui_tap_tempo(t_eos_ui *ui, uint32_t now_ms) {
 
     uint32_t interval;
@@ -569,6 +593,17 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
                              : eos_ui_lock_copy(ui, pattern);
         }
 
+        /* With the mute layer armed the pads edit the scene, so ENTER copies
+         * the scene and SHIFT + ENTER pastes it. */
+        if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed) {
+            if (ui->shift) {
+                return eos_ui_paste_scene(ui, pattern);
+            }
+
+            eos_ui_copy_scene(ui, pattern);
+            return false;
+        }
+
         /* In the part layer ENTER copies the part, SHIFT pastes it. A copy
          * changes nothing, so it must not mark the pattern dirty. */
         if ((ui->layer == EOS_LAYER_PART) || (ui->layer == EOS_LAYER_PERFORM)) {
@@ -590,6 +625,13 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
 
         if (ui->layer == EOS_LAYER_SEQUENCER) {
             return eos_ui_clear_lock(ui, pattern);
+        }
+
+        /* PART_ERASE with the mute layer armed clears the scene it edits. */
+        if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed &&
+            (pattern != 0) && (ui->scene < EOS_SCENE_COUNT)) {
+            eos_scene_clear(&pattern->scene[ui->scene]);
+            return true;
         }
         return false;
 

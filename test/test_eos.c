@@ -579,6 +579,45 @@ static void test_ui(void) {
               __LINE__);
     }
 
+    /* With the mute layer armed ENTER copies the scene, SHIFT pastes it and
+     * PART_ERASE clears it. */
+    {
+        eos_scene_clear(&pattern.scene[2]);
+        pattern.scene[2].mute = 0x0300;
+        pattern.scene[2].trim[5] = 64;
+
+        ui.layer = EOS_LAYER_PERFORM;
+        ui.scene = 2;
+        ui.mute_armed = false;
+
+        /* A plain ENTER still copies the part while the mute layer is off. */
+        eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true);
+        check(ui.part_clip_valid && !ui.scene_clip_valid,
+              "enter copies the part until the mute layer is armed", __LINE__);
+
+        ui.mute_armed = true;
+        eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true);
+        check(ui.scene_clip_valid, "enter copies the scene", __LINE__);
+
+        eos_scene_clear(&pattern.scene[5]);
+        ui.scene = 5;
+        eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
+              "shift enter pastes the scene", __LINE__);
+        eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
+
+        check(pattern.scene[5].mute == 0x0300, "the mutes arrive", __LINE__);
+        check(pattern.scene[5].trim[5] == 64, "the trims arrive", __LINE__);
+
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_PART_ERASE, true),
+              "part erase clears the armed scene", __LINE__);
+        check(pattern.scene[5].mute == 0, "the mutes are gone", __LINE__);
+        check(pattern.scene[5].trim[5] == 255, "the trims are reset",
+              __LINE__);
+
+        ui.mute_armed = false;
+    }
+
     check(eos_ui_knob_param_for(EOS_PART_PAGES, 0) == 0xffffu,
           "no page past the last", __LINE__);
     check(eos_ui_knob_param_for(0, 11) == 0xffffu, "no knob past the eleventh",

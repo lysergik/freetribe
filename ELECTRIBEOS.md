@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-740 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+748 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, and knob page coverage of all 60 part
@@ -101,13 +101,13 @@ judgements, not coverage numbers.
 | Locks | 97% | lock pages, clear-all |
 | DSP engine (voices, osc, filter, EG) | 97% | built/run on hardware |
 | Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 98% | scene names, modwheel and aftertouch |
-| Panel workflow and LEDs | 96% | per-layer detail, scene copy |
+| Mod matrix, scenes | 99% | scene names, modwheel and aftertouch |
+| Panel workflow and LEDs | 97% | per-layer detail |
 | Sampler | 87% | hardware verification, sample-end |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 
-**Overall: about 95%.**
+**Overall: about 96%.**
 
 ## Status
 
@@ -173,6 +173,9 @@ Verified on host:
   ignores a double hit below 200 ms and clamps to the 20..300 BPM range
 * knobs: six pages hold all 60 part parameters, the last knob is the level
   everywhere, `AMP_EG` toggles the envelope page and blue bars five and six
+* scenes: with the mute layer armed `ENTER` copies a scene, `SHIFT` + `ENTER`
+  pastes it and `PART_ERASE` clears it, while a plain `ENTER` still copies
+  the part
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,

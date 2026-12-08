@@ -122,6 +122,8 @@ typedef struct {
     uint8_t lock_clip_count;
     t_eos_part_patch part_clip; ///< Copied part.
     bool part_clip_valid;
+    t_eos_scene scene_clip; ///< Copied scene.
+    bool scene_clip_valid;
     uint16_t held;    ///< Bit per pad that is sounding.
     uint32_t tap_ms;      ///< Time of the last tap, milliseconds.
     uint16_t tap_sum_ms;  ///< Sum of the measured intervals.
@@ -183,6 +185,12 @@ bool eos_ui_copy_part(t_eos_ui *ui, const t_eos_pattern *pattern);
 
 /** Paste the copied part parameters onto the selected part. */
 bool eos_ui_paste_part(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/** Copy the selected scene's mutes, solos, trims and name. */
+bool eos_ui_copy_scene(t_eos_ui *ui, const t_eos_pattern *pattern);
+
+/** Paste the copied scene onto the selected scene. */
+bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /**
  * @brief   Tap tempo: feed one TAP press.
