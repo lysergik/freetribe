@@ -321,6 +321,17 @@ bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern) {
     return true;
 }
 
+/** The scene being renamed, or NULL unless the editor is open on one. */
+static t_eos_scene *_name_scene(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
+        (ui->scene >= EOS_SCENE_COUNT)) {
+        return 0;
+    }
+
+    return &pattern->scene[ui->scene];
+}
+
 char eos_ui_name_char(uint8_t page, uint8_t pad) {
 
     if ((page >= EOS_NAME_PAGES) || (pad >= EOS_PAD_COUNT)) {
@@ -347,15 +358,16 @@ bool eos_ui_name_begin(t_eos_ui *ui, t_eos_pattern *pattern) {
 
 bool eos_ui_name_finish(t_eos_ui *ui, t_eos_pattern *pattern, bool keep) {
 
-    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
-        (ui->scene >= EOS_SCENE_COUNT)) {
+    t_eos_scene *scene = _name_scene(ui, pattern);
+
+    if (scene == 0) {
         return false;
     }
 
     if (keep) {
-        pattern->scene[ui->scene].name[EOS_SCENE_NAME_LEN - 1] = '\0';
+        scene->name[EOS_SCENE_NAME_LEN - 1] = '\0';
     } else {
-        pattern->scene[ui->scene] = ui->name_backup;
+        *scene = ui->name_backup;
     }
 
     ui->name_edit = false;
@@ -365,37 +377,36 @@ bool eos_ui_name_finish(t_eos_ui *ui, t_eos_pattern *pattern, bool keep) {
 
 bool eos_ui_name_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad) {
 
-    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
-        (ui->scene >= EOS_SCENE_COUNT) || (pad >= EOS_PAD_COUNT)) {
-        return false;
-    }
+    t_eos_scene *scene = _name_scene(ui, pattern);
 
     /* One character is kept for the terminator. */
-    if (ui->name_pos >= (EOS_SCENE_NAME_LEN - 1u)) {
+    if ((scene == 0) || (pad >= EOS_PAD_COUNT) ||
+        (ui->name_pos >= (EOS_SCENE_NAME_LEN - 1u))) {
         return false;
     }
 
-    pattern->scene[ui->scene].name[ui->name_pos] = g_name_chars[ui->name_page][pad];
+    scene->name[ui->name_pos] = g_name_chars[ui->name_page][pad];
     ui->name_pos++;
-    pattern->scene[ui->scene].name[ui->name_pos] = '\0';
+    scene->name[ui->name_pos] = '\0';
 
     return true;
 }
 
 bool eos_ui_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern) {
 
-    if ((ui == 0) || (pattern == 0) || (!ui->name_edit) ||
-        (ui->scene >= EOS_SCENE_COUNT) || (ui->name_pos == 0)) {
+    t_eos_scene *scene = _name_scene(ui, pattern);
+
+    if ((scene == 0) || (ui->name_pos == 0)) {
         return false;
     }
 
     ui->name_pos--;
-    pattern->scene[ui->scene].name[ui->name_pos] = '\0';
+    scene->name[ui->name_pos] = '\0';
 
     return true;
 }
 
-void eos_ui_name_page(t_eos_ui *ui, int8_t delta) {
+void eos_ui_name_cycle_page(t_eos_ui *ui, int8_t delta) {
 
     int16_t page;
 
@@ -595,11 +606,11 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
             return eos_ui_name_backspace(ui, pattern);
 
         case EOS_BTN_LEFT:
-            eos_ui_name_page(ui, -1);
+            eos_ui_name_cycle_page(ui, -1);
             return false;
 
         case EOS_BTN_RIGHT:
-            eos_ui_name_page(ui, 1);
+            eos_ui_name_cycle_page(ui, 1);
             return false;
 
         case EOS_BTN_BAR_0:

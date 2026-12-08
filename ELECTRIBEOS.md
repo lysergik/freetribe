@@ -84,11 +84,11 @@ with the host compiler:
 make -C test
 ```
 
-786 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+813 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
-rejection, scene crossfades, and knob page coverage of all 60 part
-parameters.
+rejection, scene crossfades, knob page coverage of all 60 part parameters,
+scene renaming, and the 3x5 display drawn into a pixel buffer.
 
 ## Progress
 
@@ -179,6 +179,9 @@ Verified on host:
 * names: `SHIFT` + `PART_ERASE` with the mute layer armed renames the scene
   from three pages of sixteen characters on the pads; `ENTER` keeps, `EXIT`
   restores, `PART_ERASE` deletes and the name is drawn on the panel
+* display: the font and lines are drawn into a plain pixel buffer in the
+  tests, so glyph shapes, pixel polarity, row placement, clipping and the
+  per line cache are checked without the panel
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,

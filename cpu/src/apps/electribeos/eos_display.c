@@ -23,6 +23,10 @@
  * @file    eos_display.c
  *
  * @brief   Text on the panel: a 3x5 font, drawn at double size.
+ *
+ * Pixels go to a sink rather than straight to the display service, so the
+ * host tests draw into a buffer and check the glyphs and their polarity
+ * without any hardware.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -30,14 +34,10 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "svc_display.h"
-
 #include "eos_display.h"
 
 /*----- Macros -------------------------------------------------------*/
 
-#define EOS_DISPLAY_WIDTH 128u
-#define EOS_DISPLAY_HEIGHT 64u
 #define EOS_DISPLAY_SCALE 2u
 #define EOS_DISPLAY_ADVANCE 7u ///< Five pixels of glyph plus a one pixel gap.
 #define EOS_DISPLAY_GLYPH_H 5u
@@ -53,7 +53,8 @@ typedef struct {
 
 /*
  * Three pixels wide is enough for A..Z, 0..9 and the punctuation a scene
- * name uses, and wide enough to read at double size.
+ * name uses, and wide enough to read at double size. Anything else draws
+ * blank.
  */
 static const t_eos_glyph g_font[] = {
     {' ', {0, 0, 0, 0, 0}}, {'A', {2, 5, 7, 5, 5}}, {'B', {6, 5, 6, 5, 6}},
@@ -68,44 +69,40 @@ static const t_eos_glyph g_font[] = {
     {'0', {7, 5, 5, 5, 7}}, {'1', {2, 6, 2, 2, 7}}, {'2', {6, 1, 2, 4, 7}},
     {'3', {6, 1, 2, 1, 6}}, {'4', {5, 5, 7, 1, 1}}, {'5', {7, 4, 6, 1, 6}},
     {'6', {3, 4, 7, 5, 2}}, {'7', {7, 1, 2, 2, 2}}, {'8', {7, 5, 7, 5, 7}},
-    {'9', {7, 5, 7, 1, 6}}, {'-', {0, 0, 7, 0, 0}}, {'_', {0, 0, 0, 0, 7}},
+    {'9', {7, 5, 7, 4, 6}}, {'-', {0, 0, 7, 0, 0}}, {'_', {0, 0, 0, 0, 7}},
     {'.', {0, 0, 0, 0, 2}}, {'!', {2, 2, 2, 0, 2}}, {'?', {6, 1, 2, 0, 2}},
     {'/', {1, 1, 2, 4, 4}}, {'+', {0, 2, 7, 2, 0}}, {'*', {0, 5, 2, 5, 0}},
     {'(', {1, 2, 2, 2, 1}}, {')', {4, 2, 2, 2, 4}}, {'#', {5, 7, 5, 7, 5}},
 };
 
-#define EOS_FONT_COUNT (sizeof(g_font) / sizeof(g_font[0]))
+static const uint8_t g_blank_row[EOS_DISPLAY_GLYPH_H] = {0, 0, 0, 0, 0};
 
+static t_eos_display_pixel g_pixel;                    ///< Sink, or NULL.
 static char g_lines[EOS_DISPLAY_ROWS][EOS_DISPLAY_COLS + 1];
+static bool g_shown[EOS_DISPLAY_ROWS]; ///< The cached line is on the panel.
 
 /*----- Static function prototypes -----------------------------------*/
 
-static void _pixel(uint16_t x, uint16_t y, bool lit);
-static void _clear_band(uint16_t y);
 static void _draw_char(uint16_t x, uint16_t y, char c);
-static const t_eos_glyph *_glyph(char c);
+static const uint8_t *_glyph_rows(char c);
 
 /*----- Extern function implementations ------------------------------*/
 
-void eos_display_reset(void) {
+void eos_display_init(t_eos_display_pixel pixel) {
 
-    uint8_t row;
-    uint8_t col;
+    g_pixel = pixel;
 
-    /* Nothing printable, so the first show() draws. */
-    for (row = 0; row < EOS_DISPLAY_ROWS; row++) {
-        for (col = 0; col < EOS_DISPLAY_COLS; col++) {
-            g_lines[row][col] = (char)0x01;
-        }
-        g_lines[row][EOS_DISPLAY_COLS] = '\0';
-    }
+    memset(g_lines, 0, sizeof(g_lines));
+    memset(g_shown, 0, sizeof(g_shown));
 }
 
 void eos_display_show(uint8_t row, const char *text) {
 
     char line[EOS_DISPLAY_COLS + 1];
+    const char *cursor = (text != NULL) ? text : "";
     uint8_t i;
     uint16_t y;
+    uint16_t x;
 
     if (row >= EOS_DISPLAY_ROWS) {
         return;
@@ -115,27 +112,40 @@ void eos_display_show(uint8_t row, const char *text) {
 
         char c = ' ';
 
-        if ((text != NULL) && (text[i] != '\0')) {
-            c = text[i];
+        /* Read only up to the terminator: a short literal has no more. */
+        if (*cursor != '\0') {
+            c = *cursor;
+            cursor++;
         }
 
         if ((c >= 'a') && (c <= 'z')) {
             c = (char)(c - 'a' + 'A');
         }
 
-        line[i] = _glyph(c) != NULL ? c : ' ';
+        line[i] = c;
     }
 
     line[EOS_DISPLAY_COLS] = '\0';
 
-    if (strcmp(g_lines[row], line) == 0) {
+    if (g_shown[row] && (strcmp(g_lines[row], line) == 0)) {
         return;
     }
 
     memcpy(g_lines[row], line, sizeof(line));
+    g_shown[row] = true;
+
+    if (g_pixel == NULL) {
+        return;
+    }
 
     y = (uint16_t)(row * EOS_DISPLAY_ROW_H);
-    _clear_band(y);
+
+    /* Blank the line before drawing, so shorter text leaves no tail. */
+    for (i = 0; i < EOS_DISPLAY_ROW_H; i++) {
+        for (x = 0; x < EOS_DISPLAY_WIDTH; x++) {
+            g_pixel(x, (uint16_t)(y + i), false);
+        }
+    }
 
     for (i = 0; i < EOS_DISPLAY_COLS; i++) {
         _draw_char((uint16_t)((i * EOS_DISPLAY_ADVANCE) + 1u), y, line[i]);
@@ -144,43 +154,11 @@ void eos_display_show(uint8_t row, const char *text) {
 
 /*----- Static function implementations ------------------------------*/
 
-/**
- * @brief   One panel pixel.
- *
- * The display service stores the bit as it is sent to the LCD, where a set
- * bit means dark, so `lit` is inverted here. This matches the demo app,
- * which drives the same service.
- */
-static void _pixel(uint16_t x, uint16_t y, bool lit) {
-
-    if ((x >= EOS_DISPLAY_WIDTH) || (y >= EOS_DISPLAY_HEIGHT)) {
-        return;
-    }
-
-    svc_display_put_pixel(x, y, !lit);
-}
-
-static void _clear_band(uint16_t y) {
-
-    uint16_t row;
-    uint16_t x;
-
-    for (row = 0; row < EOS_DISPLAY_ROW_H; row++) {
-        for (x = 0; x < EOS_DISPLAY_WIDTH; x++) {
-            _pixel(x, (uint16_t)(y + row), false);
-        }
-    }
-}
-
 static void _draw_char(uint16_t x, uint16_t y, char c) {
 
-    const t_eos_glyph *glyph = _glyph(c);
+    const uint8_t *rows = _glyph_rows(c);
     uint8_t row;
     uint8_t col;
-
-    if (glyph == NULL) {
-        return;
-    }
 
     for (row = 0; row < EOS_DISPLAY_GLYPH_H; row++) {
         for (col = 0; col < 3u; col++) {
@@ -190,7 +168,7 @@ static void _draw_char(uint16_t x, uint16_t y, char c) {
             uint8_t dx;
             uint8_t dy;
 
-            if ((glyph->row[row] & (uint8_t)(4u >> col)) == 0) {
+            if ((rows[row] & (uint8_t)(4u >> col)) == 0) {
                 continue;
             }
 
@@ -199,24 +177,32 @@ static void _draw_char(uint16_t x, uint16_t y, char c) {
 
             for (dy = 0; dy < EOS_DISPLAY_SCALE; dy++) {
                 for (dx = 0; dx < EOS_DISPLAY_SCALE; dx++) {
-                    _pixel((uint16_t)(px + dx), (uint16_t)(py + dy), true);
+
+                    uint16_t sx = (uint16_t)(px + dx);
+                    uint16_t sy = (uint16_t)(py + dy);
+
+                    if ((sx < EOS_DISPLAY_WIDTH) &&
+                        (sy < EOS_DISPLAY_HEIGHT)) {
+                        g_pixel(sx, sy, true);
+                    }
                 }
             }
         }
     }
 }
 
-static const t_eos_glyph *_glyph(char c) {
+/** Rows for a character; anything the font lacks comes back blank. */
+static const uint8_t *_glyph_rows(char c) {
 
     uint32_t i;
 
-    for (i = 0; i < EOS_FONT_COUNT; i++) {
+    for (i = 0; i < (sizeof(g_font) / sizeof(g_font[0])); i++) {
         if (g_font[i].c == c) {
-            return &g_font[i];
+            return g_font[i].row;
         }
     }
 
-    return NULL;
+    return g_blank_row;
 }
 
 /*----- End of file --------------------------------------------------*/

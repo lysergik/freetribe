@@ -224,7 +224,7 @@ bool eos_ui_name_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad);
 bool eos_ui_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /** Step the character page while renaming. */
-void eos_ui_name_page(t_eos_ui *ui, int8_t delta);
+void eos_ui_name_cycle_page(t_eos_ui *ui, int8_t delta);
 
 /**
  * @brief   Tap tempo: feed one TAP press.

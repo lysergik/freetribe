@@ -26,6 +26,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_publish.c \
            $(APP_DIR)/eos_lock.c \
            $(APP_DIR)/eos_ui.c \
+           $(APP_DIR)/eos_display.c \
            $(APP_DIR)/eos_sync.c \
            $(APP_DIR)/eos_chain.c \
            $(APP_DIR)/eos_patch.c \

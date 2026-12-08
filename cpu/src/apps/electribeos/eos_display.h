@@ -41,11 +41,23 @@
 #define EOS_DISPLAY_COLS 18u ///< Characters per line at double size.
 #define EOS_DISPLAY_ROWS 6u  ///< Lines on the panel.
 #define EOS_DISPLAY_ROW_H 10u ///< Line pitch in pixels.
+#define EOS_DISPLAY_WIDTH 128u
+#define EOS_DISPLAY_HEIGHT 64u
+
+/*----- Typedefs -----------------------------------------------------*/
+
+/** Where a lit or dark pixel goes; the host tests point this at a buffer. */
+typedef void (*t_eos_display_pixel)(uint16_t x, uint16_t y, bool lit);
 
 /*----- Extern function prototypes -----------------------------------*/
 
-/** Forget what is on the panel, so the next call redraws every line. */
-void eos_display_reset(void);
+/**
+ * @brief   Point the display at a pixel sink and redraw every line.
+ *
+ * With no sink nothing is drawn, which is what the host tests use to check
+ * memory use rather than a panel.
+ */
+void eos_display_init(t_eos_display_pixel pixel);
 
 /**
  * @brief   Show a line of text.

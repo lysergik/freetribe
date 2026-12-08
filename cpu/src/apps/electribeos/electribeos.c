@@ -33,6 +33,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "svc_display.h"
 #include "svc_panel.h"
 #include "freetribe.h"
 
@@ -81,8 +82,9 @@ static int16_t g_synced_part = -1;
 static void _publish_all(void);
 static void _paint_leds(void);
 static void _paint_display(void);
-static uint8_t _text(char *dst, uint8_t pos, const char *text);
-static uint8_t _number(char *dst, uint8_t pos, uint16_t value);
+static void _display_pixel(uint16_t x, uint16_t y, bool lit);
+static uint8_t _put_text(char *dst, uint8_t pos, const char *text);
+static uint8_t _put_number(char *dst, uint8_t pos, uint16_t value);
 static void _button_callback(uint8_t index, bool state);
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
 static void _knob_callback(uint8_t index, uint8_t value);
@@ -132,7 +134,7 @@ bool app_init(void) {
     ft_register_panel_callback(KNOB_EVENT, _knob_callback);
     ft_register_panel_callback(ENCODER_EVENT, _encoder_callback);
 
-    eos_display_reset();
+    eos_display_init(_display_pixel);
 
     _publish_all();
     _paint_leds();
@@ -341,12 +343,12 @@ static void _paint_display(void) {
 
     scene = &g_pattern.scene[g_ui.scene];
 
-    pos = _text(line, 0, "SCENE ");
-    pos = _number(line, pos, (uint16_t)(g_ui.scene + 1u));
+    pos = _put_text(line, 0, "SCENE ");
+    pos = _put_number(line, pos, (uint16_t)(g_ui.scene + 1u));
     line[pos] = '\0';
     eos_display_show(0, line);
 
-    pos = _text(line, 0, scene->name);
+    pos = _put_text(line, 0, scene->name);
 
     if (g_ui.name_edit) {
         if (pos < EOS_DISPLAY_COLS) {
@@ -363,8 +365,8 @@ static void _paint_display(void) {
         return;
     }
 
-    pos = _text(line, 0, "CHARS PAGE ");
-    pos = _number(line, pos, (uint16_t)(g_ui.name_page + 1u));
+    pos = _put_text(line, 0, "CHARS PAGE ");
+    pos = _put_number(line, pos, (uint16_t)(g_ui.name_page + 1u));
     line[pos] = '\0';
     eos_display_show(2, line);
 
@@ -373,8 +375,19 @@ static void _paint_display(void) {
     eos_display_show(5, "ERASE DELETES");
 }
 
+/**
+ * @brief   Where a display pixel goes: the panel, lit or dark.
+ *
+ * The display service sends the bit as it is stored in the LCD, where a set
+ * bit is a dark pixel, so `lit` is inverted here. The demo app does the same.
+ */
+static void _display_pixel(uint16_t x, uint16_t y, bool lit) {
+
+    svc_display_put_pixel(x, y, !lit);
+}
+
 /** Append text to a display line, never past its width. */
-static uint8_t _text(char *dst, uint8_t pos, const char *text) {
+static uint8_t _put_text(char *dst, uint8_t pos, const char *text) {
 
     while ((*text != '\0') && (pos < EOS_DISPLAY_COLS)) {
         dst[pos] = *text;
@@ -386,7 +399,7 @@ static uint8_t _text(char *dst, uint8_t pos, const char *text) {
 }
 
 /** Append a number, 0 to 999, to a display line. */
-static uint8_t _number(char *dst, uint8_t pos, uint16_t value) {
+static uint8_t _put_number(char *dst, uint8_t pos, uint16_t value) {
 
     char digits[4];
     uint8_t count = 0;

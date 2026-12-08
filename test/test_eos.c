@@ -45,6 +45,7 @@
 #include "eos_wav.h"
 #include "eos_lock.h"
 #include "eos_chain.h"
+#include "eos_display.h"
 #include "eos_env.h"
 #include "eos_glide.h"
 #include "eos_mod.h"
@@ -119,6 +120,7 @@ static void test_patch_roundtrip(void);
 static void test_patch_rejects(void);
 static void test_scenes(void);
 static void test_tap_tempo(void);
+static void test_display(void);
 
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length);
 static int memory_read(void *ctx, uint8_t *data, uint32_t length);
@@ -2146,6 +2148,7 @@ int main(void) {
     test_patch_rejects();
     test_scenes();
     test_tap_tempo();
+    test_display();
     test_locks();
     test_fx();
     test_ui();
@@ -2785,6 +2788,152 @@ static void test_patch_rejects(void) {
     memory.read_pos = 0;
     result = eos_patch_read(&restored, memory_read, &memory);
     CHECK(result != 0);
+}
+
+/*
+ * The display draws into whatever pixel sink it is given, so the tests file
+ * every pixel it asks for and check the glyphs and their polarity the way
+ * the panel would see them.
+ */
+static uint8_t g_screen[EOS_DISPLAY_WIDTH * EOS_DISPLAY_HEIGHT];
+static uint32_t g_pixel_writes;
+static uint32_t g_pixel_outside;
+static bool g_band_written[EOS_DISPLAY_ROWS];
+
+static void test_display_pixel(uint16_t x, uint16_t y, bool lit) {
+
+    if ((x >= EOS_DISPLAY_WIDTH) || (y >= EOS_DISPLAY_HEIGHT)) {
+        g_pixel_outside++;
+        return;
+    }
+
+    g_screen[(y * EOS_DISPLAY_WIDTH) + x] = lit ? 1u : 0u;
+    g_band_written[y / EOS_DISPLAY_ROW_H] = true;
+    g_pixel_writes++;
+}
+
+static uint8_t screen_at(uint16_t x, uint16_t y) {
+
+    return g_screen[(y * EOS_DISPLAY_WIDTH) + x];
+}
+
+static uint16_t screen_lit(uint16_t y, uint16_t rows) {
+
+    uint16_t count = 0;
+    uint16_t row;
+    uint16_t x;
+
+    for (row = 0; row < rows; row++) {
+        for (x = 0; x < EOS_DISPLAY_WIDTH; x++) {
+            count = (uint16_t)(count + screen_at(x, (uint16_t)(y + row)));
+        }
+    }
+
+    return count;
+}
+
+static void test_display(void) {
+
+    /* An A on the first line, at double size starting one pixel in. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    g_pixel_writes = 0;
+    g_pixel_outside = 0;
+    eos_display_init(test_display_pixel);
+    eos_display_show(0, "A");
+
+    check(screen_at(3, 0) == 1, "the top of the A is drawn", __LINE__);
+    check(screen_at(4, 1) == 1, "and doubled in height", __LINE__);
+    check(screen_at(1, 0) == 0, "the left of the first row is empty",
+          __LINE__);
+    check(screen_at(6, 5) == 1, "the crossbar reaches the third column",
+          __LINE__);
+    check(screen_at(120, 0) == 0, "the rest of the line is cleared",
+          __LINE__);
+    check(g_pixel_outside == 0, "nothing is drawn outside the panel",
+          __LINE__);
+
+    /* An unchanged line is not repainted. */
+    g_pixel_writes = 0;
+    eos_display_show(0, "A");
+    check(g_pixel_writes == 0, "the same line costs no pixels", __LINE__);
+
+    eos_display_show(0, "AB");
+    check(g_pixel_writes != 0, "a changed line is painted", __LINE__);
+
+    /* Digits: 9 ends on its left foot only, 8 is full on its middle row. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    eos_display_show(4, "98");
+    check(screen_at(1, 46) == 1, "nine keeps its left foot", __LINE__);
+    check(screen_at(5, 46) == 0, "nine loses its right foot", __LINE__);
+    check(screen_at(8, 44) == 1, "eight is full in the middle", __LINE__);
+    check(screen_at(1, 44) == 1, "eight starts lit", __LINE__);
+
+    /* Rows sit where they say: line 1 starts ten pixels down. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    memset(g_band_written, 0, sizeof(g_band_written));
+    g_pixel_writes = 0;
+    eos_display_show(1, "-");
+    check(screen_at(1, 14) == 1, "a dash sits on line one's middle", __LINE__);
+    check(screen_at(1, 10) == 0, "and not on its top", __LINE__);
+    check(!g_band_written[0], "line zero stays untouched", __LINE__);
+    check(g_band_written[1], "only line one is repainted", __LINE__);
+
+    /* Lowercase folds to uppercase, so both draw the same pixels. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    eos_display_show(2, "scene 5");
+    {
+        static uint8_t upper[sizeof(g_screen)];
+
+        memcpy(upper, g_screen, sizeof(g_screen));
+        memset(g_screen, 0xff, sizeof(g_screen));
+        eos_display_init(test_display_pixel);
+        eos_display_show(2, "SCENE 5");
+        check(memcmp(upper, g_screen, sizeof(g_screen)) == 0,
+              "the case of the name does not matter", __LINE__);
+    }
+
+    /* Text longer than the panel is clipped, not written off the edge. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    g_pixel_outside = 0;
+    eos_display_init(test_display_pixel);
+    eos_display_show(3, "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    check(g_pixel_outside == 0, "long text stays on the panel", __LINE__);
+    check(screen_lit(30, 10) != 0, "and still draws", __LINE__);
+
+    /* A character the font does not have draws nothing at all. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    memset(g_band_written, 0, sizeof(g_band_written));
+    eos_display_init(test_display_pixel);
+    eos_display_show(3, "~");
+    check(screen_lit(30, 10) == 0, "an unknown character is blank",
+          __LINE__);
+    check(g_band_written[3] && !g_band_written[0],
+          "and only its own line is cleared", __LINE__);
+
+    /* A short string does not read past its terminator: a name of one
+     * character must leave every other cell empty. */
+    memset(g_screen, 0xff, sizeof(g_screen));
+    eos_display_init(test_display_pixel);
+    eos_display_show(4, "I");
+    check(screen_at(1, 40) == 1, "the one letter is drawn", __LINE__);
+    check(screen_at(8, 40) == 0, "the second cell is empty", __LINE__);
+    check(screen_at(22, 40) == 0, "the fourth cell is empty", __LINE__);
+
+    /* A row past the last, and a call with no sink, do nothing. */
+    g_pixel_writes = 0;
+    eos_display_show(EOS_DISPLAY_ROWS, "X");
+    check(g_pixel_writes == 0, "no rows past the last", __LINE__);
+
+    eos_display_init(NULL);
+    g_pixel_writes = 0;
+    eos_display_show(0, "X");
+    check(g_pixel_writes == 0, "no sink draws nothing", __LINE__);
+
+    /* A NULL string is a blank line, not a crash. */
+    eos_display_init(test_display_pixel);
+    memset(g_screen, 0xff, sizeof(g_screen));
+    eos_display_show(5, NULL);
+    check(screen_lit(50, 10) == 0, "a missing line is blank", __LINE__);
 }
 
 static void test_tap_tempo(void) {
