@@ -104,15 +104,17 @@ linked or flashed, and the SD card paths have only been tested against a
 stream backend. Treat it as an engine that is ready to be put on a board, not
 as a working instrument yet.
 
-It is also still too expensive. Caching the parameters a voice reads, which
-it used to look up again every sample, took nearly a third off a 128 frame
-block: 32 voices now cost 2.17 million instructions where it was 3.1
-million. That is still twice the 1.07 million cycle budget, and both halves
-of that budget are assumptions (a 400 MHz clock and one instruction per
-cycle) that only the board can confirm; neither counts the float penalty on
-a core with no FPU. The voice count the hardware can plausibly run is eight
-to twelve, not 32. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and
-how they were taken.
+It is also still too expensive. Two rounds of work took a 128 frame block
+from 3.1 million instructions to 1.94 million at 32 voices: caching the
+parameters a voice reads instead of looking them up every sample, then
+replacing the oscillator's `sinf` with a table, which also cut its library
+calls from 20,672 a block to 4,288. That is still 1.8 times the 1.07 million
+cycle budget, and both halves of that budget are assumptions (a 400 MHz clock
+and one instruction per cycle) that only the board can confirm; neither
+prices the float arithmetic on a core with no FPU, which is now 17% of the
+block. The voice count the hardware can plausibly run is eight to twelve,
+not 32. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and how they
+were taken.
 
 ## Licence
 

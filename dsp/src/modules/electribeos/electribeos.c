@@ -68,6 +68,14 @@
 #define EOS_TWO_PI 6.28318530718f
 #define EOS_NO_VOICE 0xff
 
+/* One cycle of a sine with linear interpolation between the entries. 1024
+ * entries is 4.7e-6 of full scale at worst, about -106 dB, for a multiply
+ * and an add instead of a library call: the oscillator needs this for every
+ * partial of every voice, every sample. */
+#define EOS_SINE_BITS 10u
+#define EOS_SINE_SIZE (1u << EOS_SINE_BITS)
+#define EOS_SINE_GUARD (EOS_SINE_SIZE + 1u)
+
 enum { ENV_IDLE = 0, ENV_ATTACK, ENV_DECAY, ENV_SUSTAIN, ENV_RELEASE };
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -151,6 +159,7 @@ typedef struct {
 
 static t_voice g_voice[EOS_VOICE_COUNT];
 static t_part g_part[EOS_PART_COUNT];
+static float g_sine[EOS_SINE_GUARD];
 static t_eos_playhead g_playhead;
 static volatile t_eos_shared *g_shared;
 
@@ -196,6 +205,8 @@ static float _note_hz(uint8_t note, int16_t pitch, int16_t detune);
 static float _param(uint8_t part, uint16_t index);
 static float _param_norm(uint8_t part, uint16_t index);
 static void _cache_part(uint8_t part);
+static void _sine_init(void);
+static float _sine(float cycles);
 static void _render(float *left, float *right);
 static void _apply_locks(uint32_t step);
 static void _apply_live(void);
@@ -208,6 +219,8 @@ void module_init(void) {
 
     memset(g_voice, 0, sizeof(g_voice));
     memset(g_part, 0, sizeof(g_part));
+
+    _sine_init();
 
     g_shared = eos_shared_dsp();
 
@@ -1070,6 +1083,50 @@ static float _karplus_read(const t_voice *voice, uint16_t pos, uint16_t len,
            ((voice->karplus[second] - voice->karplus[first]) * frac);
 }
 
+/**
+ * @brief   Fill the sine table, with the first entry repeated as a guard.
+ */
+static void _sine_init(void) {
+
+    uint32_t i;
+
+    for (i = 0; i < EOS_SINE_GUARD; i++) {
+        g_sine[i] = sinf(EOS_TWO_PI * (float)i / (float)EOS_SINE_SIZE);
+    }
+}
+
+/**
+ * @brief   Sine of a phase measured in cycles, from the table.
+ *
+ * One cycle is one entry in the table, so a value past the wrap is the same
+ * expression as any other: subtract the whole part and interpolate. `sinf`
+ * does argument reduction on every call, which is why it is not in here.
+ */
+static float _sine(float cycles) {
+
+    float scaled;
+    float frac;
+    uint32_t index;
+
+    /* Only the fractional part matters, and the conversion truncates. */
+    cycles -= (float)(int32_t)cycles;
+
+    if (cycles < 0.0f) {
+        cycles += 1.0f;
+    }
+
+    scaled = cycles * (float)EOS_SINE_SIZE;
+    index = (uint32_t)scaled;
+
+    if (index >= EOS_SINE_SIZE) {
+        index = EOS_SINE_SIZE - 1u;
+    }
+
+    frac = scaled - (float)index;
+
+    return g_sine[index] + ((g_sine[index + 1u] - g_sine[index]) * frac);
+}
+
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                   float fm_depth, t_voice *voice, uint8_t part) {
 
@@ -1081,7 +1138,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
     case EOS_OSC_ANALOG:
         saw = (2.0f * phase) - 1.0f;
-        sine = sinf(EOS_TWO_PI * phase);
+        sine = _sine(phase);
 
         if (shape < 0.5f) {
             value = (saw * (1.0f - (2.0f * shape))) + (sine * (2.0f * shape));
@@ -1093,13 +1150,14 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         break;
 
     case EOS_OSC_WAVETABLE:
-        value = sinf(EOS_TWO_PI * phase) * (1.0f - shape) +
-                sinf(EOS_TWO_PI * phase * 3.0f) * shape;
+        value = (_sine(phase) * (1.0f - shape)) +
+                (_sine(3.0f * phase) * shape);
         break;
 
     case EOS_OSC_FM:
-        value = sinf(EOS_TWO_PI * phase +
-                     (fm_depth * sinf(EOS_TWO_PI * fm_phase)));
+        /* The phase offset is in cycles, so the radians of a classic FM
+         * index are divided by two pi rather than multiplied back. */
+        value = _sine(phase + ((fm_depth * _sine(fm_phase)) * 0.15915494f));
         break;
 
     case EOS_OSC_PHASE_DIST:
@@ -1107,8 +1165,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
          * and the waveform gets sharper. Scaling the phase by a factor, as
          * this did, multiplies the frequency instead: half depth played the
          * note a twelfth up. */
-        value = sinf(EOS_TWO_PI *
-                     (phase + (0.9f * shape * phase * (1.0f - phase))));
+        value = _sine(phase + (0.9f * shape * phase * (1.0f - phase)));
         break;
 
     case EOS_OSC_NOISE:

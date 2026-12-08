@@ -135,21 +135,29 @@ arrives. `test/bench_dsp.c` runs the real engine at a chosen load, and
 because a machine with no performance counters has no profiler to borrow.
 
 Host, x86-64, `-O1`, three oscillator slots per part, an insert effect on
-every part and a hall on the master bus. _Before_ is the engine reading its
-parameters inside the voice loop, _after_ is the same engine with those
-values cached whenever they change:
+every part and a hall on the master bus, each step counting the whole block
+by single stepping it:
 
-| voices | instructions per block before | after | per frame after |
-| --- | --- | --- | --- |
-| 0 | 330,588 | 281,514 | 2,199 |
-| 8 | 1,088,380 | 817,967 | 6,390 |
-| 32 | 3,100,621 | 2,166,717 | 16,927 |
+| voices | as written | parameters cached | sine table | per frame |
+| --- | --- | --- | --- | --- |
+| 0 | 330,588 | 281,514 | 281,552 | 2,200 |
+| 8 | 1,088,380 | 817,967 | 768,583 | 6,005 |
+| 32 | 3,100,621 | 2,166,717 | 1,935,410 | 15,120 |
 
-Caching took nearly a third of the work with it. `_param` was 646,560
-instructions of the 32 voice block, a fifth of it, spent looking up numbers
-that only move when a knob, a lock or a mod writes them; it no longer appears
-in the profile. A voice now costs 58,900 instructions a block, 460 a frame,
-and the rest is mostly the oscillators calling `sinf` and the filter.
+Caching the parameters took nearly a third of the work with it: `_param` was
+646,560 instructions of the 32 voice block, a fifth of it, spent looking up
+numbers that only move when a knob, a lock or a mod writes them. Replacing
+the oscillator's `sinf` with a 1024 entry table and linear interpolation took
+another tenth, and the library calls with it: 20,672 a block down to 4,288.
+A voice now costs 51,700 instructions a block, 404 a frame.
+
+What the library calls that are left are: 4,096 of the 4,288 are one `powf`
+per voice per frame in `eos_mod_pitch_scale`, so the next one to take out is
+that, and the rest is the control rate work in `_apply_cutoff`. The table
+lookups themselves are now the largest single block of instructions
+(393,216, a fifth of it) because they are inline arithmetic, which on a CPU
+with no FPU is a different kind of expensive: 17% of the block is float
+after this change, against 11% before, even though the block got shorter.
 
 ### Does 32 voices fit?
 
@@ -164,16 +172,18 @@ measurements.**
   it on this board.
 
 With those two assumptions a frame is 8,333 cycles and a 128 frame block is
-1.07 million cycles. The engine asks for 2.17 million instructions, so 32
-voices are twice over budget, and that is before the floating point: 11.3%
-of those instructions are float on a core with no FPU, where each one is a
-library call, plus 20,672 libm calls a block from the oscillators.
+1.07 million cycles. The engine asks for 1.94 million instructions, so 32
+voices are still 1.8 times over budget, and that is before the floating
+point: 17% of those instructions are float on a core with no FPU, where each
+one is several cycles of library code rather than one.
 
-At one instruction per cycle the budget covers (1.07 million - 281 thousand
-fixed) / 58.9 thousand a voice, about thirteen voices, against eight and a
-half before the cache. The float cost will pull that down, so eight to
-twelve is the honest range until the oscillators stop calling `sinf` per
-sample and the envelope and filter coefficients move to fixed point.
+At one instruction per cycle the budget covers (1.07 million - 282 thousand
+fixed) / 51.7 thousand a voice, about fifteen voices, against eight and a
+half at the start. That model flatters the engine, because it prices a float
+multiply the same as an integer one: at even five cycles a float operation
+the 330,000 float operations in a block are 1.65 million cycles by
+themselves. Eight to twelve is still the honest range, and getting 32 needs
+the envelope and filter arithmetic in fixed point, not just fewer calls.
 
 Settling it on hardware needs no new tooling: `knl_profile` already times
 `module_process` with the CYCLES registers and reports the load to the CPU,
