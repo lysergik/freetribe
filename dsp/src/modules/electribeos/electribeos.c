@@ -346,9 +346,13 @@ void module_set_param(uint16_t param_index, int32_t value) {
 
     g_part[part].param[index] = (uint16_t)value;
 
+    /* Anything the filter or the insert effect keeps a copy of has to be
+     * refreshed here, or an edit never reaches the audio. */
     if ((index == EOS_P_CUTOFF) || (index == EOS_P_RESONANCE) ||
         (index == EOS_P_FILTER_TYPE) || (index == EOS_P_AMP_LEVEL) ||
-        (index == EOS_P_PAN)) {
+        (index == EOS_P_PAN) || (index == EOS_P_IFX_TYPE) ||
+        (index == EOS_P_IFX_MIX) || (index == EOS_P_IFX_A) ||
+        (index == EOS_P_IFX_B) || (index == EOS_P_IFX_C)) {
         _update_coefficients(part);
     }
 }

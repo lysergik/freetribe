@@ -70,6 +70,7 @@ static int g_checks;
 static int g_failures;
 static volatile t_eos_shared *g_shared;
 static float g_left[CAPTURE_FRAMES];
+static float g_previous[CAPTURE_FRAMES];
 static uint32_t g_written;
 
 /*----- Static function prototypes -----------------------------------*/
@@ -77,10 +78,15 @@ static uint32_t g_written;
 static void check(bool condition, const char *what, int line);
 static volatile t_eos_shared *map_shared(void);
 static void render(uint32_t frames);
+static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
+                        const uint8_t *notes, const uint8_t *flags,
+                        uint8_t count);
 static void setup(uint16_t gate_mask, uint8_t note);
 static void start_transport(void);
+static void keep(void);
 static float peak_of(uint32_t from, uint32_t to);
 static float rms_of(uint32_t from, uint32_t to);
+static float difference_of(uint32_t from, uint32_t to);
 static uint32_t crossings_of(uint32_t from, uint32_t to);
 static bool bounded(uint32_t from, uint32_t to);
 
@@ -188,6 +194,108 @@ int main(void) {
     render(48000);
     CHECK(peak_of(g_written - 4800u, g_written) == 0.0f);
 
+    /* An insert effect on the part changes the waveform, not just the level:
+     * a hundred percent ring modulation is only the product with its carrier. */
+    {
+        setup(0xffffu, 60);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        keep();
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_IFX_TYPE),
+                         EOS_FX_RING_MOD);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_IFX_MIX),
+                         EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_IFX_A), 400);
+        g_written = 0;
+        start_transport();
+        render(5000);
+
+        CHECK(difference_of(500, 5000) > 0.02f);
+        CHECK(peak_of(500, 5000) > 0.02f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* The master bus: a hundred percent wet delay holds the note back by its
+     * time, then keeps echoing after the voice has gone. */
+    {
+        setup(0xffffu, 60);
+        module_set_param(EOS_DSP_MFX_TYPE_PARAM, EOS_FX_DELAY);
+        module_set_param(EOS_DSP_MFX_MIX_PARAM, EOS_PARAM_MAX);
+        module_set_param(EOS_DSP_MFX_A_PARAM, 200);
+        module_set_param(EOS_DSP_MFX_B_PARAM, 700);
+        g_written = 0;
+        start_transport();
+        render(12000);
+
+        /* 118 ms of delay, fully wet: the line is empty to begin with, so
+         * the onset is silent and arrives with the first echo. */
+        CHECK(peak_of(0, 3000) < 0.005f);
+        CHECK(peak_of(6000, 12000) > 0.02f);
+        CHECK(bounded(0, g_written));
+
+        module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
+        render(30000);
+        CHECK(peak_of(g_written - 5000u, g_written) > 0.005f);
+    }
+
+    /* A slide step glides from the previous note. At 20 BPM a step is three
+     * quarters of a second and the glide is half a second, so the second
+     * step starts near C4 and arrives at C5. */
+    {
+        static const uint8_t notes[2] = {60, 72};
+        static const uint8_t flags[2] = {
+            EOS_DSP_STEP_ACTIVE,
+            EOS_DSP_STEP_ACTIVE | EOS_DSP_STEP_SLIDE};
+        uint32_t early;
+        uint32_t late;
+
+        setup_steps(0xffffu, 20000u, notes, flags, 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_GLIDE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(64000);
+
+        early = crossings_of(36200, 38200);
+        late = crossings_of(62000, 64000);
+
+        CHECK(early > 5u);
+        CHECK(late > (early * 3u) / 2u);
+        CHECK(late < (early * 5u) / 2u);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* A high pass keeps the tone that a low pass at the same cutoff removes. */
+    {
+        float low_pass;
+        float high_pass;
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), 100);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_TYPE),
+                         EOS_FILTER_LP);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        low_pass = rms_of(500, 5000);
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), 100);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_TYPE),
+                         EOS_FILTER_HP);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        high_pass = rms_of(500, 5000);
+
+        CHECK(low_pass > 0.0005f);
+        CHECK(high_pass > low_pass * 2.0f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* A mod wheel routed to oscillator pitch must be audible: a full wheel
      * at full depth is four octaves, which is four times the crossings. */
     {
@@ -287,11 +395,13 @@ static void render(uint32_t frames) {
 /**
  * @brief   Publish a pattern the way the CPU does and adopt it.
  *
- * Part 1 plays the note on all sixteen steps; every other part is a one
- * step rest, so only the part under test can make a sound. The sequence
- * number is written last, as the double buffer rule requires.
+ * Only part 1 plays; every other part is a one step rest, so anything that
+ * sounds came from the part under test. The sequence number is written
+ * last, as the double buffer rule requires.
  */
-static void setup(uint16_t gate_mask, uint8_t note) {
+static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
+                        const uint8_t *notes, const uint8_t *flags,
+                        uint8_t count) {
 
     static t_eos_dsp_pattern pattern;
     uint8_t part;
@@ -299,10 +409,9 @@ static void setup(uint16_t gate_mask, uint8_t note) {
 
     module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
     memset((void *)g_shared, 0, sizeof(t_eos_shared));
-    memset(pattern.parts, 0, sizeof(pattern.parts));
+    memset(&pattern, 0, sizeof(pattern));
 
-    pattern.seq = 0;
-    pattern.tempo_milli = 120000u;
+    pattern.tempo_milli = tempo_milli;
     pattern.gate_mask = gate_mask;
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
@@ -310,16 +419,16 @@ static void setup(uint16_t gate_mask, uint8_t note) {
         pattern.parts[part].steps[0].note = EOS_DSP_NO_NOTE;
     }
 
-    pattern.parts[0].length = 16;
+    pattern.parts[0].length = count;
 
-    for (step = 0; step < 16; step++) {
+    for (step = 0; step < count; step++) {
 
         t_eos_dsp_step *s = &pattern.parts[0].steps[step];
 
-        s->note = note;
+        s->note = notes[step];
         s->vel = 100;
         s->gate = 255;
-        s->flags = EOS_DSP_STEP_ACTIVE;
+        s->flags = flags[step];
         s->prob = 127;
         s->ratchet = 1;
     }
@@ -327,7 +436,7 @@ static void setup(uint16_t gate_mask, uint8_t note) {
     memcpy((void *)&g_shared->ipc.pattern[0], &pattern, sizeof(pattern));
     g_shared->ipc.pattern[0].seq = 1;
 
-    g_shared->control.tempo_milli = 120000u;
+    g_shared->control.tempo_milli = tempo_milli;
     g_shared->control.gate_mask = gate_mask;
 
     /* The CPU publishes the scene levels with the pattern; without them the
@@ -354,6 +463,27 @@ static void setup(uint16_t gate_mask, uint8_t note) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 
+/** The common case: one note repeated on all sixteen steps at 120 BPM. */
+static void setup(uint16_t gate_mask, uint8_t note) {
+
+    uint8_t notes[16];
+    uint8_t flags[16];
+    uint8_t i;
+
+    for (i = 0; i < 16; i++) {
+        notes[i] = note;
+        flags[i] = EOS_DSP_STEP_ACTIVE;
+    }
+
+    setup_steps(gate_mask, 120000u, notes, flags, 16);
+}
+
+/** Keep the last capture, so the next run can be compared against it. */
+static void keep(void) {
+
+    memcpy(g_previous, g_left, sizeof(g_left));
+}
+
 static void start_transport(void) {
 
     module_set_param(EOS_DSP_TRANSPORT_PARAM, 1);
@@ -374,6 +504,23 @@ static float peak_of(uint32_t from, uint32_t to) {
     }
 
     return peak;
+}
+
+/** Mean absolute difference between this capture and the kept one. */
+static float difference_of(uint32_t from, uint32_t to) {
+
+    float sum = 0.0f;
+    uint32_t i;
+
+    if (to <= from) {
+        return 0.0f;
+    }
+
+    for (i = from; i < to; i++) {
+        sum += fabsf(g_left[i] - g_previous[i]);
+    }
+
+    return sum / (float)(to - from);
 }
 
 static float rms_of(uint32_t from, uint32_t to) {
