@@ -127,6 +127,13 @@ float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
  * The range is clamped to the sample, the channel to the ones it has, and
  * the wrap distance is computed here rather than every frame.
  *
+ * A zero `end` means the end of the sample, which is what the float entry
+ * points have always done; a head made from a bank that is rebuilt by a
+ * later registry update stops rather than reading the frames the CPU has
+ * taken back. That test is the bank's epoch, and it is bank wide: editing
+ * one slot stops every voice that is playing a sample, not only the ones
+ * playing that slot.
+ *
  * @return  true if a sample was there to prepare from.
  */
 bool eos_sample_bank_prepare(const t_eos_sample_bank *bank, uint8_t slot,

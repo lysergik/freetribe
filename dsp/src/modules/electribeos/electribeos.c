@@ -106,7 +106,6 @@ typedef struct {
     float band;
     t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
     uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
-    uint8_t sample_slot;
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
     uint32_t noise;   ///< State of the noise source, never zero.
@@ -885,14 +884,14 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->karplus_pos = 0;
     voice->gain = (float)vel / 127.0f;
 
-    voice->sample_slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
+    uint8_t slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
+
     voice->sample.ready = 0;
     voice->sample_epoch = g_samples.epoch;
 
-    if ((voice->sample_slot < EOS_SAMPLE_BANK_SLOTS) &&
-        g_samples.slot[voice->sample_slot].used) {
+    if ((slot < EOS_SAMPLE_BANK_SLOTS) && g_samples.slot[slot].used) {
 
-        const t_eos_sample_slot *entry = &g_samples.slot[voice->sample_slot];
+        const t_eos_sample_slot *entry = &g_samples.slot[slot];
         float start = _param_norm(part, EOS_P_SAMPLE_START);
         float tune = ((float)g_part[part].param[EOS_P_SAMPLE_TUNE] -
                       ((float)EOS_PARAM_MAX * 0.5f)) /
@@ -923,7 +922,7 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
         /* Everything that does not change while the note sounds is decided
          * here: the per frame path is a load, an interpolate and an add. */
-        eos_sample_bank_prepare(&g_samples, voice->sample_slot, 0, first, last,
+        eos_sample_bank_prepare(&g_samples, slot, 0, first, last,
                                 (uint64_t)(position *
                                            (float)EOS_SAMPLE_FRAC_ONE),
                                 (uint64_t)(step *

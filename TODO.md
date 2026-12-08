@@ -4,6 +4,22 @@ In the order they should be done. Each item says why it is here and what
 makes it done; a number without a measurement behind it does not belong in
 this file.
 
+## P0 gates
+
+No release or "firmware ready" claim holds until each of these has recorded
+evidence, because nothing in this repository has run on an Electribe 2.
+
+- [ ] The cross build links: `./build.sh firmware` produces both images.
+- [ ] The kernel boots and the DSP completes its start up handshake.
+- [ ] A pattern plays with no dropout at 48 kHz, with the clock and the cycle
+      cost measured rather than assumed.
+- [ ] A pattern saves, loads and survives a power cycle on the card.
+- [ ] A WAV imports and plays.
+- [ ] MIDI notes arrive from a controller.
+
+The ordered list below is the engineering work; the gates above are what a
+release depends on.
+
 ## 1. Take the float arithmetic down
 
 17.5% of a block is float (316,160 instructions at 32 voices) and the DSP has

@@ -144,6 +144,11 @@ by single stepping it:
 | 8 | 1,088,380 | 817,967 | 768,583 | 739,461 | 5,777 |
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
+The table is the series of measurements that got here, each taken on the build
+that made it rather than on today's: the default patch measures 1,810,737 now,
+the difference being later code moving around in the binary. The figures
+below are the current ones.
+
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
 numbers that only move when a knob, a lock or a mod writes them. The sine
@@ -206,10 +211,10 @@ PCM published the way the CPU publishes it.
 
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
-| low pass, three oscillators | 1,810,694 | 270.8 µs | - |
-| ladder filter | 1,906,991 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
-| low pass, sampler on oscillator 1 | 1,903,541 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
-| ladder and sampler | 2,007,884 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
+| low pass, three oscillators | 1,810,737 | 270.8 µs | - |
+| ladder filter | 1,907,025 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
+| low pass, sampler on oscillator 1 | 1,903,392 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
+| ladder and sampler | 2,008,012 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
 
 All four rows come from twelve interleaved pinned rounds in one session, and
 the instruction counts from one build; the intervals are the paired

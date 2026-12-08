@@ -2049,6 +2049,16 @@ static void test_sample_range(void) {
     check(eos_sample_bank_read_range(&bank, 1, 0, 5.0f, 0u, 10u, true) ==
               0.0f,
           "unused slot is silent", __LINE__);
+
+    /* A zero end means the end of the sample on both entry points. The fixed
+     * point read used to treat it as an empty range while the float one did
+     * not, and the prepared head they share now made them agree. */
+    check(fabsf(eos_sample_bank_read_fixed(&bank, 0, 0,
+                                           (uint64_t)5u << EOS_SAMPLE_FRAC_BITS,
+                                           0u, 0u, false) -
+                eos_sample_bank_read_range(&bank, 0, 0, 5.0f, 0u, 0u, false)) <
+              1e-6f,
+          "a zero end reads the whole sample", __LINE__);
 }
 
 static void test_filter_env(void) {
