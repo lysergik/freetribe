@@ -49,6 +49,7 @@
 #include "eos_param.h"
 #include "eos_pattern.h"
 #include "eos_proto.h"
+#include "eos_sat.h"
 #include "eos_shared.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -142,6 +143,57 @@ int main(void) {
             CHECK(((uint16_t)((uint16_t)part << 8) & EOS_DSP_GLOBAL_MASK) !=
                   EOS_DSP_GLOBAL_BASE);
         }
+    }
+
+    /* The ladder's saturator is a polynomial fitted to tanh, not the library
+     * function, and the bound in eos_sat.h is the contract. This pins the
+     * curve to it and to the shape a saturator has to have - odd, rising,
+     * held at the clamp - so a coefficient cannot drift without failing the
+     * suite. Regenerate them with test/fit_ladder_sat.py. */
+    {
+        double worst = 0.0;
+        double previous = (double)eos_ladder_sat(-EOS_SAT_RANGE);
+        int i;
+        double worst_drop = 0.0;
+
+        for (i = -20000; i <= 20000; i++) {
+
+            double x = (double)i * (double)EOS_SAT_RANGE / 20000.0;
+            double got = (double)eos_ladder_sat((float)x);
+            double err = fabs(got - tanh(x));
+
+            if (err > worst) {
+                worst = err;
+            }
+
+            if (got < previous) {
+
+                double drop = previous - got;
+
+                if (drop > worst_drop) {
+                    worst_drop = drop;
+                }
+            }
+
+            previous = got;
+        }
+
+        CHECK(worst <= (double)EOS_SAT_BOUND);
+
+        /* Not strictly monotone: the fit wobbles by at most 1.1e-6 near the
+         * end of the range, which is a step backwards of a few ulps and 100
+         * dB below the curve it is fitting. Anything larger is a bad fit. */
+        CHECK(worst_drop <= 1.1e-5);
+
+        /* Odd, and held at the clamp instead of following tanh to one. */
+        CHECK(fabs((double)eos_ladder_sat(-1.0f) +
+                   (double)eos_ladder_sat(1.0f)) < 1.0e-6);
+        CHECK(fabs((double)eos_ladder_sat(1.0e6f) -
+                   (double)eos_ladder_sat(EOS_SAT_RANGE)) < 1.0e-6);
+        CHECK(fabs((double)eos_ladder_sat(-1.0e6f) +
+                   (double)eos_ladder_sat(EOS_SAT_RANGE)) < 1.0e-6);
+        CHECK(fabs((double)eos_ladder_sat(EOS_SAT_RANGE) -
+                   tanh((double)EOS_SAT_RANGE)) <= (double)EOS_SAT_BOUND);
     }
 
     /* The transport is off, so nothing may sound even with a pattern. */

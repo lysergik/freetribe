@@ -59,6 +59,7 @@ DSP_LIBS := $(SHARED_DIR)/eos_playhead.c \
             $(SHARED_DIR)/eos_sample_arena.c \
             $(SHARED_DIR)/eos_mod.c \
             $(SHARED_DIR)/eos_env.c \
+            $(SHARED_DIR)/eos_sat.c \
             $(SHARED_DIR)/eos_glide.c \
             $(SHARED_DIR)/eos_param.c
 

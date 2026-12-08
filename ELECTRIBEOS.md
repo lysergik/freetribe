@@ -207,20 +207,28 @@ PCM published the way the CPU publishes it.
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
 | low pass, three oscillators | 1,810,574 | 239.5 µs | - |
-| ladder filter | 1,886,553 | 229.1 µs | +4% instructions, no measurable time |
+| ladder filter | 1,907,050 | 229.1 µs | +5% instructions, no measurable time |
 | low pass, sampler on oscillator 1 | 2,247,486 | 269.7 µs | +24%, +12% |
-| ladder and sampler | 2,331,706 | 285.4 µs | +29%, +22% |
+| ladder and sampler | 2,351,962 | 285.4 µs | +30%, +22% |
 
 The ladder was the surprise, and it was one line: `tanhf` on the filter's
 output, once per voice per sample, 4,096 calls and 500 thousand instructions
-in a block for a saturator whose input never leaves ±2.5. `_ladder_sat`
+in a block for a saturator whose input never leaves ±2.5. `eos_ladder_sat`
 replaces it with an odd polynomial fitted to tanh on that range: worst error
-2.2e-4 checked at 80,001 points, monotone, no division, nineteen instructions
-per sample against the library's hundred and sixty. It saves 424 thousand
-instructions a block, 18% of the block, and it takes the ladder from 28%
-more instructions than the low pass to 4%, and from 48% more time to nothing
+2.2e-4 checked at 80,001 points, no division, twenty four instructions per
+sample against the library's hundred and sixty. The coefficients come from
+`test/fit_ladder_sat.py`, which will not print a fit that misses the bound,
+and `test_dsp.c` pins the curve to that bound and to its shape, so a
+coefficient cannot drift without the suite failing. It saves 403 thousand
+instructions a block, 17% of the block, and it takes the ladder from 28%
+more instructions than the low pass to 5%, and from 48% more time to nothing
 measurable (median difference -0.0%, 95% CI -3.8% to +5.6% over twelve
 interleaved rounds).
+
+Twenty four rather than nineteen because the curve lives in its own file, so
+that the tests can call it, and a call costs a few instructions per sample
+that inlining hid: 20 thousand in the block, 1% of it. That is the price of
+having one copy of the curve that the suite can pin, and it is worth it.
 
 The sampler is 327,680 instructions, four fifths of a read once per voice per
 frame, interpolating 16 bit PCM, and it is now the largest single thing a
@@ -232,7 +240,7 @@ rounds above saved between them.
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
 is 1.07 million cycles. The default patch asks for 1.81 million
 instructions, so 32 voices are 1.7 times over budget, and the ladder and
-sampler patch asks for 2.33 million, which is 2.2 times. Both are before the
+sampler patch asks for 2.35 million, which is 2.2 times. Both are before the
 floating point: 17.5% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 

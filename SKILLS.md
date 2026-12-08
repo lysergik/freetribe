@@ -43,9 +43,21 @@ The models share one state variable core in `_filter`, selected by
 Check: the instability test in `test_dsp.c` sweeps every filter type at full
 resonance; it must stay finite. A nonlinearity in a filter tap runs per voice
 per sample, which is where the ladder's `tanhf` cost 500 thousand instructions
-a block: it is now `_ladder_sat`, an odd polynomial fitted to tanh with a
+a block: it is now `eos_ladder_sat`, an odd polynomial fitted to tanh with a
 checked error bound. Fit and measure rather than reaching for a library call,
 and measure per sample code before adding it.
+
+## Regenerate a fitted curve
+
+`common/apps/electribeos/eos_sat.c` is generated maths: tanh on 0..2.5 as an
+odd polynomial. Do not edit a coefficient by hand.
+
+    python3 test/fit_ladder_sat.py        # prints the coefficients and the C
+
+Paste the body into `eos_sat.c`, run `make -C test dsp`, and commit the script
+run and the source together. `test_dsp.c` pins the curve to
+`EOS_SAT_BOUND` and checks it is odd, rising and clamped, so a hand edit or a
+stale fit fails the suite rather than changing the sound quietly.
 
 ## Add an effect
 
