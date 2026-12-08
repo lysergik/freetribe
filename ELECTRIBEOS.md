@@ -50,8 +50,9 @@ never sends you into a menu for something a knob can reach.
 The CPU half runs FreeRTOS preemptively: `configUSE_PREEMPTION 1`, a 1 kHz
 tick and time slicing on. That was true of the configuration before this
 work and not true of the firmware, because the service tasks were written and
-never created - `knl_main.c` was entirely inside `#if 0` - and the one task
-`main` did create asked for priority 9 while `configMAX_PRIORITIES` was 5, so
+never created - the file that would have created them, `knl_main.c`, was
+entirely inside `#if 0` and has since been removed - and the one task `main`
+did create asked for priority 9 while `configMAX_PRIORITIES` was 5, so
 `xTaskCreate` failed and the scheduler was left with nothing to run. The
 firmware was one thread and would not have started.
 
@@ -77,9 +78,16 @@ Two things follow from preemption and are handled rather than assumed:
   packets and posts a `t_panel_user_event` through `knl_post_user_event`; the
   user task runs the registered callbacks in `knl_user_event_process`. The
   editor's state stays owned by one task, which is what it was written for.
+  The panel task has no receive notification from `dev_mcu` yet - the only
+  caller of the notify path is inside `#if 0` - so it waits on a 4 ms ceiling
+  instead of `portMAX_DELAY`. That is 250 passes a second, about 46 bytes at
+  115200 baud, well inside the FIFO; a real notification would be better and
+  is in `TODO.md`.
 * **FatFS is not reentrant.** `FF_FS_REENTRANT` is 0, so every storage call
   takes the recursive kernel filesystem lock (`knl_fs_lock`) before it
-  touches the volume.
+  touches the volume, and the backend also hands that lock to the storage
+  layer so a whole save is one transaction: without it two tasks saving
+  different slots would share `PAT_nnn.tmp`.
 
 None of this has been compiled for the target or run. The FreeRTOS kernel is
 a submodule that is not checked out here and both cross toolchains are
@@ -93,12 +101,17 @@ Patterns are streamed to `/EOS/PAT_nnn.eospat` through a backend interface, so
 the same code runs against FatFS on the card and against a memory backend in
 the suite.
 
-* **A save is atomic.** It writes `PAT_nnn.tmp`, closes it, and renames it
-  over the real file. A write error or a rename that fails removes the
-  temporary and leaves the previous pattern untouched - the suite checks the
-  old bpm is still there after both kinds of failure. Backends without a
-  rename still work and are simply not atomic, which
-  `eos_storage_is_atomic()` says out loud.
+* **A save replaces, and the replacement can be interrupted.** It writes
+  `PAT_nnn.tmp`, closes it, moves the existing pattern to `PAT_nnn.bak`,
+  renames the temporary over the real name and removes the backup. The order
+  matters twice: `f_rename` returns `FR_EXIST` rather than overwriting, so a
+  direct rename would fail on every save after the first, and every prefix of
+  the sequence leaves either the old pattern, the new one, or a backup that
+  `eos_storage_recover()` turns back into the pattern at mount. The suite
+  models the card's rename - it refuses a populated destination - and checks
+  a second save, a write error, a failed rename, an orphan backup and a stale
+  backup. Backends without a rename still work and are simply not atomic,
+  which `eos_storage_is_atomic()` says out loud.
 * **A full card is refused before the file is touched.** The backend reports
   free bytes (`f_getfree` once, then FatFS caches the count) and a save below
   `EOS_STORAGE_MIN_FREE` returns `EOS_STORAGE_E_NOSPACE`.
@@ -107,7 +120,9 @@ the suite.
 * **The card can come and go.** `eos_storage_fatfs_poll(present)` unmounts
   the volume and drops the open handles when the card is removed and mounts
   again when it returns, so a session outlives a card swap instead of
-  returning `FR_DISK_ERR` until reboot.
+  returning `FR_DISK_ERR` until reboot. The product loop calls
+  `eos_storage_fatfs_poll_present()` once per pass, so it is the slot that is
+  polled, not the volume that is assumed.
 * **Which slots are used** comes from one directory read
   (`eos_storage_pattern_map`), not 250 `f_stat` calls.
 
@@ -132,6 +147,12 @@ naming:
   `IPC_DRIVER_LOCKED` until reboot. A failure now latches `g_failed`, reports
   every queued and in-flight transfer with `IPC_FAILED`, and clears through
   `dev_dsp_ipc_reset()`, which re-arms the peripheral.
+* **A reply that never arrives is the other failure**, and the driver had no
+  answer to it: the caller's callback waited in the in-flight ring until the
+  ring filled and reads started being dropped. `dev_dsp_ipc_abort()` fails
+  everything queued or in flight with `IPC_FAILED` and re-arms the bus, for
+  a task that counts its own timeout. Nothing calls it yet: the DSP state
+  machine's own timeout is the next thing to write.
 
 Both fixes are parsed by `kernel_syntax` and have never run on hardware; the
 register sequence in `per_emifa.c` is unchanged.
@@ -179,7 +200,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-968 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+992 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,

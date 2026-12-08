@@ -40,6 +40,7 @@
 #include "ff.h"
 
 #include "knl_tasks.h"
+#include "dev_sdcard.h"
 
 #include "eos_storage_fatfs.h"
 
@@ -72,6 +73,8 @@ static int _rename(void *ctx, const char *from, const char *to);
 static int _free_space(void *ctx, uint64_t *bytes);
 static int _list(void *ctx, void (*visit)(void *user, const char *name),
                  void *user);
+static void _lock(void *ctx);
+static void _unlock(void *ctx);
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -86,6 +89,8 @@ static const t_eos_storage g_storage = {
     _rename,
     _free_space,
     _list,
+    _lock,
+    _unlock,
 };
 
 /*----- Extern function implementations ------------------------------*/
@@ -124,6 +129,10 @@ int eos_storage_fatfs_mount(void) {
     memset(g_files, 0, sizeof(g_files));
     g_mounted = true;
 
+    /* A save interrupted by a power cut leaves a backup behind: settle it
+     * before anything reads the directory. */
+    (void)eos_storage_recover(&g_storage, NULL);
+
     knl_fs_unlock();
 
     return 0;
@@ -158,6 +167,16 @@ void eos_storage_fatfs_poll(bool present) {
     if (!g_mounted) {
         (void)eos_storage_fatfs_mount();
     }
+}
+
+/**
+ * @brief   Poll the card slot and mount or unmount to match.
+ *
+ * The product loop calls this; nothing else owns the card.
+ */
+void eos_storage_fatfs_poll_present(void) {
+
+    eos_storage_fatfs_poll(dev_sdcard_present());
 }
 
 const t_eos_storage *eos_storage_fatfs(void) {
@@ -350,6 +369,18 @@ static int _free_space(void *ctx, uint64_t *bytes) {
     knl_fs_unlock();
 
     return result;
+}
+
+static void _lock(void *ctx) {
+
+    (void)ctx;
+    knl_fs_lock();
+}
+
+static void _unlock(void *ctx) {
+
+    (void)ctx;
+    knl_fs_unlock();
 }
 
 static int _list(void *ctx, void (*visit)(void *user, const char *name),

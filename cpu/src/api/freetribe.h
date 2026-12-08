@@ -61,8 +61,9 @@ extern "C" {
 #include "svc_midi.h"
 #include "svc_sysex.h"
 #include "svc_system.h"
+#include "svc_panel.h"
 
-#include "knl_main.h"
+#include "knl_tasks.h"
 #include "usr_main.h"
 
 /*----- Macros -------------------------------------------------------*/

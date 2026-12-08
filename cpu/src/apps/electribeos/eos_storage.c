@@ -32,64 +32,55 @@
 
 #include "eos_storage.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_STORAGE_PREFIX "/EOS/PAT_"
+#define EOS_STORAGE_SAMPLE_PREFIX "/EOS/SMP_"
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
     const t_eos_storage *storage;
     t_eos_file *file;
     int status;
-    uint32_t written;
 } t_file_stream;
+
+typedef struct {
+    const t_eos_storage *storage;
+    void *ctx;
+    int status;
+} t_recover;
 
 /*----- Static function prototypes -----------------------------------*/
 
 static int _stream_write(void *ctx, const uint8_t *data, uint32_t length);
 static int _stream_read(void *ctx, uint8_t *data, uint32_t length);
 static void _path(char *buffer, uint32_t size, uint8_t slot,
-                  const char *suffix);
+                  const char *prefix, const char *suffix);
 static int _slot_of_name(const char *name);
 static void _map_visit(void *user, const char *name);
+static void _recover_visit(void *user, const char *name);
 
 /*----- Extern function implementations ------------------------------*/
 
 void eos_storage_path(char *buffer, uint32_t size, uint8_t slot) {
 
-    _path(buffer, size, slot, EOS_PATTERN_FILE_EXT);
+    _path(buffer, size, slot, EOS_STORAGE_PREFIX, EOS_PATTERN_FILE_EXT);
 }
 
 void eos_storage_temp_path(char *buffer, uint32_t size, uint8_t slot) {
 
-    _path(buffer, size, slot, ".tmp");
+    _path(buffer, size, slot, EOS_STORAGE_PREFIX, ".tmp");
+}
+
+void eos_storage_backup_path(char *buffer, uint32_t size, uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_PREFIX, ".bak");
 }
 
 void eos_storage_sample_path(char *buffer, uint32_t size, uint8_t slot) {
 
-    static const char prefix[] = "/EOS/SMP_";
-    uint32_t i = 0;
-    uint8_t digits[3];
-
-    if ((buffer == NULL) || (size == 0)) {
-        return;
-    }
-
-    digits[0] = (uint8_t)((slot / 100) % 10);
-    digits[1] = (uint8_t)((slot / 10) % 10);
-    digits[2] = (uint8_t)(slot % 10);
-
-    while ((prefix[i] != '\0') && ((i + 1) < size)) {
-        buffer[i] = prefix[i];
-        i++;
-    }
-
-    for (uint32_t d = 0; (d < 3) && ((i + 1) < size); d++) {
-        buffer[i++] = (char)('0' + digits[d]);
-    }
-
-    for (uint32_t s = 0; (".wav"[s] != '\0') && ((i + 1) < size); s++) {
-        buffer[i++] = ".wav"[s];
-    }
-
-    buffer[i] = '\0';
+    _path(buffer, size, slot, EOS_STORAGE_SAMPLE_PREFIX, ".wav");
 }
 
 bool eos_storage_is_atomic(const t_eos_storage *storage) {
@@ -123,9 +114,11 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
     t_file_stream stream;
     char path[EOS_STORAGE_PATH_LEN];
     char temp[EOS_STORAGE_PATH_LEN];
+    char backup[EOS_STORAGE_PATH_LEN];
     const char *target;
     uint64_t free_bytes;
     bool atomic;
+    bool had_old = false;
     int result;
 
     if ((storage == NULL) || (storage->open == NULL) ||
@@ -153,12 +146,20 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
         target = path;
     }
 
+    /* One save is one transaction: without this, two tasks saving different
+     * slots would share PAT_007.tmp and neither would be atomic. */
+    if (storage->lock != NULL) {
+        storage->lock(ctx);
+    }
+
     stream.storage = storage;
     stream.file = storage->open(ctx, target, true);
     stream.status = 0;
-    stream.written = 0;
 
     if (stream.file == NULL) {
+        if (storage->unlock != NULL) {
+            storage->unlock(ctx);
+        }
         return EOS_STORAGE_E_OPEN;
     }
 
@@ -176,20 +177,58 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
         if (atomic && (storage->remove != NULL)) {
             (void)storage->remove(ctx, temp);
         }
+        if (storage->unlock != NULL) {
+            storage->unlock(ctx);
+        }
         return result;
     }
 
     if (atomic) {
 
-        /* The new file is complete and closed; the rename is the commit.
-         * If it fails the old pattern is still there and the temporary is
-         * cleaned up. */
+        /* f_rename refuses to overwrite (FR_EXIST), so the old file has to
+         * move aside first. The order leaves a recoverable state at every
+         * point: if the power goes after the backup rename the backup is the
+         * pattern; if it goes after the second rename both exist and the
+         * backup is stale. eos_storage_recover() sorts out either. */
+        eos_storage_backup_path(backup, sizeof(backup), slot);
+
+        if ((storage->exists != NULL) && storage->exists(ctx, path)) {
+
+            if (storage->rename(ctx, path, backup) != 0) {
+                (void)storage->remove(ctx, temp);
+                if (storage->unlock != NULL) {
+                    storage->unlock(ctx);
+                }
+                return EOS_STORAGE_E_IO;
+            }
+
+            had_old = true;
+        }
+
         if (storage->rename(ctx, temp, path) != 0) {
+
+            if (had_old) {
+                (void)storage->rename(ctx, backup, path);
+            }
+
             if (storage->remove != NULL) {
                 (void)storage->remove(ctx, temp);
             }
+
+            if (storage->unlock != NULL) {
+                storage->unlock(ctx);
+            }
+
             return EOS_STORAGE_E_IO;
         }
+
+        if (had_old && (storage->remove != NULL)) {
+            (void)storage->remove(ctx, backup);
+        }
+    }
+
+    if (storage->unlock != NULL) {
+        storage->unlock(ctx);
     }
 
     return EOS_STORAGE_OK;
@@ -213,7 +252,6 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
     stream.storage = storage;
     stream.file = storage->open(ctx, path, false);
     stream.status = 0;
-    stream.written = 0;
 
     if (stream.file == NULL) {
         return EOS_STORAGE_E_OPEN;
@@ -280,16 +318,38 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                                                       : EOS_STORAGE_E_IO;
 }
 
+int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
+
+    t_recover state;
+
+    if ((storage == NULL) || (storage->list == NULL) ||
+        (storage->rename == NULL) || (storage->remove == NULL) ||
+        (storage->exists == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    state.storage = storage;
+    state.ctx = ctx;
+    state.status = 0;
+
+    if (storage->list(ctx, _recover_visit, &state) != 0) {
+        return EOS_STORAGE_E_IO;
+    }
+
+    return state.status;
+}
+
 /*----- Static function implementations ------------------------------*/
 
 static void _path(char *buffer, uint32_t size, uint8_t slot,
-                  const char *suffix) {
+                  const char *prefix, const char *suffix) {
 
-    static const char prefix[] = "/EOS/PAT_";
     uint32_t i = 0;
+    uint32_t p;
     uint8_t digits[3];
 
-    if ((buffer == NULL) || (size == 0) || (suffix == NULL)) {
+    if ((buffer == NULL) || (size == 0) || (prefix == NULL) ||
+        (suffix == NULL)) {
         return;
     }
 
@@ -297,9 +357,8 @@ static void _path(char *buffer, uint32_t size, uint8_t slot,
     digits[1] = (uint8_t)((slot / 10) % 10);
     digits[2] = (uint8_t)(slot % 10);
 
-    while ((prefix[i] != '\0') && ((i + 1) < size)) {
-        buffer[i] = prefix[i];
-        i++;
+    for (p = 0; (prefix[p] != '\0') && ((i + 1) < size); p++) {
+        buffer[i++] = prefix[p];
     }
 
     for (uint32_t d = 0; (d < 3) && ((i + 1) < size); d++) {
@@ -358,6 +417,61 @@ static void _map_visit(void *user, const char *name) {
     map[slot >> 3] |= (uint8_t)(1u << (slot & 7u));
 }
 
+/**
+ * @brief   Repair one "PAT_nnn.bak" the save sequence left behind.
+ *
+ * If the pattern is there the backup is stale; if it is not, the backup is
+ * the only copy and takes the pattern's name.
+ */
+static void _recover_visit(void *user, const char *name) {
+
+    t_recover *state = (t_recover *)user;
+    char path[EOS_STORAGE_PATH_LEN];
+    char backup[EOS_STORAGE_PATH_LEN];
+    int slot;
+
+    if ((name == NULL) || (state == NULL)) {
+        return;
+    }
+
+    /* Only the exact "PAT_007.bak" the saver writes: eleven characters. */
+    if (strlen(name) != 11) {
+        return;
+    }
+
+    if ((strncmp(name, "PAT_", 4) != 0) || (strcmp(&name[7], ".bak") != 0)) {
+        return;
+    }
+
+    if ((name[4] < '0') || (name[4] > '9') ||
+        (name[5] < '0') || (name[5] > '9') ||
+        (name[6] < '0') || (name[6] > '9')) {
+        return;
+    }
+
+    slot = ((name[4] - '0') * 100) + ((name[5] - '0') * 10) + (name[6] - '0');
+
+    if (slot >= EOS_STORAGE_PATTERN_SLOTS) {
+        return;
+    }
+
+    eos_storage_path(path, sizeof(path), (uint8_t)slot);
+    eos_storage_backup_path(backup, sizeof(backup), (uint8_t)slot);
+
+    if (!state->storage->exists(state->ctx, path)) {
+
+        if (state->storage->rename(state->ctx, backup, path) != 0) {
+            state->status = EOS_STORAGE_E_IO;
+        }
+
+        return;
+    }
+
+    if (state->storage->remove(state->ctx, backup) != 0) {
+        state->status = EOS_STORAGE_E_IO;
+    }
+}
+
 static int _stream_write(void *ctx, const uint8_t *data, uint32_t length) {
 
     t_file_stream *stream = (t_file_stream *)ctx;
@@ -370,8 +484,6 @@ static int _stream_write(void *ctx, const uint8_t *data, uint32_t length) {
         stream->status = -1;
         return -1;
     }
-
-    stream->written += length;
 
     return 0;
 }

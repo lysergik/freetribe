@@ -117,6 +117,7 @@ syntax:
 KERNEL_INCLUDES := -Istubs/freertos \
                    -I../common \
                    -I../common/apps/electribeos \
+                   -I../cpu/src/apps/electribeos \
                    -I../cpu/src/api \
                    -I../cpu/src/kernel \
                    -I../cpu/src/kernel/device \
@@ -126,14 +127,18 @@ KERNEL_INCLUDES := -Istubs/freertos \
                    -I../cpu/src/user \
                    -I../cpu/src/resources \
                    -I../cpu/lib \
-                   -I../cpu/lib/FatFS
+                   -I../cpu/lib/FatFS \
+                   -I../cpu/src/bootloader
 
 KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/knl_tasks.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
                   ../cpu/src/kernel/service/svc_dsp.c \
                   ../cpu/src/kernel/service/svc_panel.c \
-                  ../cpu/src/user/usr_main.c
+                  ../cpu/src/user/usr_main.c \
+                  ../cpu/src/api/freetribe.c \
+                  ../cpu/src/apps/electribeos/eos_storage_fatfs.c \
+                  ../cpu/src/apps/electribeos/electribeos.c
 
 kernel_syntax:
 	@for f in $(KERNEL_SOURCES); do \

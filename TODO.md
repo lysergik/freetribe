@@ -10,6 +10,7 @@ No release or "firmware ready" claim holds until each of these has recorded
 evidence, because nothing in this repository has run on an Electribe 2.
 
 - [ ] The cross build links: `./build.sh firmware` produces both images.
+      It cannot today: the `ft_*` API layer is still `#if 0` (item 0).
 - [ ] The kernel boots and the DSP completes its start up handshake.
 - [ ] A pattern plays with no dropout at 48 kHz, with the clock and the cycle
       cost measured rather than assumed.
@@ -19,6 +20,20 @@ evidence, because nothing in this repository has run on an Electribe 2.
 
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
+
+## 0. Make the firmware link
+
+`cpu/src/api/freetribe.c` defines `ft_init()` and nothing else: the body that
+implements `ft_register_panel_callback`, `ft_set_led`, `ft_print`, the MIDI
+and the DSP calls is inside `#if 0`, written against a
+`midi_register_event_handler()` that `svc_midi` no longer has. The ElectribeOS
+app calls those symbols, so no amount of kernel or storage work can produce an
+image until this is done, and `kernel_syntax` parses the file without seeing
+the disabled block.
+
+Done when `ft_*` is implemented against the services as they are, MIDI events
+reach the app through `knl_post_user_event` the way panel events already do,
+and `./build.sh firmware` links.
 
 ## 1. Take the float arithmetic down
 
@@ -58,6 +73,8 @@ been timed. `./build.sh firmware` produces `build/kernel/kernel.bin` and
 
 The task plane is part of this: `knl_tasks.c` starts the panel, display and
 DSP tasks and `usr_main` pumps the events they post, and none of it has run.
+The panel task polls on a 4 ms ceiling because `dev_mcu` raises no receive
+notification; replacing that with a notification is part of the same boot.
 The first boot log should say whether the scheduler starts at all, whether the
 startup task deletes itself cleanly, and whether the panel task's packets
 arrive in the user task.
@@ -83,14 +100,28 @@ the block size and the write pattern are all unknown.
 Done when a pattern saves, loads and survives a power cycle on hardware, and
 a WAV imports.
 
-## 6. MIDI and USB
+## 6. MIDI, and the card over USB
 
 The USB stack and the MIDI parser exist in the kernel; nothing drives them
 from the sequencer yet, and thread stack depths on the ARM side were chosen
-without a measurement of the deepest call path.
+without a measurement of the deepest call path. `svc_usb.c` is three stubs
+that return `false` (`svc_usb_ready`, `svc_usb_mounted`,
+`svc_usb_init_failed`) and the task it describes is never created, so the
+"filesystem through USB" the user asked for does not exist at all.
 
-Done when notes arrive from a controller into the live ring, and the stack
-watermarks have been read out.
+It is two jobs, and they are different: USB MIDI is the device class the
+panel already speaks, and a mass storage class export is a second way to
+reach the same FatFS volume. For the second, the shape is: TinyUSB's MSC
+device class over the bootloader's controller, a read/write window into the
+card's sectors that takes `knl_fs_lock` for the length of a transfer, and
+FatFS unmounted from the kernel side while the host owns it - two writers on
+one FAT volume corrupt it, which is why this has to be a mode the user
+enters, not a background service. A second `FATFS` object mounted on the USB
+volume is *not* the design.
+
+Done when a host mounts the card while the ElectribeOS is in USB mode, writes
+a WAV, and the ElectribeOS sees it after leaving USB mode; and notes arrive
+from a controller into the live ring with the stack watermarks read out.
 
 ## 7. Sample streaming
 

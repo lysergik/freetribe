@@ -159,6 +159,9 @@ void app_run(void) {
 
     _publish_all();
 
+    /* Card in, card out: settles the volume the rest of the loop uses. */
+    eos_storage_fatfs_poll_present();
+
     state = eos_publish_playhead(&g_publish);
 
     if (state != 0) {

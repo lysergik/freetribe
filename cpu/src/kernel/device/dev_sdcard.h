@@ -46,6 +46,9 @@ extern "C" {
 #include <stdbool.h>
 #include <stdint.h>
 
+/* u32 in this board's vocabulary; the driver and FatFS both use it. */
+#include "ft_types.h"
+
 /*----- Macros -------------------------------------------------------*/
 
 /*----- Typedefs -----------------------------------------------------*/

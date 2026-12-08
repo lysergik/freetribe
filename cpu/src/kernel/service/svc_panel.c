@@ -138,7 +138,11 @@ void svc_panel_task(void *param)
 	while (true) {
 		svc_panel_process();
 #ifdef FREETRIBE_FREERTOS
-		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		/* dev_mcu does not raise a notification on RX yet (see the #if 0
+		 * above), so waiting on one would park this task for good after a
+		 * single pass. A 4 ms ceiling is 250 passes a second: at 115200
+		 * baud that is about 46 bytes per pass, well inside the FIFO. */
+		(void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(4));
 #endif
 	}
 }

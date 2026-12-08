@@ -54,14 +54,18 @@ under the terms of the GNU Affero General Public License as published by
 
 /*--------------------------------------------------------------------*/
 
-extern u32
-
-void ft_init()
+/**
+ * @note    This is all the API layer currently provides. The block below is
+ *          disabled: it registers MIDI handlers through
+ *          midi_register_event_handler(), which svc_midi does not have any
+ *          more, and the ElectribeOS app calls ft_* symbols that only that
+ *          block defines, so the firmware does not link until the block is
+ *          brought back. See TODO.md.
+ */
+void ft_init(void)
 {
 
 }
-
-
 
 #if 0
 /*----- Macros -------------------------------------------------------*/

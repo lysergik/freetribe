@@ -83,6 +83,9 @@ typedef struct {
     /** Optional: call `visit` for every file in the storage directory. */
     int (*list)(void *ctx, void (*visit)(void *user, const char *name),
                 void *user);
+    /** Optional: hold the medium for a whole transaction. Both or neither. */
+    void (*lock)(void *ctx);
+    void (*unlock)(void *ctx);
 } t_eos_storage;
 
 /** What a storage call returns. Negative on failure, as before, but named. */
@@ -106,6 +109,9 @@ void eos_storage_path(char *buffer, uint32_t size, uint8_t slot);
 
 /** Path the temporary a save writes before renaming it into place. */
 void eos_storage_temp_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** Path the previous pattern is moved to while a new one takes its place. */
+void eos_storage_backup_path(char *buffer, uint32_t size, uint8_t slot);
 
 /** Path of a sample source WAV, e.g. "/EOS/SMP_007.wav". */
 void eos_storage_sample_path(char *buffer, uint32_t size, uint8_t slot);
@@ -135,6 +141,20 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
  */
 int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                             uint8_t *map, size_t bytes);
+
+/**
+ * @brief   Finish or undo a save that a power cut interrupted.
+ *
+ * A save moves the old file to `PAT_nnn.bak`, renames the temporary over the
+ * real name and then removes the backup. If the power goes between those
+ * steps, the slot is left with a backup and no pattern, or with both. This
+ * walks the directory once and repairs what it finds: a backup with no
+ * pattern takes its place, a backup beside a pattern is stale and goes.
+ *
+ * Returns EOS_STORAGE_OK, EOS_STORAGE_E_ARG when the backend cannot list,
+ * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read.
+ */
+int eos_storage_recover(const t_eos_storage *storage, void *ctx);
 
 /*----- End of file --------------------------------------------------*/
 

@@ -118,6 +118,14 @@ bool dev_dsp_ipc_failed(void);
  */
 bool dev_dsp_ipc_reset(void);
 
+/**
+ * @brief   Fail every queued and in-flight transfer, then re-arm the bus.
+ *
+ * For a response that never came: callbacks run with IPC_FAILED instead of
+ * waiting forever. Returns the number of transfers failed.
+ */
+u32 dev_dsp_ipc_abort(void);
+
 #ifdef __cplusplus
 }
 #endif

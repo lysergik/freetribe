@@ -499,6 +499,42 @@ bool dev_dsp_ipc_failed(void)
 	return g_failed;
 }
 
+/**
+ * @brief   Fail every transfer in flight and re-arm the bus.
+ *
+ * dev_dsp_ipc_failed() only says the bus is broken. A response that simply
+ * never arrives is the other failure: the caller's callback would sit in the
+ * inflight ring and the ring would fill until reads start being dropped. A
+ * task that counts its own timeout calls this, gets its callbacks with
+ * IPC_FAILED, and can carry on with a clean channel.
+ */
+u32 dev_dsp_ipc_abort(void)
+{
+	t_transfer tx;
+	t_completion done;
+	u32 failed = 0;
+
+	while (RING_BUFFER_OK == ring_buffer_get(&g_inflight_rbd, &tx)) {
+		_complete(tx.callback, tx.user_ctx, IPC_FAILED);
+		failed++;
+	}
+
+	while (RING_BUFFER_OK == ring_buffer_get(&g_done_rbd, &done)) {
+		if (done.callback)
+			done.callback(done.user_ctx, IPC_FAILED);
+		failed++;
+	}
+
+	g_tx_in_progress = false;
+
+	per_emifa_init(&_on_idle,
+	               &_on_hostwr_done,
+	               &_on_hostrd_done,
+	               &_on_error);
+
+	return failed;
+}
+
 bool dev_dsp_ipc_reset(void)
 {
 	if (!g_failed)

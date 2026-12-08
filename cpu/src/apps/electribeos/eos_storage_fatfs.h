@@ -49,6 +49,9 @@ int eos_storage_fatfs_mount(void);
  */
 void eos_storage_fatfs_poll(bool present);
 
+/** Poll dev_sdcard_present() and mount or unmount to match. */
+void eos_storage_fatfs_poll_present(void);
+
 const t_eos_storage *eos_storage_fatfs(void);
 
 /*----- End of file --------------------------------------------------*/

@@ -1050,7 +1050,8 @@ static void test_sync(void) {
 
 #define TEST_RAM_PATTERN_SLOTS 250
 #define TEST_RAM_STAGING TEST_RAM_PATTERN_SLOTS
-#define TEST_RAM_SLOTS (TEST_RAM_PATTERN_SLOTS + 1)
+#define TEST_RAM_BACKUP (TEST_RAM_PATTERN_SLOTS + 1)
+#define TEST_RAM_SLOTS (TEST_RAM_PATTERN_SLOTS + 2)
 #define TEST_RAM_SIZE (96 * 1024)
 
 struct t_eos_file {
@@ -1071,7 +1072,11 @@ static uint64_t g_ram_free = 8u * 1024u * 1024u;
 static int g_ram_write_budget = -1;
 static bool g_ram_rename_fails;
 
-/* "/EOS/PAT_007.eospat" or "/EOS/PAT_007.tmp": a temporary goes to staging. */
+/* Which slot the single backup file belongs to, for the directory listing. */
+static int g_ram_bak_for = -1;
+
+/* "/EOS/PAT_007.eospat", "...tmp" or "...bak": temporaries and backups
+ * get their own slots so a listing can report them. */
 static uint8_t _ram_slot_of(const char *path) {
 
     const char *name = strrchr(path, '/');
@@ -1082,7 +1087,15 @@ static uint8_t _ram_slot_of(const char *path) {
     slot = (uint8_t)(((name[4] - '0') * 100) + ((name[5] - '0') * 10) +
                      (name[6] - '0'));
 
-    return (strstr(name, ".tmp") != NULL) ? TEST_RAM_STAGING : slot;
+    if (strstr(name, ".tmp") != NULL) {
+        return TEST_RAM_STAGING;
+    }
+
+    if (strstr(name, ".bak") != NULL) {
+        return TEST_RAM_BACKUP;
+    }
+
+    return slot;
 }
 
 static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
@@ -1168,6 +1181,10 @@ static int _ram_remove(void *ctx, const char *path) {
     g_ram[slot].used = false;
     g_ram[slot].length = 0;
 
+    if (slot == TEST_RAM_BACKUP) {
+        g_ram_bak_for = -1;
+    }
+
     return 0;
 }
 
@@ -1180,6 +1197,21 @@ static int _ram_rename(void *ctx, const char *from, const char *to) {
 
     if (g_ram_rename_fails || !g_ram[src].used) {
         return -1;
+    }
+
+    /* f_rename returns FR_EXIST rather than replacing: the storage layer
+     * moves the old file aside first, and this backend has to be as strict
+     * as the card or the tests would prove nothing. */
+    if (g_ram[dst].used && (src != dst)) {
+        return -1;
+    }
+
+    /* Remember which pattern the backup belongs to so a listing can name
+     * it, and forget it once the backup itself moves or goes. */
+    if (dst == TEST_RAM_BACKUP) {
+        g_ram_bak_for = (int)src;
+    } else if (src == TEST_RAM_BACKUP) {
+        g_ram_bak_for = -1;
     }
 
     memcpy(&g_ram[dst], &g_ram[src], sizeof(g_ram[0]));
@@ -1217,6 +1249,12 @@ static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
         visit(user, name);
     }
 
+    if (g_ram[TEST_RAM_BACKUP].used && (g_ram_bak_for >= 0)) {
+
+        snprintf(name, sizeof(name), "PAT_%03d.bak", g_ram_bak_for);
+        visit(user, name);
+    }
+
     return 0;
 }
 
@@ -1235,6 +1273,8 @@ static void test_storage(void) {
         _ram_rename,
         _ram_free_space,
         _ram_list,
+        NULL,
+        NULL,
     };
     /* The shape every backend had before rename existed: it still works,
      * it just cannot save atomically. */
@@ -1242,6 +1282,7 @@ static void test_storage(void) {
         "plain", _ram_open, _ram_read, _ram_write,
         _ram_close, _ram_exists, _ram_remove,
         NULL, NULL, NULL,
+        NULL, NULL,
     };
 
     eos_patch_defaults(&saved);
@@ -1331,6 +1372,79 @@ static void test_storage(void) {
         check(eos_storage_load_pattern(&storage, 0, 9, &loaded) == 0,
               "the old pattern still loads after rename failure", __LINE__);
         check(loaded.bpm == 143, "and it is still the old one", __LINE__);
+    }
+
+    /* Saving over a slot that already exists: f_rename refuses to replace,
+     * so the save has to move the old file aside first. */
+    {
+        t_eos_pattern newer;
+
+        check(eos_storage_save_pattern(&storage, 0, 13, &saved) == 0,
+              "slot 13 saves", __LINE__);
+
+        eos_patch_defaults(&newer);
+        newer.bpm = 81;
+
+        check(eos_storage_save_pattern(&storage, 0, 13, &newer) == 0,
+              "a save replaces an existing pattern", __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 13, &loaded) == 0,
+              "the replaced pattern loads", __LINE__);
+        check(loaded.bpm == 81, "the new pattern is on the card", __LINE__);
+        check(!g_ram[TEST_RAM_BACKUP].used, "the backup is removed", __LINE__);
+        check(!g_ram[TEST_RAM_STAGING].used, "no temporary is left", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 13) == 0,
+              "slot 13 cleans up", __LINE__);
+    }
+
+    /* Power cut between moving the old pattern aside and renaming the new
+     * one in: only a backup is left, and recovery restores it. */
+    {
+        check(eos_storage_save_pattern(&storage, 0, 11, &saved) == 0,
+              "slot 11 saves", __LINE__);
+        check(_ram_rename(0, "/EOS/PAT_011.eospat", "/EOS/PAT_011.bak") == 0,
+              "an interrupted save leaves a backup", __LINE__);
+        check(!eos_storage_has_pattern(&storage, 0, 11),
+              "the pattern is missing", __LINE__);
+
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery runs", __LINE__);
+        check(eos_storage_has_pattern(&storage, 0, 11),
+              "the backup is the pattern again", __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 11, &loaded) == 0,
+              "the recovered pattern loads", __LINE__);
+        check(loaded.bpm == 143, "and it is the old one", __LINE__);
+        check(!g_ram[TEST_RAM_BACKUP].used, "the backup is consumed", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 11) == 0,
+              "slot 11 cleans up", __LINE__);
+    }
+
+    /* A backup beside a live pattern is stale: the pattern won, the backup
+     * goes. */
+    {
+        check(eos_storage_save_pattern(&storage, 0, 12, &saved) == 0,
+              "slot 12 saves", __LINE__);
+        check(_ram_rename(0, "/EOS/PAT_012.eospat", "/EOS/PAT_012.bak") == 0,
+              "a stale backup is staged", __LINE__);
+        check(eos_storage_save_pattern(&storage, 0, 12, &saved) == 0,
+              "slot 12 saves again", __LINE__);
+        check(g_ram[TEST_RAM_BACKUP].used, "the stale backup is still there",
+              __LINE__);
+
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery runs again", __LINE__);
+        check(eos_storage_has_pattern(&storage, 0, 12),
+              "the live pattern survives", __LINE__);
+        check(!g_ram[TEST_RAM_BACKUP].used, "the stale backup is removed",
+              __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 12) == 0,
+              "slot 12 cleans up", __LINE__);
     }
 
     /* A card with no room is refused before anything is written. */
