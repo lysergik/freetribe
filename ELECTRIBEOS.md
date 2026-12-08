@@ -195,15 +195,47 @@ measurements.**
   integer code roughly manages on a Blackfin, but again nobody has measured
   it on this board.
 
-With those two assumptions a frame is 8,333 cycles and a 128 frame block is
-1.07 million cycles. The engine asks for 1.81 million instructions, so 32
-voices are 1.7 times over budget, and that is before the floating point:
-17.5% of those instructions are float on a core with no FPU, where each one
-is several cycles of library code rather than one.
+### What a patch costs, not just the default one
+
+The figures above are the default patch: low pass filter, three oscillators,
+an insert effect on every part. That is the floor, not the ceiling, and the
+benchmark can now put the two most expensive things a patch can ask for back
+into it. `BENCH_FILTER` picks any of the seven filter models and
+`BENCH_SAMPLE=1` turns oscillator 1 into the sampler, fed half a second of
+PCM published the way the CPU publishes it.
+
+| 32 voices | instructions | CPU time | against the default |
+| --- | --- | --- | --- |
+| low pass, three oscillators | 1,810,611 | 230.1 µs | - |
+| ladder filter | 2,310,264 | 340.8 µs | +28% instructions, +48% time |
+| low pass, sampler on oscillator 1 | 2,247,627 | 287.8 µs | +24%, +25% |
+| ladder and sampler | 2,748,648 | 384.7 µs | +52%, +67% |
+
+The ladder is the surprise and it is one line: `tanhf` on the filter's
+output, once per voice per sample. That is 4,096 calls in a block, 500
+thousand instructions, an eighth of the whole block, for a saturator whose
+input is already bounded to about 1.5 and which therefore does not need to
+be exact. The sampler is 327,680 instructions, four fifths of a read once
+per voice per frame, interpolating 16 bit PCM.
+
+Both are worth more than everything the three rounds of optimisation above
+saved, which is the argument for measuring the worst case and not the
+friendliest one.
+
+### Does it fit
+
+With the two assumptions above a frame is 8,333 cycles and a 128 frame block
+is 1.07 million cycles. The default patch asks for 1.81 million
+instructions, so 32 voices are 1.7 times over budget, and the ladder and
+sampler patch asks for 2.75 million, which is 2.6 times. Both are before the
+floating point: 17.5% of the default block is float on a core with no FPU,
+where each one is several cycles of library code rather than one.
 
 At one instruction per cycle the budget covers (1.07 million - 285 thousand
-fixed) / 47.7 thousand a voice, about sixteen voices, against eight and a
-half at the start. That model flatters the engine, because it prices a float
+fixed) / 47.7 thousand a voice, about sixteen voices on the default patch and
+about ten on the ladder and sampler one, against eight and a half at the
+start. Ten is the number to plan against until the ladder's saturator is
+cheap. That model flatters the engine, because it prices a float
 multiply the same as an integer one: at even five cycles a float operation
 the 330,000 float operations in a block are 1.65 million cycles by
 themselves. Eight to twelve is still the honest range, and getting 32 needs

@@ -71,6 +71,12 @@ costs far more than its instructions):
 
     BENCH_VOICES=32 BENCH_BLOCKS=6000 ./test/bench_dsp
 
+The default patch is the friendly one. `BENCH_FILTER` takes any of the seven
+models (`lp hp bp notch ladder acid comb`) and `BENCH_SAMPLE=1` puts the
+sampler on oscillator 1, which is worth a quarter of a block on its own; the
+ladder is worth another quarter. Measure the variant a patch would actually
+use, and the ladder and sampler one if the change touches either.
+
 Compare two builds by building both and alternating runs, pinned to a core,
 comparing process CPU time (`cpu_ns_block`), not elapsed: `ELECTRIBEOS.md`
 has the method and the intervals that came out of it. Report an interval, or

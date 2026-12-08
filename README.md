@@ -131,8 +131,13 @@ exponential every eight frames. Library calls per block went from 20,672 to
 704. That is still 1.7 times the 1.07 million cycle budget, and both halves
 of that budget are assumptions (a 400 MHz clock and one instruction per
 cycle) that only the board can confirm; neither prices the float arithmetic
-on a core with no FPU, which is now 17.5% of the block. The voice count the
-hardware can plausibly run is eight to twelve, not 32.
+on a core with no FPU, which is now 17.5% of the block.
+
+And 1.81 million is the default patch, not the worst one: with the ladder
+filter and the sampler on, the benchmark now measures 2.75 million, 2.6 times
+the budget, because the ladder saturates with a `tanhf` per voice per sample.
+The voice count the hardware can plausibly run is about ten on that patch and
+sixteen on the default, not 32.
 
 One of those changes did not pay off in time, and the documents say so: timed
 against each other on this host, the sine table is worth nothing measurable

@@ -4,16 +4,28 @@ In the order they should be done. Each item says why it is here and what
 makes it done; a number without a measurement behind it does not belong in
 this file.
 
-## 1. Measure the load the benchmark does not cover
+## 1. Take `tanhf` out of the ladder filter
 
-The 1.81 million instruction figure is the default patch: low pass filter,
-insert effect on every part, hall on the master, no samples. Two paths are
-therefore unpriced: the ladder filter's `tanhf` runs once per voice per
-sample (`_filter`, `EOS_FILTER_LADDER`), and sample playback goes through the
-bank. Measure before optimizing either.
+`BENCH_FILTER=ladder` costs 500 thousand instructions a block at 32 voices,
+more than every optimisation in this repository has saved put together, and
+all of it is `tanhf(voice->low * 1.5f)` once per voice per sample in
+`_filter`. The input is bounded to about 1.5, so it does not need a library
+accurate saturator: a rational approximation or the usual clipped cubic is
+enough at 24 bit, and a table with interpolation is the fallback.
 
-Done when `test/bench_dsp.c` can select the filter type and a sample layer,
-and `ELECTRIBEOS.md` has a row for each.
+Done when `BENCH_FILTER=ladder` is within a few percent of the low pass
+patch, the render tests still pass, and a spectrum check shows no harmonics
+where the saturation curve is smooth.
+
+## 2. Make the sampler read cheaper
+
+`BENCH_SAMPLE=1` costs 327,680 instructions a block: 80 per voice per frame,
+inside `eos_sample_bank_read_range`. The interpolation is float and the
+position is a float, which is the expensive part on a core with no FPU. A
+16.16 fixed point position and a fixed point linear interpolation would do
+the same job in a fraction of the work.
+
+Done when the read is under 30 instructions, measured the same way.
 
 ## 2. Take the float arithmetic down
 
