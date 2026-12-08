@@ -539,6 +539,9 @@ static void test_ui(void) {
         check(ui.perform_mod, "touch scale arms the performance controls",
               __LINE__);
 
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(leds.touch_led, "the lit key shows the mode is on", __LINE__);
+
         check(eos_ui_perform_knob(&ui, 0, 255), "knob one is the wheel",
               __LINE__);
         check(ui.modwheel == 127, "a fully turned knob is 127", __LINE__);
@@ -555,6 +558,10 @@ static void test_ui(void) {
         eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
         check(!ui.perform_mod, "touch scale puts the knobs back", __LINE__);
 
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(!leds.touch_led, "the key goes dark with the mode off",
+              __LINE__);
+
         check(!eos_ui_perform_knob(NULL, 0, 100),
               "no panel state means no control", __LINE__);
 
@@ -564,6 +571,10 @@ static void test_ui(void) {
         eos_ui_button(&ui, &pattern, EOS_BTN_TOUCH_SCALE, true);
         check(ui.fill_edit && !ui.perform_mod,
               "the sequencer keeps fill marking", __LINE__);
+
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(!leds.touch_led, "fill marking does not light the key",
+              __LINE__);
         ui.fill_edit = false;
 
         ui.layer = EOS_LAYER_PERFORM;
@@ -3096,10 +3107,32 @@ static void test_display(void) {
         check(strcmp(line, "CHARS PAGE 3") == 0,
               "the third character page reads as three", __LINE__);
 
+        eos_display_perf_title(line);
+        check(strcmp(line, "TOUCH CTL ON") == 0,
+              "the performance screen says the controls are on", __LINE__);
+
+        eos_display_perf_line(line, 0, 127);
+        check(strcmp(line, "1 MOD WHEEL 127") == 0,
+              "the first knob is named and shown at its peak", __LINE__);
+
+        eos_display_perf_line(line, 1, 0);
+        check(strcmp(line, "2 AFTERTOUCH 0") == 0,
+              "the second knob is named at zero", __LINE__);
+
+        eos_display_perf_line(line, 1, 64);
+        check(strcmp(line, "2 AFTERTOUCH 64") == 0,
+              "aftertouch reads its value", __LINE__);
+
+        check(strlen(line) <= EOS_DISPLAY_COLS,
+              "the performance lines fit the panel", __LINE__);
+
         /* A missing buffer is ignored, not written through. */
         eos_display_scene_title(NULL, 0);
         eos_display_scene_name(NULL, "X", true);
         eos_display_chars_title(NULL, 0);
+        eos_display_perf_title(NULL);
+        eos_display_perf_line(NULL, 1, 0);
+        eos_display_perf_line(NULL, 0, 127);
 
         /* The composed lines are what the panel draws: the header fills
          * the first six cells and nothing after them. */

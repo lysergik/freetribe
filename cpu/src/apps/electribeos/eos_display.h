@@ -82,6 +82,17 @@ void eos_display_scene_name(char *line, const char *name, bool editing);
 /** "CHARS PAGE n", the character page the pads type from. */
 void eos_display_chars_title(char *line, uint8_t page);
 
+/** "TOUCH CTL ON", the header of the performance control screen. */
+void eos_display_perf_title(char *line);
+
+/**
+ * @brief   "1 MOD WHEEL nnn" or "2 AFTERTOUCH nnn".
+ *
+ * @param[in] knob  0 for the first knob, 1 for the second.
+ * @param[in] value 0..127, the value the DSP is sent.
+ */
+void eos_display_perf_line(char *line, uint8_t knob, uint8_t value);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_DISPLAY_H */

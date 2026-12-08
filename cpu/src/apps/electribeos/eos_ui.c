@@ -1034,6 +1034,10 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
     memset(leds, 0, sizeof(*leds));
     leds->layer_led = _layer_button(ui->layer);
 
+    /* The key stays lit while it has taken the first two knobs, so the mode
+     * is visible before a knob is turned. */
+    leds->touch_led = ui->perform_mod;
+
     if (ui->layer == EOS_LAYER_PATTERN) {
 
         for (pad = 0; pad < EOS_PAD_COUNT; pad++) {

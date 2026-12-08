@@ -141,6 +141,31 @@ void eos_display_chars_title(char *line, uint8_t page) {
     line[pos] = '\0';
 }
 
+void eos_display_perf_title(char *line) {
+
+    uint8_t pos;
+
+    if (line == NULL) {
+        return;
+    }
+
+    pos = _append_text(line, 0, "TOUCH CTL ON");
+    line[pos] = '\0';
+}
+
+void eos_display_perf_line(char *line, uint8_t knob, uint8_t value) {
+
+    uint8_t pos;
+
+    if (line == NULL) {
+        return;
+    }
+
+    pos = _append_text(line, 0, (knob == 0u) ? "1 MOD WHEEL " : "2 AFTERTOUCH ");
+    pos = _append_number(line, pos, (uint16_t)value);
+    line[pos] = '\0';
+}
+
 void eos_display_show(uint8_t row, const char *text) {
 
     char line[EOS_DISPLAY_COLS + 1];

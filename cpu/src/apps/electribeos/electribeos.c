@@ -318,6 +318,7 @@ static void _paint_leds(void) {
     ft_set_led(LED_PLAY, g_playing);
     ft_set_led(LED_REC, g_ui.recording);
     ft_set_led(LED_PART_MUTE, g_ui.mute_armed);
+    ft_set_led(LED_TOUCH_SCALE, leds.touch_led);
 
     _paint_display();
 }
@@ -351,6 +352,20 @@ static void _paint_display(void) {
         eos_display_show(3, "BARS PICK PAGE");
         eos_display_show(4, "ENTER OK EXIT NO");
         eos_display_show(5, "ERASE DELETES");
+        return;
+    }
+
+    /* Armed performance controls say which knobs they took, and where the
+     * wheel and aftertouch are, so nothing goes quiet. */
+    if (g_ui.perform_mod) {
+
+        eos_display_perf_title(line);
+        eos_display_show(2, line);
+        eos_display_perf_line(line, 0, g_ui.modwheel);
+        eos_display_show(3, line);
+        eos_display_perf_line(line, 1, g_ui.aftertouch);
+        eos_display_show(4, line);
+        eos_display_show(5, "EXIT LEAVES");
         return;
     }
 

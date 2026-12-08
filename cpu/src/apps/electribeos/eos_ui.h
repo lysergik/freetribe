@@ -146,6 +146,7 @@ typedef struct {
     bool bar_red[EOS_BAR_COUNT];
     bool bar_blue[EOS_BAR_COUNT];
     uint8_t layer_led; ///< Button whose LED shows the layer, or EOS_UI_NO_LED.
+    bool touch_led; ///< TOUCH_SCALE is lit while the knobs are mod controls.
 } t_eos_ui_leds;
 
 /*----- Extern function prototypes -----------------------------------*/
