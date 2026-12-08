@@ -199,13 +199,24 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
          * backup is stale. eos_storage_recover() sorts out either. */
         eos_storage_backup_path(backup, sizeof(backup), slot);
 
-        /* An unused backup from a save whose remove failed would make the
-         * rename below return FR_EXIST and block this slot until remount. */
-        if (storage->remove != NULL) {
-            (void)storage->remove(ctx, backup);
-        }
-
         if ((storage->exists != NULL) && storage->exists(ctx, path)) {
+
+            /* A backup next to a live pattern is stale; an unused one from
+             * a save whose remove failed would make the rename below return
+             * FR_EXIST and block this slot. Clear it here, never when the
+             * pattern is missing: that backup is the only copy. */
+            if (storage->remove != NULL) {
+
+                (void)storage->remove(ctx, backup);
+
+                if (storage->exists(ctx, backup)) {
+                    (void)storage->remove(ctx, temp);
+                    if (storage->unlock != NULL) {
+                        storage->unlock(ctx);
+                    }
+                    return EOS_STORAGE_E_IO;
+                }
+            }
 
             if (storage->rename(ctx, path, backup) != 0) {
                 (void)storage->remove(ctx, temp);
@@ -326,7 +337,7 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
          * the pattern the user erased would come back. */
         (void)storage->remove(ctx, temp);
 
-        if (storage->exists(ctx, backup) &&
+        if ((storage->exists != NULL) && storage->exists(ctx, backup) &&
             (storage->remove(ctx, backup) != 0)) {
             return EOS_STORAGE_E_IO;
         }

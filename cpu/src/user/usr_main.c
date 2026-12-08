@@ -82,7 +82,9 @@ void usr_main_task(void *param)
 		 * handlers here, in the one task that owns product state. */
 		(void)knl_user_event_process();
 
-		vTaskDelay(pdMS_TO_TICKS(1));
+		/* A posted event gives this task a notification, so an event runs
+		 * at once instead of after the tick. */
+		(void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1));
 	}
 }
 

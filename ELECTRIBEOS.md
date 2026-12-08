@@ -72,6 +72,13 @@ between 0 and 8 with the voice owner at 7 and the sequencer at 2. ElectribeOS
 keeps those two in one task on purpose: the shared block's double buffer
 exists so the sequencer and the voice state do not need a lock between them.
 
+The stacks come from FreeRTOS's heap, and that heap is a static array in
+`.bss` at the bottom of DDR. It was 16 MiB, which is to say the whole window
+from `0xC0000000` up, covering both the shared block at `0xC0200000` and the
+sample arena at `0xC1000000`: the first malloc would have handed out memory
+the DSP was using. It is 512 KiB now, more than the five stacks and the two
+queues need, and every fixed window stays clear.
+
 Two things follow from preemption and are handled rather than assumed:
 
 * **Panel events are not delivered in the panel task.** The panel task parses
@@ -82,7 +89,10 @@ Two things follow from preemption and are handled rather than assumed:
   caller of the notify path is inside `#if 0` - so it waits on a 4 ms ceiling
   instead of `portMAX_DELAY`. That is 250 passes a second, about 46 bytes at
   115200 baud, well inside the FIFO; a real notification would be better and
-  is in `TODO.md`.
+  is in `TODO.md`. Initialisation is bounded for the same reason: the panel
+  task runs above the product loop, and its old busy-wait for the MCU's first
+  packet would have stopped the display and the user loop with no message if
+  the MCU never answered. It gives the MCU 100 ms and logs a failure.
 * **FatFS is not reentrant.** `FF_FS_REENTRANT` is 0, so every storage call
   takes the recursive kernel filesystem lock (`knl_fs_lock`) before it
   touches the volume, and the backend also hands that lock to the storage
@@ -126,7 +136,11 @@ the suite.
   underneath it. Orphaned temporaries are removed, an orphaned backup takes
   the pattern's name, a stale one goes, and erasing a slot removes its
   temporary and backup as well, so recovery cannot bring an erased pattern
-  back.
+  back. When the pattern is missing and the backup is the only copy, a save
+  leaves the backup alone: the earlier order deleted it before checking, so a
+  save that then failed took the last copy with it. A stale backup that the
+  card refuses to remove fails the save with the live pattern intact, rather
+  than racing the rename into `FR_EXIST`.
 * **A full card is refused before the file is touched.** The backend reports
   free bytes (`f_getfree` once, then FatFS caches the count) and a save below
   `EOS_STORAGE_MIN_FREE` returns `EOS_STORAGE_E_NOSPACE`.
@@ -215,7 +229,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1002 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1019 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,

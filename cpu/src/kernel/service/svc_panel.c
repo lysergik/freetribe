@@ -287,6 +287,8 @@ void svc_panel_toggle_led(t_led_index led_index)
 
 /*----- Static function implementations ------------------------------*/
 
+#define PANEL_INIT_TIMEOUT_MS 100
+
 static bool _panel_init(void)
 {
 	dev_mcu_init();
@@ -298,6 +300,24 @@ static bool _panel_init(void)
 
 	dev_mcu_tx_enqueue(panel_msg);
 
+#ifdef FREETRIBE_FREERTOS
+	/* This runs in the panel task, above the user loop: spinning here for
+	 * an MCU that never answers would stop the display and the product
+	 * loop too, with no way to see why. Give the MCU 100 ms and report. */
+	for (u32 waited = 0; waited < PANEL_INIT_TIMEOUT_MS; waited++) {
+
+		if (dev_mcu_rx_dequeue(panel_msg)) {
+			_panel_parse(panel_msg);
+			return true;
+		}
+
+		vTaskDelay(pdMS_TO_TICKS(1));
+	}
+
+	DLOG("panel MCU did not answer in %u ms", PANEL_INIT_TIMEOUT_MS);
+
+	return false;
+#else
 	// Block until MCU acknowledges.
 	// System is not useful without MCU running.
 	while (!dev_mcu_rx_dequeue(panel_msg)) {
@@ -307,6 +327,7 @@ static bool _panel_init(void)
 	_panel_parse(panel_msg);
 
 	return true;
+#endif
 }
 
 static bool _panel_parse(u8 *msg)

@@ -6,9 +6,13 @@
 typedef void (*TaskFunction_t)(void *);
 typedef void *TaskHandle_t;
 
+/* Gated as the kernel gates it. */
+#if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
 BaseType_t xTaskCreate(TaskFunction_t entry, const char *name,
                        uint16_t stack_words, void *arg, UBaseType_t priority,
                        TaskHandle_t *handle);
+#endif
+
 void vTaskDelete(TaskHandle_t task);
 void vTaskDelay(TickType_t ticks);
 void vTaskStartScheduler(void);

@@ -271,7 +271,11 @@
  * or heap_4.c are included in the build.  This value is defaulted to 4096 bytes
  * but it must be tailored to each application.  Note the heap will appear in
  * the .bss section.  See https://www.freertos.org/a00111.html. */
-#define configTOTAL_HEAP_SIZE                        (16*1024*1024)
+/* Task stacks and queues live here, so it sits in .bss at the bottom of
+ * DDR. It must stay below 0xC0200000, where the shared block with the DSP
+ * begins, and well below the sample arena at 0xC1000000; 16 MiB covered
+ * both. Half a megabyte is far more than five stacks need. */
+#define configTOTAL_HEAP_SIZE                        (512*1024)
 
 /* Set configAPPLICATION_ALLOCATED_HEAP to 1 to have the application allocate
  * the array used as the FreeRTOS heap.  Set to 0 to have the linker allocate

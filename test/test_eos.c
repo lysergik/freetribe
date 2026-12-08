@@ -1452,13 +1452,15 @@ static void test_storage(void) {
               "a stale backup is staged", __LINE__);
         check(eos_storage_save_pattern(&storage, 0, 12, &saved) == 0,
               "a leftover backup does not block the next save", __LINE__);
-        check(!g_ram[_ram_bak_slot(12)].used,
-              "the save clears the stale backup", __LINE__);
+        check(g_ram[_ram_bak_slot(12)].used,
+              "the only copy is kept while the new one is written", __LINE__);
 
         check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
               "recovery runs again", __LINE__);
         check(eos_storage_has_pattern(&storage, 0, 12),
               "the live pattern survives", __LINE__);
+        check(!g_ram[_ram_bak_slot(12)].used,
+              "recovery clears the now stale backup", __LINE__);
 
         check(eos_storage_erase_pattern(&storage, 0, 12) == 0,
               "slot 12 cleans up", __LINE__);
@@ -1497,6 +1499,69 @@ static void test_storage(void) {
         check(!g_ram[TEST_RAM_STAGING].used, "the temporary is gone", __LINE__);
         check(!eos_storage_has_pattern(&storage, 0, 15),
               "a temporary is not a pattern", __LINE__);
+    }
+
+    /* The backup is the only copy: a save that cannot complete must leave
+     * it alone, and recovery must bring the pattern back. */
+    {
+        t_eos_pattern newer;
+
+        check(eos_storage_save_pattern(&storage, 0, 16, &saved) == 0,
+              "slot 16 saves", __LINE__);
+        check(_ram_rename(0, "/EOS/PAT_016.eospat", "/EOS/PAT_016.bak") == 0,
+              "slot 16 is a backup only", __LINE__);
+
+        eos_patch_defaults(&newer);
+        newer.bpm = 90;
+
+        g_ram_rename_fails = true;
+        check(eos_storage_save_pattern(&storage, 0, 16, &newer) ==
+                  EOS_STORAGE_E_IO,
+              "a failed save in that state fails", __LINE__);
+        g_ram_rename_fails = false;
+
+        check(g_ram[_ram_bak_slot(16)].used,
+              "and it does not eat the only copy", __LINE__);
+
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery after the failure", __LINE__);
+        check(eos_storage_has_pattern(&storage, 0, 16),
+              "the last copy becomes the pattern", __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 16, &loaded) == 0,
+              "the recovered pattern loads", __LINE__);
+        check(loaded.bpm == 143, "and it is the old one", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 16) == 0,
+              "slot 16 cleans up", __LINE__);
+    }
+
+    /* A stale backup that cannot be removed fails the save with the live
+     * pattern intact, rather than racing the rename into FR_EXIST. */
+    {
+        check(eos_storage_save_pattern(&storage, 0, 17, &saved) == 0,
+              "slot 17 saves", __LINE__);
+        check(_ram_rename(0, "/EOS/PAT_017.eospat", "/EOS/PAT_017.bak") == 0,
+              "slot 17 gets a backup", __LINE__);
+        check(eos_storage_save_pattern(&storage, 0, 17, &saved) == 0,
+              "slot 17 saves again", __LINE__);
+
+        g_ram_remove_fails = true;
+        check(eos_storage_save_pattern(&storage, 0, 17, &saved) ==
+                  EOS_STORAGE_E_IO,
+              "an unremovable stale backup fails the save", __LINE__);
+        g_ram_remove_fails = false;
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_pattern(&storage, 0, 17, &loaded) == 0,
+              "the live pattern survives that failure", __LINE__);
+
+        check(eos_storage_save_pattern(&storage, 0, 17, &saved) == 0,
+              "and saves once the backup can be removed", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 17) == 0,
+              "slot 17 cleans up", __LINE__);
     }
 
     /* A card with no room is refused before anything is written. */
