@@ -95,18 +95,21 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 70 checks build the real DSP engine for the host, map the shared
+Another 101 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
 silence after the release, a mod wheel on pitch lifting the note, an insert
 effect rewriting the waveform, a fully wet master delay staying silent until
-its first echo and still sounding after the voice has gone, slide steps
+its first echo and still sounding after the voice has gone, every filter
+model behaving like its name and staying put at full resonance, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at
-twice the rate, stopping at the end of its play range, and repeating only
-when it is looped.
+twice the rate, stopping at the end of its play range, repeating only when
+it is looped, beginning where the start parameter puts it, stopping where
+the end parameter does, and a 44.1 kHz file playing at its own pitch
+rather than eight percent sharp.
 
 Every command runs on every push and pull request in
 `.github/workflows/tests.yml`.
@@ -124,7 +127,7 @@ judgements, not coverage numbers.
 | Effects (16) | 93% | panel routing for inserts |
 | Mod matrix, scenes | 100% | nothing known |
 | Panel workflow and LEDs | 98% | per-layer detail |
-| Sampler | 90% | hardware verification |
+| Sampler | 92% | hardware verification |
 | Files and SD storage | 80% | card tests |
 | Hardware bring-up | 0% | no toolchain in this workspace |
 

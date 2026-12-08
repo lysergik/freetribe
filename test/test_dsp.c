@@ -84,6 +84,10 @@ static int16_t *map_arena(void);
 static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
                            uint8_t root);
 static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
+static void setup_sine_part(void);
+static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
+static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
+                         uint8_t root);
 static void render(uint32_t frames);
 static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
                         const uint8_t *notes, const uint8_t *flags,
@@ -328,6 +332,69 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The other filter models. Each one returns its own thing from the same
+     * state variable core, so a sine is the probe: the band pass has to pass
+     * it at its cutoff and lose it below, the notch the other way round, and
+     * the ladder, acid and comb all have to sound and stay put at full
+     * resonance, where the loop is closest to running away. */
+    {
+        float low_pass;
+        float band_below;
+        float band_at;
+        float band_high;
+        float notch_below;
+        float notch_at;
+
+        low_pass = filter_rms(EOS_FILTER_LP, 321, 0);
+        band_below = filter_rms(EOS_FILTER_BP, 100, 0);
+        band_at = filter_rms(EOS_FILTER_BP, 321, 0);
+        notch_below = filter_rms(EOS_FILTER_NOTCH, 100, 0);
+        notch_at = filter_rms(EOS_FILTER_NOTCH, 321, 0);
+
+        band_high = filter_rms(EOS_FILTER_BP, EOS_PARAM_MAX, 0);
+
+        CHECK(low_pass > 0.002f);
+
+        /* 321 puts the cutoff on the note. The band pass keeps it and drops
+         * it once its centre sits far above; the notch does the opposite. */
+        CHECK(band_at > 0.002f);
+        CHECK(band_high < band_at * 0.2f);
+        CHECK(band_below > 0.002f);
+        CHECK(notch_at < notch_below * 0.05f);
+    }
+
+    {
+        uint8_t model[3] = {EOS_FILTER_LADDER, EOS_FILTER_ACID,
+                            EOS_FILTER_COMB};
+        uint8_t i;
+
+        for (i = 0; i < 3u; i++) {
+            float open = filter_rms(model[i], 700, 0);
+            float loud = filter_rms(model[i], 700, EOS_PARAM_MAX);
+
+            CHECK(open > 0.002f);
+            CHECK(loud > 0.002f);
+            /* Full resonance must not run the filter away. */
+            CHECK(bounded(0, g_written));
+        }
+    }
+
+    /* Each model has to be its own path, not the low pass with a new name. */
+    {
+        uint8_t model[3] = {EOS_FILTER_LADDER, EOS_FILTER_ACID,
+                            EOS_FILTER_COMB};
+        uint8_t i;
+
+        for (i = 0; i < 3u; i++) {
+
+            (void)filter_rms(EOS_FILTER_LP, 321, 0);
+            keep();
+
+            (void)filter_rms(model[i], 321, 0);
+            CHECK(difference_of(500, 5000) > 0.002f);
+        }
+    }
+
     /* The sampler: a sine uploaded to the arena plays through the same voice
      * at the rate the note asks for. C4 is the sample's root, so it plays at
      * the rate it was recorded at and an octave up plays it twice as fast. */
@@ -391,6 +458,77 @@ int main(void) {
         render(6000);
 
         CHECK(peak_of(4400, 5800) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* Start trims the head: the same rising ramp read a quarter in and half
+     * way in has to begin at twice the height. */
+    {
+        float quarter;
+        float half;
+
+        setup(0xffffu, 60);
+        CHECK(publish_ramp(0, 8000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_START),
+                         EOS_PARAM_MAX / 4);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(3000);
+        quarter = peak_of(300, 700);
+
+        setup(0xffffu, 60);
+        CHECK(publish_ramp(0, 8000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_START),
+                         EOS_PARAM_MAX / 2);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(3000);
+        half = peak_of(300, 700);
+
+        CHECK(quarter > 0.001f);
+        CHECK(half > quarter * 1.7f);
+        CHECK(half < quarter * 2.3f);
+    }
+
+    /* End trims the tail: half the play range is all that sounds. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_ramp(0, 8000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX / 2, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(6000);
+
+        CHECK(peak_of(200, 1500) > 0.002f);
+        CHECK(peak_of(4400, 5800) < 0.001f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* A sample recorded at 44.1 kHz plays at the pitch it was recorded at:
+     * the rate ratio is compensated, so it is not 8.8 percent sharp. */
+    {
+        uint32_t crossings;
+        float hz;
+
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 24000u, 44100u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(13000);
+
+        crossings = crossings_of(500, 12000);
+        hz = (float)crossings / (2.0f * (11500.0f / 48000.0f));
+
+        CHECK(crossings > 50u);
+        CHECK(hz > 214.0f);
+        CHECK(hz < 226.0f);
         CHECK(bounded(0, g_written));
     }
 
@@ -500,6 +638,26 @@ static int16_t *map_arena(void) {
     return mapped;
 }
 
+/** A rising ramp, so a trimmed start is visible as a lower level. */
+static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
+                         uint8_t root) {
+
+    bool ok = publish_sample(slot, frames, rate, root);
+    int16_t *arena = map_arena();
+    uint32_t i;
+
+    if ((!ok) || (arena == 0)) {
+        return false;
+    }
+
+    for (i = 0; i < frames; i++) {
+        arena[SAMPLE_PCM_OFFSET / 2u + i] =
+            (int16_t)(((double)i / (double)frames) * 30000.0);
+    }
+
+    return true;
+}
+
 /**
  * @brief   Put a sine into the arena and publish it, as the CPU does.
  *
@@ -549,6 +707,32 @@ static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
     g_shared->samples.seq = ++pressed;
 
     return true;
+}
+
+/** A pure sine from the note, so the filter has one thing to work on. */
+static void setup_sine_part(void) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_FM);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_DEPTH), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/** Render C4 through one filter model and report how much comes out. */
+static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance) {
+
+    setup(0xffffu, 60);
+    setup_sine_part();
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_TYPE), type);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), cutoff);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_RESONANCE), resonance);
+    g_written = 0;
+    start_transport();
+    render(5000);
+
+    return rms_of(500, 5000);
 }
 
 /** The part 1 settings the sampler needs, which setup() leaves analog. */
