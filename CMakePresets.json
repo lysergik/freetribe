@@ -27,12 +27,12 @@
             }
         },
         {
-            "name": "monosynth-debug",
-            "displayName": "Monosynth Firmware (Debug)",
+            "name": "electribeos-debug",
+            "displayName": "ElectribeOS Firmware (Debug)",
             "inherits": "firmware-debug",
             "cacheVariables": {
-                "APP": "monosynth",
-                "MODULE": "monosynth"
+                "APP": "electribeos",
+                "MODULE": "electribeos"
             }
         }
     ],
@@ -51,11 +51,12 @@
             ]
         },
         {
-            "name": "monosynth-kernel",
-            "displayName": "Monosynth Kernel",
-            "configurePreset": "monosynth-debug",
+            "name": "electribeos-kernel",
+            "displayName": "ElectribeOS Kernel",
+            "configurePreset": "electribeos-debug",
             "targets": [
-                "kernel"
+                "kernel",
+                "dsp"
             ]
         },
         {
@@ -64,15 +65,6 @@
             "configurePreset": "firmware-debug",
             "targets": [
                 "ddr_bringup"
-            ]
-        },
-        {
-            "name": "hw-test",
-            "displayName": "Hardware Tests",
-            "configurePreset": "firmware-debug",
-            "targets": [
-                "ddr_bringup",
-                "hw_test"
             ]
         }
     ]

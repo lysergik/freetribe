@@ -15,14 +15,6 @@ Diagnostics:
 
 ---
 
-# So that unity header gets seen by clangd
-If:
-  PathMatch: ^cpu/tests/native/.*
-CompileFlags:
-  CompilationDatabase: build/native-tests
-
----
-
 If:
   PathMatch: ^dsp/.*
 CompileFlags:

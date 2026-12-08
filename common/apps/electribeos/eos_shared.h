@@ -72,7 +72,7 @@ static inline volatile t_eos_shared *eos_shared_dsp(void) {
 /**
  * @brief   Pick the newest published pattern buffer.
  *
- * Mirrors the double buffer rule used by the fork's system23 cache: the
+ * Mirrors the double buffer rule used by the kernel's caches: the
  * highest sequence number wins, ties keep the current buffer.
  */
 static inline volatile t_eos_dsp_pattern *

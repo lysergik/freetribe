@@ -17,8 +17,8 @@ if(NOT LIB_GCC)
   set(LIB_GCC "" CACHE PATH "GCC support library root")
 endif()
 
-set(APP "" CACHE STRING "CPU app directory under cpu/src/apps to link into the kernel")
-set(MODULE "" CACHE STRING "DSP module directory under dsp/src/modules to embed in the kernel")
+set(APP "electribeos" CACHE STRING "CPU app directory under cpu/src/apps to link into the kernel")
+set(MODULE "electribeos" CACHE STRING "DSP module directory under dsp/src/modules to embed in the kernel")
 
 option(BOOT_DEBUG_DELAY "Enable the early boot debug delay" OFF)
 option(KERNEL_DDR_CACHEABLE "Deprecated: default for KERNEL_DDR_TEXT_CACHEABLE" ON)
@@ -180,24 +180,6 @@ set(ddr_bringup_sources
   ${cpu_lib_csl_sources}
 )
 list(REMOVE_DUPLICATES ddr_bringup_sources)
-
-set(hw_test_root "${CMAKE_CURRENT_SOURCE_DIR}/cpu/tests/hardware")
-set(hw_test_sources
-  "${CPU_SRC_ROOT}/bootloader/core/startup.c"
-  "${CPU_SRC_ROOT}/kernel/system/init.S"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_gpio.c"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_aintc.c"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_pinmux.c"
-  "${hw_test_root}/vectors.S"
-  ${cpu_lib_csl_sources}
-  ${cpu_lib_am18x_sources}
-  "${CPU_LIB_ROOT}/tinyprintf/tinyprintf.c"
-  "${hw_test_root}/spi-driver/per_spi.c"
-  "${hw_test_root}/spi-driver/dev_lcd.c"
-  "${hw_test_root}/spi-driver/test_spi.c"
-  "${hw_test_root}/hw_test.c"
-  "${hw_test_root}/main.c"
-)
 
 # DSP sources
 collect_sources(dsp_common_sources FALSE "${COMMON_ROOT}")
@@ -419,23 +401,6 @@ set(ddr_bringup_c_flags
   ${bootloader_c_flags}
 )
 
-set(hw_test_c_flags
-  -mcpu=arm926ej-s
-  -Og
-  -ggdb
-  -fdata-sections
-  -ffunction-sections
-  -DHW_TEST_IMAGE
-  -Wall
-  -Wextra
-  -Wno-unused-parameter
-)
-
-set(hw_test_asm_flags
-  -mcpu=arm926ej-s
-  -ggdb
-)
-
 set(dsp_c_flags
   -mcpu=bf527
   -Os
@@ -470,13 +435,6 @@ set(bootloader_link_options
   -Wl,-u,start
   -Wl,-u,__aeabi_uidiv
   -Wl,-u,__aeabi_idiv
-  -Wl,--gc-sections
-  -Wl,--print-memory-usage
-)
-
-set(hw_test_link_options
-  -Wl,-e,start
-  -Wl,-u,start
   -Wl,--gc-sections
   -Wl,--print-memory-usage
 )
@@ -564,19 +522,6 @@ add_firmware_target(
   C_FLAGS ${ddr_bringup_c_flags}
   LINK_OPTIONS ${bootloader_link_options}
   LINK_DIRS ${LIB_GCC} "${LIB_C}/lib"
-)
-
-add_firmware_target(
-  NAME hw_test
-  COMPILER "${ARM_GCC}"
-  LINKER_SCRIPT "${hw_test_root}/hw_test.lds"
-  SOURCES ${hw_test_sources}
-  INCLUDE_DIRS ${cpu_include_dirs} "${hw_test_root}"
-  C_FLAGS ${hw_test_c_flags}
-  ASM_FLAGS ${hw_test_asm_flags}
-  LINK_OPTIONS ${hw_test_link_options}
-  LINK_DIRS ${LIB_GCC} "${LIB_C}/lib"
-  LINK_LIBS ${cpu_link_libraries}
 )
 
 add_firmware_target(

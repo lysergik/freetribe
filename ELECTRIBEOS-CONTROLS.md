@@ -2,7 +2,7 @@
 
 This is the contract between the panel and the engine. It lists every
 control the hardware actually has (from the firmware's own input tables,
-`cpu/src/apps/system23/inputs.h` and `svc_panel.h`) and says what each one
+`cpu/src/kernel/service/svc_panel.h`) and says what each one
 does in each layer. Nothing here needs a menu: every layer is one button
 away from the pads, and every knob already points at the parameter its
 label names.

@@ -1,87 +1,103 @@
-# Freetribe
+# ElectribeOS
 
-Freetribe is a free, open-source firmware for Electribe 2, built from the ground
-up using original code and open-source projects. Freetribe aims to provide a
-user-friendly API for connecting control input to audio processing.
+A clean-room replacement operating system for the **Korg Electribe 2** /
+**2S** music production station.
 
-See
-[Getting Started](https://bangcorrupt.github.io/freetribe-docs/getting-started/)
-to jump right into the Freetribe API, or
-[Architecture](https://bangcorrupt.github.io/freetribe-docs/architecture/) for a
-deeper look at the system.
+The stock firmware is replaced on both processors: the ARM app that draws the
+display, reads the panel and owns the SD card, and the Blackfin DSP program
+that makes the sound. The result is a synth and sampler groovebox with 128 step
+patterns, parameter locks and a workflow built around the knobs, not menus.
 
-## Features
+This is not a port of the factory OS. Nothing is copied from Korg's code: the
+kernel underneath comes from [freetribe](https://github.com/vanasoft23/freetribe)
+(hardware bring-up, HostDMA, shared memory IPC, FatFS, USB), and everything
+above it - the pattern engine, sound engine, editor and file formats - is new.
 
-From a user application perspective, Freetribe is currently light on features.
-Most of the hardware initialisation is complete, with driver stacks for much of
-the system. Built on this is a set of services providing a high-level interface
-to the device. Some basic examples are provided, showing how to integrate user
-application code with the Freetribe kernel.
+## What it does
 
-### Existing Features
+| | |
+| --- | --- |
+| **Parts** | 16, each with its own length (1..128), direction (forward, reverse, pingpong, random) and shuffle |
+| **Voices** | 32, dynamically allocated |
+| **Oscillators** | 3 slots per part: analog (saw / square / triangle, continuously variable), 16 wave wavetable, 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong plucked string |
+| **Filters** | Low pass, high pass, band pass, notch, 4 pole ladder, 3 pole acid, tuned comb |
+| **Modulation** | 8 slot matrix, 2 LFOs, amp and filter envelopes, velocity and key track |
+| **Effects** | 16: chorus, flanger, phaser, tremolo, delay, ping pong, tape echo, plate, hall, spring, compressor, overdrive, fold, bitcrush, decimator, ring mod |
+| **Sequencing** | Swing, micro timing, ratchets, probability, per step parameter locks, glide, gate arp, fill |
+| **Performance** | 8 mute scenes with crossfade, 64 entry pattern chain, 16 note polyphonic pads |
+| **Storage** | SD card, patterns and samples, tagged sections with CRC32, WAV import |
 
-- Serial MIDI input and output via TRS port.
-- Set or clear a pixel anywhere in the vast 128x64 dot-matrix.
-- Control backlight RGB (binary).
-- Register callbacks for all of the panel controls.
-- Set and toggle LEDs, with brightness control for those with support.
-- Send commands to the Blackfin DSP and receive feedback.
-- Process audio based on control input.
-- Audio module API similar to many plugin formats.
+## How it fits together
 
-### Planned Features
+```
+ panel ──► CPU app (electribeos)            shared memory            DSP module (electribeos)
+           ├─ pattern editor, scenes       0xC0200000 / 0x00200000   ├─ eos_playhead (owns time)
+           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 voices, 3 OSC slots
+           ├─ mod matrix, voice budget     ├─ control (mute/fill/bpm) ├─ per part filter + EG
+           └─ EOS publish ───────────────► └─ playhead state ◄───────┘   per part amp
+```
 
-Some of these are in progress, most should be possible.
+The DSP owns musical time: it walks the pattern a frame at a time, so timing
+never depends on a serial link or on control tick jitter. The CPU publishes
+patterns double buffered and reads back the playhead position, which is what
+makes parameter locks land on the step they belong to.
 
-- High speed DSP control via EMIFA/HostDMA.
-- DMA support for peripheral drivers.
-- USB driver.
-- SD card driver.
-- DSP block processing.
-- Memory protection.
-- Dynamic loading of apps and modules.
-- Preemptive scheduling using FreeRTOS.
-- Embedded Lua and MicroPython.
-- Support for sync ports.
+| Path | Contents |
+| --- | --- |
+| `common/apps/electribeos/` | Hardware free shared code: pattern format, playhead, effects, samples, WAV |
+| `cpu/src/apps/electribeos/` | Editor, layers, patch format, storage, publisher, display |
+| `dsp/src/modules/electribeos/` | Sound engine |
+| `cpu/src/` | Kernel, drivers, bootloader (freetribe) |
+| `dsp/src/` | Blackfin DSP kernel (freetribe) |
+| `test/` | Host tests for everything portable |
 
-## Support for You
+## Building
 
-If you need help with this project, please visit the
-[Freetribe discussion forum](https://github.com/bangcorrupt/freetribe/discussions).
+**Firmware** needs both cross toolchains, `arm-none-eabi-*` for the ARM side
+and `bfin-elf-*` for the DSP side, plus the submodules:
 
-## Support for Me
+```sh
+git submodule update --init --recursive
+cmake --preset electribeos-debug
+cmake --build --preset electribeos-kernel
+```
 
-Freetribe is free (as in GPL) and always will be. If you would like to support
-my work you are most welcome to
-[become a sponsor](https://github.com/sponsors/bangcorrupt). Freetribe exists
-because people sponsored Hacktribe. Your support helps keep me motivated,
-fuelled and focussed.
+`APP` and `MODULE` both default to `electribeos` and must match, so that
+`common/apps/electribeos` is on both include paths. The output images are
+`build/kernel/kernel.bin` for the ARM and `build/dsp/boot.ldr` for the DSP; the
+kernel carries the DSP image inside it.
 
-## Acknowledgements
+**Host tests** need nothing but a C compiler:
 
-Freetribe would be almost impossible without other open-source projects. The CPU
-drivers are based on [StarterWare](https://www.ti.com/tool/STARTERWARE-SITARA)
-by Texas Instruments. The hardware abstraction, build environment and code
-examples provided the stepping-stone needed to get started.
+```sh
+make -C test            # 921 checks: sequencer, editor, formats, storage
+make -C test dsp        # 149 checks: the sound engine, rendered on the host
+make -C test sanitize   # both suites under ASan and UBSan
+make -C test syntax     # -Werror -fsyntax-only on the target only sources
+```
 
-In much the same way, the DSP drivers are based on
-[monome/aleph](https://github.com/monome/aleph). This showed how to initialise
-the Blackfin processor and configure peripherals. They also provide a public
-domain DSP library, with many of the difficult maths problems packaged into
-convenient unit generators.
+The DSP engine is compiled as-is for the host and run against the same shared
+block layout it maps on target, and the tests measure what comes out of it:
+pitch, filters, envelopes, effects, sample playback, and the period of a
+plucked string to a hundredth of a sample. Everything runs on every push.
 
-MIDI input parsing is based on
-[mikromodular/libmidi](https://github.com/mikromodular/libmidi), with
-sysex/binary conversion borrowed from the
-[Arduino MIDI library](https://github.com/FortySevenEffects/arduino_midi_library/blob/master/src/MIDI.cpp)
-by Francois Best.
+## Documentation
 
-[UGUI](https://github.com/deividAlfa/UGUI) and
-[micromenu](https://github.com/abcminiuser/micromenu-v2) provide a graphical
-interface for user applications.
+* [ELECTRIBEOS.md](ELECTRIBEOS.md) - architecture, pattern and file formats, test
+  coverage, progress and every bug the tests have caught
+* [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
+  every knob, button and layer, and the order they are laid out in
 
-Special thanks to countless stackoverflow users.
+## Status
 
-## License
+The portable half is complete and tested, and the sound engine passes 149
+rendered checks, but this has never run on hardware: there is no cross
+toolchain or Electribe 2 in the build environment, so the firmware has not been
+linked or flashed, and the SD card paths have only been tested against a
+stream backend. Treat it as an engine that is ready to be put on a board, not
+as a working instrument yet.
 
-AGPL-3.0.
+## Licence
+
+See [LICENSE](LICENSE). Third party code lives in the submodules under
+`cpu/lib/` and `dsp/lib/` and keeps its own licences.

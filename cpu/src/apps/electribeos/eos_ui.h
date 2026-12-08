@@ -39,7 +39,7 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-/* Panel indices, mirrored from cpu/src/apps/system23/inputs.h. */
+/* Panel indices, mirrored from the kernel's panel service (svc_panel.h). */
 #define EOS_BTN_RECORD 0x00
 #define EOS_BTN_STOP 0x01
 #define EOS_BTN_PLAY 0x02
