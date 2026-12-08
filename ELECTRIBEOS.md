@@ -84,7 +84,7 @@ with the host compiler:
 make -C test
 ```
 
-813 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+826 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -182,6 +182,8 @@ Verified on host:
 * display: the font and lines are drawn into a plain pixel buffer in the
   tests, so glyph shapes, pixel polarity, row placement, clipping and the
   per line cache are checked without the panel
+* display text: `SCENE n`, the name with its cursor and `CHARS PAGE n` are
+  built by host-testable functions and checked as exact strings
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,

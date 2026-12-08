@@ -85,6 +85,8 @@ static bool g_shown[EOS_DISPLAY_ROWS]; ///< The cached line is on the panel.
 
 static void _draw_char(uint16_t x, uint16_t y, char c);
 static const uint8_t *_glyph_rows(char c);
+static uint8_t _append_text(char *line, uint8_t pos, const char *text);
+static uint8_t _append_number(char *line, uint8_t pos, uint16_t value);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -94,6 +96,49 @@ void eos_display_init(t_eos_display_pixel pixel) {
 
     memset(g_lines, 0, sizeof(g_lines));
     memset(g_shown, 0, sizeof(g_shown));
+}
+
+void eos_display_scene_title(char *line, uint8_t scene) {
+
+    uint8_t pos;
+
+    if (line == NULL) {
+        return;
+    }
+
+    pos = _append_text(line, 0, "SCENE ");
+    pos = _append_number(line, pos, (uint16_t)(scene + 1u));
+    line[pos] = '\0';
+}
+
+void eos_display_scene_name(char *line, const char *name, bool editing) {
+
+    uint8_t pos;
+
+    if (line == NULL) {
+        return;
+    }
+
+    pos = _append_text(line, 0, (name != NULL) ? name : "");
+
+    if (editing) {
+        pos = _append_text(line, pos, "_");
+    }
+
+    line[pos] = '\0';
+}
+
+void eos_display_chars_title(char *line, uint8_t page) {
+
+    uint8_t pos;
+
+    if (line == NULL) {
+        return;
+    }
+
+    pos = _append_text(line, 0, "CHARS PAGE ");
+    pos = _append_number(line, pos, (uint16_t)(page + 1u));
+    line[pos] = '\0';
 }
 
 void eos_display_show(uint8_t row, const char *text) {
@@ -189,6 +234,42 @@ static void _draw_char(uint16_t x, uint16_t y, char c) {
             }
         }
     }
+}
+
+/** Append text to a line, never past its width. */
+static uint8_t _append_text(char *line, uint8_t pos, const char *text) {
+
+    while ((*text != '\0') && (pos < EOS_DISPLAY_COLS)) {
+        line[pos] = *text;
+        pos++;
+        text++;
+    }
+
+    return pos;
+}
+
+/** Append a number, 0 to 999, to a line. */
+static uint8_t _append_number(char *line, uint8_t pos, uint16_t value) {
+
+    char digits[3];
+    uint8_t count = 0;
+
+    if (value == 0u) {
+        digits[count++] = '0';
+    }
+
+    while ((value != 0u) && (count < sizeof(digits))) {
+        digits[count++] = (char)('0' + (value % 10u));
+        value = (uint16_t)(value / 10u);
+    }
+
+    while ((count > 0u) && (pos < EOS_DISPLAY_COLS)) {
+        count--;
+        line[pos] = digits[count];
+        pos++;
+    }
+
+    return pos;
 }
 
 /** Rows for a character; anything the font lacks comes back blank. */

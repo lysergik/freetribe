@@ -2817,6 +2817,23 @@ static uint8_t screen_at(uint16_t x, uint16_t y) {
     return g_screen[(y * EOS_DISPLAY_WIDTH) + x];
 }
 
+static uint16_t screen_lit_rect(uint16_t x0, uint16_t y0, uint16_t w,
+                                uint16_t h) {
+
+    uint16_t count = 0;
+    uint16_t row;
+    uint16_t col;
+
+    for (row = 0; row < h; row++) {
+        for (col = 0; col < w; col++) {
+            count = (uint16_t)(count + screen_at((uint16_t)(x0 + col),
+                                                 (uint16_t)(y0 + row)));
+        }
+    }
+
+    return count;
+}
+
 static uint16_t screen_lit(uint16_t y, uint16_t rows) {
 
     uint16_t count = 0;
@@ -2934,6 +2951,71 @@ static void test_display(void) {
     memset(g_screen, 0xff, sizeof(g_screen));
     eos_display_show(5, NULL);
     check(screen_lit(50, 10) == 0, "a missing line is blank", __LINE__);
+
+    /* The scene screen's text, checked as text before it is drawn. */
+    {
+        char line[EOS_DISPLAY_LINE_LEN];
+
+        eos_display_scene_title(line, 0);
+        check(strcmp(line, "SCENE 1") == 0, "scene one reads as one",
+              __LINE__);
+
+        eos_display_scene_title(line, 7);
+        check(strcmp(line, "SCENE 8") == 0, "the last scene reads as eight",
+              __LINE__);
+
+        eos_display_scene_title(line, 11);
+        check(strcmp(line, "SCENE 12") == 0, "a two digit scene keeps both",
+              __LINE__);
+
+        eos_display_scene_name(line, "BASS", false);
+        check(strcmp(line, "BASS") == 0, "a name is shown as it is",
+              __LINE__);
+
+        eos_display_scene_name(line, "BASS", true);
+        check(strcmp(line, "BASS_") == 0, "the cursor follows the name",
+              __LINE__);
+
+        eos_display_scene_name(line, "", true);
+        check(strcmp(line, "_") == 0, "an empty name is just the cursor",
+              __LINE__);
+
+        eos_display_scene_name(line, NULL, false);
+        check(strcmp(line, "") == 0, "no name is an empty line", __LINE__);
+
+        /* The longest name a scene may hold, plus its cursor, still fits. */
+        eos_display_scene_name(line, "ABCDEFGHIJK", true);
+        check(strcmp(line, "ABCDEFGHIJK_") == 0,
+              "the longest scene name fits with its cursor", __LINE__);
+
+        eos_display_scene_name(line, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", true);
+        check(strlen(line) == EOS_DISPLAY_COLS,
+              "an over long name is clipped to the panel", __LINE__);
+
+        eos_display_chars_title(line, 0);
+        check(strcmp(line, "CHARS PAGE 1") == 0,
+              "the first character page reads as one", __LINE__);
+
+        eos_display_chars_title(line, 2);
+        check(strcmp(line, "CHARS PAGE 3") == 0,
+              "the third character page reads as three", __LINE__);
+
+        /* A missing buffer is ignored, not written through. */
+        eos_display_scene_title(NULL, 0);
+        eos_display_scene_name(NULL, "X", true);
+        eos_display_chars_title(NULL, 0);
+
+        /* The composed lines are what the panel draws: the header fills
+         * the first six cells and nothing after them. */
+        memset(g_screen, 0xff, sizeof(g_screen));
+        eos_display_init(test_display_pixel);
+        eos_display_scene_title(line, 3);
+        eos_display_show(0, line);
+        check(screen_lit_rect(1, 0, 6, 10) != 0,
+              "the header starts at the left", __LINE__);
+        check(screen_lit_rect(50, 0, 78, 10) == 0,
+              "the header stops after its text", __LINE__);
+    }
 }
 
 static void test_tap_tempo(void) {

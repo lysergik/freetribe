@@ -83,8 +83,6 @@ static void _publish_all(void);
 static void _paint_leds(void);
 static void _paint_display(void);
 static void _display_pixel(uint16_t x, uint16_t y, bool lit);
-static uint8_t _put_text(char *dst, uint8_t pos, const char *text);
-static uint8_t _put_number(char *dst, uint8_t pos, uint16_t value);
 static void _button_callback(uint8_t index, bool state);
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
 static void _knob_callback(uint8_t index, uint8_t value);
@@ -333,46 +331,34 @@ static void _paint_leds(void) {
  */
 static void _paint_display(void) {
 
-    char line[EOS_DISPLAY_COLS + 1];
-    const t_eos_scene *scene;
-    uint8_t pos;
+    char line[EOS_DISPLAY_LINE_LEN];
 
     if (g_ui.scene >= EOS_SCENE_COUNT) {
         return;
     }
 
-    scene = &g_pattern.scene[g_ui.scene];
-
-    pos = _put_text(line, 0, "SCENE ");
-    pos = _put_number(line, pos, (uint16_t)(g_ui.scene + 1u));
-    line[pos] = '\0';
+    eos_display_scene_title(line, g_ui.scene);
     eos_display_show(0, line);
 
-    pos = _put_text(line, 0, scene->name);
-
-    if (g_ui.name_edit) {
-        if (pos < EOS_DISPLAY_COLS) {
-            line[pos++] = '_';
-        }
-    }
-
-    line[pos] = '\0';
+    eos_display_scene_name(line, g_pattern.scene[g_ui.scene].name,
+                           g_ui.name_edit);
     eos_display_show(1, line);
 
-    if (!g_ui.name_edit) {
-        eos_display_show(2, "");
-        eos_display_show(3, "");
+    if (g_ui.name_edit) {
+
+        eos_display_chars_title(line, g_ui.name_page);
+        eos_display_show(2, line);
+        eos_display_show(3, "BARS PICK PAGE");
+        eos_display_show(4, "ENTER OK EXIT NO");
+        eos_display_show(5, "ERASE DELETES");
         return;
     }
 
-    pos = _put_text(line, 0, "CHARS PAGE ");
-    pos = _put_number(line, pos, (uint16_t)(g_ui.name_page + 1u));
-    line[pos] = '\0';
-    eos_display_show(2, line);
-
-    eos_display_show(3, "BARS PICK PAGE");
-    eos_display_show(4, "ENTER OK EXIT NO");
-    eos_display_show(5, "ERASE DELETES");
+    /* The editor legend goes away with the editor. */
+    eos_display_show(2, "");
+    eos_display_show(3, "");
+    eos_display_show(4, "");
+    eos_display_show(5, "");
 }
 
 /**
@@ -384,42 +370,6 @@ static void _paint_display(void) {
 static void _display_pixel(uint16_t x, uint16_t y, bool lit) {
 
     svc_display_put_pixel(x, y, !lit);
-}
-
-/** Append text to a display line, never past its width. */
-static uint8_t _put_text(char *dst, uint8_t pos, const char *text) {
-
-    while ((*text != '\0') && (pos < EOS_DISPLAY_COLS)) {
-        dst[pos] = *text;
-        pos++;
-        text++;
-    }
-
-    return pos;
-}
-
-/** Append a number, 0 to 999, to a display line. */
-static uint8_t _put_number(char *dst, uint8_t pos, uint16_t value) {
-
-    char digits[4];
-    uint8_t count = 0;
-
-    if (value == 0u) {
-        digits[count++] = '0';
-    }
-
-    while ((value != 0u) && (count < 3u)) {
-        digits[count++] = (char)('0' + (value % 10u));
-        value = (uint16_t)(value / 10u);
-    }
-
-    while ((count > 0u) && (pos < EOS_DISPLAY_COLS)) {
-        count--;
-        dst[pos] = digits[count];
-        pos++;
-    }
-
-    return pos;
 }
 
 static void _button_callback(uint8_t index, bool state) {

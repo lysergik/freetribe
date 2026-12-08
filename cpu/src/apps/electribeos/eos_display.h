@@ -39,6 +39,7 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_DISPLAY_COLS 18u ///< Characters per line at double size.
+#define EOS_DISPLAY_LINE_LEN (EOS_DISPLAY_COLS + 1u) ///< Buffer for a line.
 #define EOS_DISPLAY_ROWS 6u  ///< Lines on the panel.
 #define EOS_DISPLAY_ROW_H 10u ///< Line pitch in pixels.
 #define EOS_DISPLAY_WIDTH 128u
@@ -66,6 +67,20 @@ void eos_display_init(t_eos_display_pixel pixel);
  * and anything outside the font become spaces.
  */
 void eos_display_show(uint8_t row, const char *text);
+
+/**
+ * @brief   Build a line into `line`, which must hold EOS_DISPLAY_LINE_LEN.
+ *
+ * These are separate from the drawing so the tests can check the exact text
+ * of a screen without a panel.
+ */
+void eos_display_scene_title(char *line, uint8_t scene);
+
+/** The scene name, with a cursor after it while it is being typed. */
+void eos_display_scene_name(char *line, const char *name, bool editing);
+
+/** "CHARS PAGE n", the character page the pads type from. */
+void eos_display_chars_title(char *line, uint8_t page);
 
 /*----- End of file --------------------------------------------------*/
 
