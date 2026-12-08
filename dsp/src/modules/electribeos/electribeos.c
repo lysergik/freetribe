@@ -129,6 +129,22 @@ typedef struct {
     float amp;
     uint8_t last_note; ///< Note the part played last, for SLIDE.
     uint8_t have_last;
+
+    /* The parameters a voice reads every sample, in the form it wants them:
+     * see _cache_part. */
+    uint8_t c_osc1;    ///< Oscillator 1 type.
+    uint8_t c_osc2;    ///< Oscillator 2 type.
+    uint8_t c_osc3;    ///< Oscillator 3 type.
+    uint8_t c_filter;  ///< Filter model.
+    uint8_t c_loop;    ///< Sampler loops rather than a one shot.
+    float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
+    float c_fm1;
+    float c_level1;
+    float c_shape2;
+    float c_fm2;
+    float c_level2;
+    float c_level3;
+    float c_pan;
 } t_part;
 
 /*----- Static variable definitions ----------------------------------*/
@@ -179,6 +195,7 @@ static void _modulate(void);
 static float _note_hz(uint8_t note, int16_t pitch, int16_t detune);
 static float _param(uint8_t part, uint16_t index);
 static float _param_norm(uint8_t part, uint16_t index);
+static void _cache_part(uint8_t part);
 static void _render(float *left, float *right);
 static void _apply_locks(uint32_t step);
 static void _apply_live(void);
@@ -237,6 +254,7 @@ void module_init(void) {
         g_part[part].param[EOS_P_FILTER_EG_AMOUNT] = EOS_PARAM_MAX / 2;
         g_part[part].param[EOS_P_MFX_SEND] = 0;
 
+        _cache_part(part);
         _update_coefficients(part);
     }
 }
@@ -357,6 +375,7 @@ void module_set_param(uint16_t param_index, int32_t value) {
     }
 
     g_part[part].param[index] = (uint16_t)value;
+    _cache_part(part);
 
     /* Anything the filter or the insert effect keeps a copy of has to be
      * refreshed here, or an edit never reaches the audio. */
@@ -470,6 +489,7 @@ static void _apply_locks(uint32_t step) {
         if ((entry->part < EOS_PART_COUNT) &&
             (entry->param < EOS_PART_PARAM_COUNT)) {
             g_part[entry->part].param[entry->param] = entry->value;
+            _cache_part(entry->part);
             _update_coefficients(entry->part);
         }
 
@@ -1167,7 +1187,7 @@ static float _filter(t_voice *voice, uint8_t part, float input, float g) {
     high = input - voice->low - (damp * voice->band);
     voice->band += g * high;
 
-    switch ((uint8_t)g_part[part].param[EOS_P_FILTER_TYPE]) {
+    switch (g_part[part].c_filter) {
 
     case EOS_FILTER_HP:
         return high;
@@ -1266,6 +1286,41 @@ static float _param(uint8_t part, uint16_t index) {
     }
 
     return (float)g_part[part].param[index];
+}
+
+/**
+ * @brief   Copy the parameters the per frame path reads into plain floats.
+ *
+ * A voice read about a dozen of them every sample, each through a checked
+ * call and a division: at 32 voices that was a fifth of the whole engine,
+ * spent looking up numbers that only move when a knob, a lock or a mod
+ * writes them. They are copied here on every write instead, so a change is
+ * still heard on the frame it happens.
+ */
+static void _cache_part(uint8_t part) {
+
+    t_part *p;
+
+    if (part >= EOS_PART_COUNT) {
+        return;
+    }
+
+    p = &g_part[part];
+
+    p->c_osc1 = (uint8_t)p->param[EOS_P_OSC1_TYPE];
+    p->c_osc2 = (uint8_t)p->param[EOS_P_OSC2_TYPE];
+    p->c_osc3 = (uint8_t)p->param[EOS_P_OSC3_TYPE];
+    p->c_filter = (uint8_t)p->param[EOS_P_FILTER_TYPE];
+    p->c_loop = (uint8_t)((p->param[EOS_P_SAMPLE_LOOP] != 0u) ? 1u : 0u);
+
+    p->c_shape1 = (float)p->param[EOS_P_OSC1_SHAPE] / (float)EOS_PARAM_MAX;
+    p->c_fm1 = (float)p->param[EOS_P_OSC1_FM_DEPTH] / (float)EOS_PARAM_MAX;
+    p->c_level1 = (float)p->param[EOS_P_OSC1_LEVEL] / (float)EOS_PARAM_MAX;
+    p->c_shape2 = (float)p->param[EOS_P_OSC2_SHAPE] / (float)EOS_PARAM_MAX;
+    p->c_fm2 = (float)p->param[EOS_P_OSC2_FM_DEPTH] / (float)EOS_PARAM_MAX;
+    p->c_level2 = (float)p->param[EOS_P_OSC2_LEVEL] / (float)EOS_PARAM_MAX;
+    p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
+    p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
 }
 
 static float _param_norm(uint8_t part, uint16_t index) {
@@ -1406,9 +1461,9 @@ static void _render(float *left, float *right) {
         pitch_scale = eos_mod_pitch_scale(
             (int32_t)((float)voice->pdepth * voice->penv));
 
-        type1 = (uint8_t)_param(part, EOS_P_OSC1_TYPE);
-        type2 = (uint8_t)_param(part, EOS_P_OSC2_TYPE);
-        type3 = (uint8_t)_param(part, EOS_P_OSC3_TYPE);
+        type1 = g_part[part].c_osc1;
+        type2 = g_part[part].c_osc2;
+        type3 = g_part[part].c_osc3;
 
         sample = 0.0f;
 
@@ -1416,7 +1471,7 @@ static void _render(float *left, float *right) {
         if ((type1 == EOS_OSC_SAMPLE) &&
             eos_sample_bank_used(&g_samples, voice->sample_slot)) {
 
-            bool looped = g_part[part].param[EOS_P_SAMPLE_LOOP] != 0;
+            bool looped = g_part[part].c_loop != 0u;
 
             /* A one shot stops at the end of its play range and stays there
              * until the next trigger; reading one frame past the end and
@@ -1429,25 +1484,23 @@ static void _render(float *left, float *right) {
                               &g_samples, voice->sample_slot, 0,
                               voice->sample_pos, voice->sample_start,
                               voice->sample_end, looped) *
-                          _param_norm(part, EOS_P_OSC1_LEVEL);
+                          g_part[part].c_level1;
                 voice->sample_pos += voice->sample_inc;
             }
         }
 
-        sample += _osc(type1, voice->phase1,
-                       _param_norm(part, EOS_P_OSC1_SHAPE), voice->phase2,
-                       _param_norm(part, EOS_P_OSC1_FM_DEPTH), voice, part) *
-                  _param_norm(part, EOS_P_OSC1_LEVEL);
+        sample += _osc(type1, voice->phase1, g_part[part].c_shape1,
+                       voice->phase2, g_part[part].c_fm1, voice, part) *
+                  g_part[part].c_level1;
 
-        sample += _osc(type2, voice->phase2,
-                       _param_norm(part, EOS_P_OSC2_SHAPE), voice->phase1,
-                       _param_norm(part, EOS_P_OSC2_FM_DEPTH), voice, part) *
-                  _param_norm(part, EOS_P_OSC2_LEVEL);
+        sample += _osc(type2, voice->phase2, g_part[part].c_shape2,
+                       voice->phase1, g_part[part].c_fm2, voice, part) *
+                  g_part[part].c_level2;
 
         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
         sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f, voice,
                        part) *
-                  _param_norm(part, EOS_P_OSC3_LEVEL);
+                  g_part[part].c_level3;
 
         /* The glide factor starts at the previous note's ratio: below 1 for
          * a slide up, above 1 for a slide down, so it has to walk towards 1
@@ -1498,7 +1551,7 @@ static void _render(float *left, float *right) {
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
 
-        float pan = _param_norm(part, EOS_P_PAN);
+        float pan = g_part[part].c_pan;
         float gain = g_part[part].amp * g_volume;
 
         sum_l += bus[part] * gain * (1.0f - pan);

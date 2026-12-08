@@ -130,39 +130,54 @@ Every command runs on every push and pull request in
 ## What it costs
 
 The DSP gets a frame every 20.8 µs and has to fill it before the next one
-arrives. Until now nothing said what the engine costs, so `test/bench_dsp.c`
-runs the real engine at a chosen load, and `test/icount.c` single steps one
-128 frame block and counts instructions, because a machine with no
-performance counters has no profiler to borrow.
+arrives. `test/bench_dsp.c` runs the real engine at a chosen load, and
+`test/icount.c` single steps one 128 frame block and counts instructions,
+because a machine with no performance counters has no profiler to borrow.
 
 Host, x86-64, `-O1`, three oscillator slots per part, an insert effect on
-every part and a hall on the master bus:
+every part and a hall on the master bus. _Before_ is the engine reading its
+parameters inside the voice loop, _after_ is the same engine with those
+values cached whenever they change:
 
-| voices | instructions per block | per frame | float ops | libm calls |
-| --- | --- | --- | --- | --- |
-| 0 | 330,588 | 2,583 | 25,066 | 128 |
-| 8 | 1,088,380 | 8,503 | 87,610 | 5,264 |
-| 32 | 3,100,621 | 24,223 | 275,194 | 20,672 |
+| voices | instructions per block before | after | per frame after |
+| --- | --- | --- | --- |
+| 0 | 330,588 | 281,514 | 2,199 |
+| 8 | 1,088,380 | 817,967 | 6,390 |
+| 32 | 3,100,621 | 2,166,717 | 16,927 |
 
-A voice costs about 86,600 instructions a block, 676 a frame, of which
-`_param` is nearly a quarter: parameters are read again every frame instead
-of cached at the control period. The fixed cost is the playhead, the two
-effects and the control period, and it alone is 2,583 instructions a frame.
+Caching took nearly a third of the work with it. `_param` was 646,560
+instructions of the 32 voice block, a fifth of it, spent looking up numbers
+that only move when a knob, a lock or a mod writes them; it no longer appears
+in the profile. A voice now costs 58,900 instructions a block, 460 a frame,
+and the rest is mostly the oscillators calling `sinf` and the filter.
 
-**32 voices do not fit.** The DSP is a BF523 class part; at 400 MHz a frame
-is 8,333 cycles, so a block has 1.07 million of them, and 32 voices ask for
-3.1 million instructions. That is three times over while assuming one
-instruction per cycle and one cycle per instruction, and 8.9% of them are
-floating point in a core with no FPU, where each is a library call: another
-few million cycles. Eight voices already fill a frame on paper.
+### Does 32 voices fit?
 
-The real ceiling is somewhere between four and ten voices until the engine
-gets cheaper. The three things that would move it: cache the parameters at
-the control period, replace the per sample `sinf` with a table and an
-interpolator, and keep the envelope and filter coefficients in fixed point.
-Confirming the result on hardware needs no new tooling, `knl_profile`
-already times `module_process` with the CYCLES registers and reports the
-load to the CPU.
+**No, and two numbers in this estimate are assumptions rather than
+measurements.**
+
+- The DSP is a BF523 class part whose clock is **assumed** to be 400 MHz.
+  Nothing in this repository states the figure and it has not been read off
+  the hardware.
+- The model **assumes** one instruction per cycle, which this kind of
+  integer code roughly manages on a Blackfin, but again nobody has measured
+  it on this board.
+
+With those two assumptions a frame is 8,333 cycles and a 128 frame block is
+1.07 million cycles. The engine asks for 2.17 million instructions, so 32
+voices are twice over budget, and that is before the floating point: 11.3%
+of those instructions are float on a core with no FPU, where each one is a
+library call, plus 20,672 libm calls a block from the oscillators.
+
+At one instruction per cycle the budget covers (1.07 million - 281 thousand
+fixed) / 58.9 thousand a voice, about thirteen voices, against eight and a
+half before the cache. The float cost will pull that down, so eight to
+twelve is the honest range until the oscillators stop calling `sinf` per
+sample and the envelope and filter coefficients move to fixed point.
+
+Settling it on hardware needs no new tooling: `knl_profile` already times
+`module_process` with the CYCLES registers and reports the load to the CPU,
+which measures the real clock and the real cost at the same time.
 
 ## Progress
 

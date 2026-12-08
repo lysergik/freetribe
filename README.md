@@ -104,13 +104,15 @@ linked or flashed, and the SD card paths have only been tested against a
 stream backend. Treat it as an engine that is ready to be put on a board, not
 as a working instrument yet.
 
-It is also too expensive. Measured at 32 voices with every oscillator slot and
-both effects on, one 128 frame block is 3.1 million instructions, where a
-400 MHz DSP has 1.07 million cycles for it: three times over budget before
-even counting that a Blackfin has no FPU. Until parameter reads are cached
-and the oscillator stops calling `sinf` per sample, the voice count the
-hardware can actually run is nearer four to ten. See
-[ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and how they were taken.
+It is also still too expensive. Caching the parameters a voice reads, which
+it used to look up again every sample, took nearly a third off a 128 frame
+block: 32 voices now cost 2.17 million instructions where it was 3.1
+million. That is still twice the 1.07 million cycle budget, and both halves
+of that budget are assumptions (a 400 MHz clock and one instruction per
+cycle) that only the board can confirm; neither counts the float penalty on
+a core with no FPU. The voice count the hardware can plausibly run is eight
+to twelve, not 32. See [ELECTRIBEOS.md](ELECTRIBEOS.md) for the numbers and
+how they were taken.
 
 ## Licence
 
