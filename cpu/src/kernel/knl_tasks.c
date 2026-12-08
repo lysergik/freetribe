@@ -54,7 +54,6 @@ typedef struct {
 /*----- Static variable definitions ----------------------------------*/
 
 static SemaphoreHandle_t g_fs_mutex;
-static StaticSemaphore_t g_fs_mutex_buffer;
 
 typedef struct {
     t_knl_user_event_handler handler;
@@ -98,16 +97,9 @@ bool knl_tasks_start(void) {
     }
 
     if (g_fs_mutex == NULL) {
-        g_fs_mutex = xSemaphoreCreateRecursiveMutexStatic(&g_fs_mutex_buffer);
+        g_fs_mutex = xSemaphoreCreateRecursiveMutex();
 
-        g_user_events = xQueueCreate(KNL_USER_EVENT_QUEUE_LENGTH,
-                                 sizeof(t_knl_user_event));
-
-    if (g_user_events == NULL) {
-        return false;
-    }
-
-    if (g_fs_mutex == NULL) {
+        if (g_fs_mutex == NULL) {
             return false;
         }
     }

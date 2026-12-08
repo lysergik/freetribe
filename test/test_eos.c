@@ -1050,12 +1050,19 @@ static void test_sync(void) {
 
 #define TEST_RAM_PATTERN_SLOTS 250
 #define TEST_RAM_STAGING TEST_RAM_PATTERN_SLOTS
-#define TEST_RAM_BACKUP (TEST_RAM_PATTERN_SLOTS + 1)
-#define TEST_RAM_SLOTS (TEST_RAM_PATTERN_SLOTS + 2)
-#define TEST_RAM_SIZE (96 * 1024)
+#define TEST_RAM_BACKUP_BASE (TEST_RAM_STAGING + 1)
+#define TEST_RAM_SLOTS (TEST_RAM_BACKUP_BASE + TEST_RAM_PATTERN_SLOTS)
+#define TEST_RAM_SIZE (32 * 1024)
+
+/* One backup per slot, as the card would have. The index needs to hold
+ * more than 255, which is why it is not a uint8_t. */
+static uint16_t _ram_bak_slot(uint8_t slot) {
+
+    return (uint16_t)(TEST_RAM_BACKUP_BASE + slot);
+}
 
 struct t_eos_file {
-    uint8_t slot;
+    uint16_t slot;
 };
 
 typedef struct {
@@ -1071,28 +1078,29 @@ static t_ram_slot g_ram[TEST_RAM_SLOTS];
 static uint64_t g_ram_free = 8u * 1024u * 1024u;
 static int g_ram_write_budget = -1;
 static bool g_ram_rename_fails;
+static bool g_ram_remove_fails;
 
-/* Which slot the single backup file belongs to, for the directory listing. */
-static int g_ram_bak_for = -1;
+/* Which pattern a temporary in the staging slot belongs to, for the listing. */
+static int g_ram_tmp_for = -1;
 
 /* "/EOS/PAT_007.eospat", "...tmp" or "...bak": temporaries and backups
  * get their own slots so a listing can report them. */
-static uint8_t _ram_slot_of(const char *path) {
+static uint16_t _ram_slot_of(const char *path) {
 
     const char *name = strrchr(path, '/');
-    uint8_t slot;
+    uint16_t slot;
 
     name = (name != NULL) ? (name + 1) : path;
 
-    slot = (uint8_t)(((name[4] - '0') * 100) + ((name[5] - '0') * 10) +
-                     (name[6] - '0'));
+    slot = (uint16_t)(((name[4] - '0') * 100) + ((name[5] - '0') * 10) +
+                      (name[6] - '0'));
 
     if (strstr(name, ".tmp") != NULL) {
         return TEST_RAM_STAGING;
     }
 
     if (strstr(name, ".bak") != NULL) {
-        return TEST_RAM_BACKUP;
+        return _ram_bak_slot(slot);
     }
 
     return slot;
@@ -1101,7 +1109,7 @@ static uint8_t _ram_slot_of(const char *path) {
 static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
 
     static struct t_eos_file file;
-    uint8_t slot = _ram_slot_of(path);
+    uint16_t slot = _ram_slot_of(path);
 
     (void)ctx;
 
@@ -1110,6 +1118,11 @@ static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
         g_ram[slot].used = true;
     } else if (!g_ram[slot].used) {
         return NULL;
+    }
+
+    if ((slot == TEST_RAM_STAGING) && (strstr(path, ".tmp") != NULL)) {
+        g_ram_tmp_for = (int)(((path[9] - '0') * 100) + ((path[10] - '0') * 10) +
+                              (path[11] - '0'));
     }
 
     g_ram[slot].pos = 0;
@@ -1174,15 +1187,19 @@ static bool _ram_exists(void *ctx, const char *path) {
 
 static int _ram_remove(void *ctx, const char *path) {
 
-    uint8_t slot = _ram_slot_of(path);
+    uint16_t slot = _ram_slot_of(path);
 
     (void)ctx;
+
+    if (g_ram_remove_fails) {
+        return -1;
+    }
 
     g_ram[slot].used = false;
     g_ram[slot].length = 0;
 
-    if (slot == TEST_RAM_BACKUP) {
-        g_ram_bak_for = -1;
+    if (slot == TEST_RAM_STAGING) {
+        g_ram_tmp_for = -1;
     }
 
     return 0;
@@ -1190,8 +1207,8 @@ static int _ram_remove(void *ctx, const char *path) {
 
 static int _ram_rename(void *ctx, const char *from, const char *to) {
 
-    uint8_t src = _ram_slot_of(from);
-    uint8_t dst = _ram_slot_of(to);
+    uint16_t src = _ram_slot_of(from);
+    uint16_t dst = _ram_slot_of(to);
 
     (void)ctx;
 
@@ -1204,14 +1221,6 @@ static int _ram_rename(void *ctx, const char *from, const char *to) {
      * as the card or the tests would prove nothing. */
     if (g_ram[dst].used && (src != dst)) {
         return -1;
-    }
-
-    /* Remember which pattern the backup belongs to so a listing can name
-     * it, and forget it once the backup itself moves or goes. */
-    if (dst == TEST_RAM_BACKUP) {
-        g_ram_bak_for = (int)src;
-    } else if (src == TEST_RAM_BACKUP) {
-        g_ram_bak_for = -1;
     }
 
     memcpy(&g_ram[dst], &g_ram[src], sizeof(g_ram[0]));
@@ -1249,9 +1258,19 @@ static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
         visit(user, name);
     }
 
-    if (g_ram[TEST_RAM_BACKUP].used && (g_ram_bak_for >= 0)) {
+    for (slot = 0; slot < TEST_RAM_PATTERN_SLOTS; slot++) {
 
-        snprintf(name, sizeof(name), "PAT_%03d.bak", g_ram_bak_for);
+        if (!g_ram[_ram_bak_slot((uint8_t)slot)].used) {
+            continue;
+        }
+
+        snprintf(name, sizeof(name), "PAT_%03d.bak", slot);
+        visit(user, name);
+    }
+
+    if (g_ram[TEST_RAM_STAGING].used && (g_ram_tmp_for >= 0)) {
+
+        snprintf(name, sizeof(name), "PAT_%03d.tmp", g_ram_tmp_for);
         visit(user, name);
     }
 
@@ -1392,7 +1411,7 @@ static void test_storage(void) {
         check(eos_storage_load_pattern(&storage, 0, 13, &loaded) == 0,
               "the replaced pattern loads", __LINE__);
         check(loaded.bpm == 81, "the new pattern is on the card", __LINE__);
-        check(!g_ram[TEST_RAM_BACKUP].used, "the backup is removed", __LINE__);
+        check(!g_ram[_ram_bak_slot(13)].used, "the backup is removed", __LINE__);
         check(!g_ram[TEST_RAM_STAGING].used, "no temporary is left", __LINE__);
 
         check(eos_storage_erase_pattern(&storage, 0, 13) == 0,
@@ -1418,7 +1437,7 @@ static void test_storage(void) {
         check(eos_storage_load_pattern(&storage, 0, 11, &loaded) == 0,
               "the recovered pattern loads", __LINE__);
         check(loaded.bpm == 143, "and it is the old one", __LINE__);
-        check(!g_ram[TEST_RAM_BACKUP].used, "the backup is consumed", __LINE__);
+        check(!g_ram[_ram_bak_slot(11)].used, "the backup is consumed", __LINE__);
 
         check(eos_storage_erase_pattern(&storage, 0, 11) == 0,
               "slot 11 cleans up", __LINE__);
@@ -1432,19 +1451,52 @@ static void test_storage(void) {
         check(_ram_rename(0, "/EOS/PAT_012.eospat", "/EOS/PAT_012.bak") == 0,
               "a stale backup is staged", __LINE__);
         check(eos_storage_save_pattern(&storage, 0, 12, &saved) == 0,
-              "slot 12 saves again", __LINE__);
-        check(g_ram[TEST_RAM_BACKUP].used, "the stale backup is still there",
-              __LINE__);
+              "a leftover backup does not block the next save", __LINE__);
+        check(!g_ram[_ram_bak_slot(12)].used,
+              "the save clears the stale backup", __LINE__);
 
         check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
               "recovery runs again", __LINE__);
         check(eos_storage_has_pattern(&storage, 0, 12),
               "the live pattern survives", __LINE__);
-        check(!g_ram[TEST_RAM_BACKUP].used, "the stale backup is removed",
-              __LINE__);
 
         check(eos_storage_erase_pattern(&storage, 0, 12) == 0,
               "slot 12 cleans up", __LINE__);
+    }
+
+    /* Erasing a slot takes its backup with it: otherwise recovery would
+     * rename the backup back and the erased pattern would return. */
+    {
+        check(eos_storage_save_pattern(&storage, 0, 14, &saved) == 0,
+              "slot 14 saves", __LINE__);
+        check(_ram_rename(0, "/EOS/PAT_014.eospat", "/EOS/PAT_014.bak") == 0,
+              "slot 14 gets a backup", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 14) == 0,
+              "erase succeeds on an empty slot with a backup", __LINE__);
+        check(!g_ram[_ram_bak_slot(14)].used, "erase takes the backup",
+              __LINE__);
+
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery after erase", __LINE__);
+        check(!eos_storage_has_pattern(&storage, 0, 14),
+              "the erased pattern does not come back", __LINE__);
+    }
+
+    /* A temporary left by an interrupted save is not a pattern, and
+     * recovery removes it. */
+    {
+        t_eos_file *temp = _ram_open(0, "/EOS/PAT_015.tmp", true);
+
+        check(temp != NULL, "a stray temporary can be written", __LINE__);
+        (void)_ram_close(temp);
+        check(g_ram[TEST_RAM_STAGING].used, "the temporary exists", __LINE__);
+
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery cleans temporaries", __LINE__);
+        check(!g_ram[TEST_RAM_STAGING].used, "the temporary is gone", __LINE__);
+        check(!eos_storage_has_pattern(&storage, 0, 15),
+              "a temporary is not a pattern", __LINE__);
     }
 
     /* A card with no room is refused before anything is written. */

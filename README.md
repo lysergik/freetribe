@@ -85,7 +85,7 @@ kernel carries the DSP image inside it.
 **Host tests** need nothing but a C compiler:
 
 ```sh
-make -C test            # 992 checks: sequencer, editor, formats, storage
+make -C test            # 1002 checks: sequencer, editor, formats, storage
 make -C test dsp        # 167 checks: the sound engine, rendered on the host
 make -C test sanitize   # both suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
@@ -127,7 +127,9 @@ Verified today:
 - ASan/UBSan host coverage and target-source syntax checks.
 - Instruction-count and host timing estimates for selected DSP patches.
 - The kernel task plane, storage layer and DSP channel parse against stub
-  headers, but no firmware image has been built or run.
+  headers built from the real `FreeRTOSConfig.h`, but no firmware image has
+  been built or run, and the `ft_*` API layer is still disabled, so the
+  firmware does not link yet (`TODO.md`, item 0).
 
 Not verified today:
 

@@ -627,7 +627,9 @@ extern void fatal_error(const char *format, ...);
  * the build, or 0 to exclude the named feature from the build. */
 #define configUSE_TASK_NOTIFICATIONS           1
 #define configUSE_MUTEXES                      1
-#define configUSE_RECURSIVE_MUTEXES            0
+/* The filesystem lock is recursive: a save takes it, and every FatFS call
+ * inside the save takes it again. */
+#define configUSE_RECURSIVE_MUTEXES            1
 #define configUSE_COUNTING_SEMAPHORES          0
 #define configUSE_QUEUE_SETS                   0
 #define configUSE_APPLICATION_TASK_TAG         0

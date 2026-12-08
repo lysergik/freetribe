@@ -14,6 +14,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* The real configuration, so a symbol the kernel would not declare is not
+ * declared here either. */
+#include "FreeRTOSConfig.h"
+
 typedef long BaseType_t;
 typedef unsigned long UBaseType_t;
 typedef uint16_t StackType_t;
@@ -26,7 +30,9 @@ typedef uint16_t TickType_t;
 #define pdMS_TO_TICKS(x) ((TickType_t)(x))
 #define portMAX_DELAY ((TickType_t)0xffffu)
 
+#ifndef configASSERT
 #define configASSERT(x) do { if (!(x)) { } } while (0)
+#endif
 
 #define taskENTER_CRITICAL() ((void)0)
 #define taskEXIT_CRITICAL() ((void)0)

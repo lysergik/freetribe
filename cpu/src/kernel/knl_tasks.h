@@ -63,7 +63,7 @@ typedef enum {
     KNL_PRIO_STARTUP = 6, ///< Runs once, creates the rest, deletes itself.
 } t_knl_priority;
 
-/*----- Typedefs -----------------------------------------------------*/
+/*----- Function types ------------------------------------------------*/
 
 /** Runs in the user task, not in the service that posted it. */
 typedef void (*t_knl_user_event_handler)(const void *payload);

@@ -124,6 +124,7 @@ KERNEL_INCLUDES := -Istubs/freertos \
                    -I../cpu/src/kernel/peripheral \
                    -I../cpu/src/kernel/service \
                    -I../cpu/src/kernel/system \
+                   -I../cpu/src/kernel/system/rtos \
                    -I../cpu/src/user \
                    -I../cpu/src/resources \
                    -I../cpu/lib \

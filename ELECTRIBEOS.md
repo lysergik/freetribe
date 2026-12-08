@@ -87,7 +87,12 @@ Two things follow from preemption and are handled rather than assumed:
   takes the recursive kernel filesystem lock (`knl_fs_lock`) before it
   touches the volume, and the backend also hands that lock to the storage
   layer so a whole save is one transaction: without it two tasks saving
-  different slots would share `PAT_nnn.tmp`.
+  different slots would share `PAT_nnn.tmp`. `configUSE_RECURSIVE_MUTEXES`
+  was 0, so the recursive mutex the lock is built on did not exist in the
+  kernel at all; it is 1 now. The stub headers under `test/stubs/freertos`
+  include the real `FreeRTOSConfig.h`, so the syntax pass sees the same
+  gates the build does - turning the option off again fails
+  `make -C test kernel_syntax` with the missing declaration.
 
 None of this has been compiled for the target or run. The FreeRTOS kernel is
 a submodule that is not checked out here and both cross toolchains are
@@ -107,11 +112,21 @@ the suite.
   matters twice: `f_rename` returns `FR_EXIST` rather than overwriting, so a
   direct rename would fail on every save after the first, and every prefix of
   the sequence leaves either the old pattern, the new one, or a backup that
-  `eos_storage_recover()` turns back into the pattern at mount. The suite
-  models the card's rename - it refuses a populated destination - and checks
-  a second save, a write error, a failed rename, an orphan backup and a stale
-  backup. Backends without a rename still work and are simply not atomic,
-  which `eos_storage_is_atomic()` says out loud.
+  `eos_storage_recover()` turns back into the pattern at mount. A backup the
+  previous save could not remove is cleared before the move, so it cannot
+  block that slot until remount. The suite models the card's rename - it
+  refuses a populated destination - and checks a second save, a write error,
+  a failed rename, an orphan backup, a stale backup, erase over a backup and
+  a stray temporary. Backends without a rename still work and are simply not
+  atomic, which `eos_storage_is_atomic()` says out loud.
+* **Recovery collects first, then repairs.** `eos_storage_recover()` lists
+  the directory into a small array of at most eight backups and eight
+  temporaries and only then renames or unlinks; FatFS says nothing about
+  what happens to `f_readdir` when the directory it is walking changes
+  underneath it. Orphaned temporaries are removed, an orphaned backup takes
+  the pattern's name, a stale one goes, and erasing a slot removes its
+  temporary and backup as well, so recovery cannot bring an erased pattern
+  back.
 * **A full card is refused before the file is touched.** The backend reports
   free bytes (`f_getfree` once, then FatFS caches the count) and a save below
   `EOS_STORAGE_MIN_FREE` returns `EOS_STORAGE_E_NOSPACE`.
@@ -200,7 +215,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-992 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1002 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,

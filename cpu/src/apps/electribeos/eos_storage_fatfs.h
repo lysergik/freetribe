@@ -30,11 +30,10 @@
 
 #include <stdbool.h>
 
+/* EOS_STORAGE_DIR comes from here. */
 #include "eos_storage.h"
 
 /*----- Macros -------------------------------------------------------*/
-
-#define EOS_STORAGE_DIR "/EOS"
 
 /*----- Extern function prototypes -----------------------------------*/
 

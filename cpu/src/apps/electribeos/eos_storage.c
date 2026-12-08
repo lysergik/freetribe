@@ -45,10 +45,16 @@ typedef struct {
     int status;
 } t_file_stream;
 
+#define EOS_STORAGE_RECOVER_MAX 8
+
 typedef struct {
     const t_eos_storage *storage;
     void *ctx;
     int status;
+    uint8_t backups[EOS_STORAGE_RECOVER_MAX];
+    uint8_t temps[EOS_STORAGE_RECOVER_MAX];
+    uint8_t backup_count;
+    uint8_t temp_count;
 } t_recover;
 
 /*----- Static function prototypes -----------------------------------*/
@@ -57,6 +63,7 @@ static int _stream_write(void *ctx, const uint8_t *data, uint32_t length);
 static int _stream_read(void *ctx, uint8_t *data, uint32_t length);
 static void _path(char *buffer, uint32_t size, uint8_t slot,
                   const char *prefix, const char *suffix);
+static int _slot_of_suffixed(const char *name, const char *suffix);
 static int _slot_of_name(const char *name);
 static void _map_visit(void *user, const char *name);
 static void _recover_visit(void *user, const char *name);
@@ -192,6 +199,12 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
          * backup is stale. eos_storage_recover() sorts out either. */
         eos_storage_backup_path(backup, sizeof(backup), slot);
 
+        /* An unused backup from a save whose remove failed would make the
+         * rename below return FR_EXIST and block this slot until remount. */
+        if (storage->remove != NULL) {
+            (void)storage->remove(ctx, backup);
+        }
+
         if ((storage->exists != NULL) && storage->exists(ctx, path)) {
 
             if (storage->rename(ctx, path, backup) != 0) {
@@ -297,8 +310,29 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
 
     eos_storage_path(path, sizeof(path), slot);
 
-    return (storage->remove(ctx, path) == 0) ? EOS_STORAGE_OK
-                                             : EOS_STORAGE_E_IO;
+    if (storage->remove(ctx, path) != 0) {
+        return EOS_STORAGE_E_IO;
+    }
+
+    if (eos_storage_is_atomic(storage)) {
+
+        char temp[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+
+        eos_storage_temp_path(temp, sizeof(temp), slot);
+        eos_storage_backup_path(backup, sizeof(backup), slot);
+
+        /* A backup left behind would be restored by the next recovery, and
+         * the pattern the user erased would come back. */
+        (void)storage->remove(ctx, temp);
+
+        if (storage->exists(ctx, backup) &&
+            (storage->remove(ctx, backup) != 0)) {
+            return EOS_STORAGE_E_IO;
+        }
+    }
+
+    return EOS_STORAGE_OK;
 }
 
 int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
@@ -321,6 +355,9 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
 int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
     t_recover state;
+    char path[EOS_STORAGE_PATH_LEN];
+    char other[EOS_STORAGE_PATH_LEN];
+    uint8_t i;
 
     if ((storage == NULL) || (storage->list == NULL) ||
         (storage->rename == NULL) || (storage->remove == NULL) ||
@@ -331,9 +368,40 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
     state.storage = storage;
     state.ctx = ctx;
     state.status = 0;
+    state.backup_count = 0;
+    state.temp_count = 0;
 
+    /* One pass to collect, then repair with the directory closed: renaming
+     * or unlinking while f_readdir walks the same directory is not
+     * something FatFS promises anything about. */
     if (storage->list(ctx, _recover_visit, &state) != 0) {
         return EOS_STORAGE_E_IO;
+    }
+
+    for (i = 0; i < state.temp_count; i++) {
+
+        eos_storage_temp_path(other, sizeof(other), state.temps[i]);
+
+        if (storage->exists(ctx, other) &&
+            (storage->remove(ctx, other) != 0)) {
+            state.status = EOS_STORAGE_E_IO;
+        }
+    }
+
+    for (i = 0; i < state.backup_count; i++) {
+
+        eos_storage_path(path, sizeof(path), state.backups[i]);
+        eos_storage_backup_path(other, sizeof(other), state.backups[i]);
+
+        if (!storage->exists(ctx, path)) {
+
+            if (storage->rename(ctx, other, path) != 0) {
+                state.status = EOS_STORAGE_E_IO;
+            }
+
+        } else if (storage->remove(ctx, other) != 0) {
+            state.status = EOS_STORAGE_E_IO;
+        }
     }
 
     return state.status;
@@ -373,14 +441,24 @@ static void _path(char *buffer, uint32_t size, uint8_t slot,
 }
 
 /**
- * @brief   Parse "PAT_007.eospat" into 7, or -1.
+ * @brief   Parse "PAT_007<suffix>" into 7, or -1.
  *
  * Only the exact shape the saver writes is accepted, so a stray
  * "PAT_07.eospat" cannot claim slot 7 by accident.
  */
-static int _slot_of_name(const char *name) {
+static int _slot_of_suffixed(const char *name, const char *suffix) {
 
-    if (name == NULL) {
+    size_t length;
+    size_t tail;
+
+    if ((name == NULL) || (suffix == NULL)) {
+        return -1;
+    }
+
+    length = strlen(name);
+    tail = strlen(suffix);
+
+    if (length != (7u + tail)) {
         return -1;
     }
 
@@ -394,11 +472,16 @@ static int _slot_of_name(const char *name) {
         return -1;
     }
 
-    if (strcmp(&name[7], EOS_PATTERN_FILE_EXT) != 0) {
+    if (strcmp(&name[7], suffix) != 0) {
         return -1;
     }
 
     return ((name[4] - '0') * 100) + ((name[5] - '0') * 10) + (name[6] - '0');
+}
+
+static int _slot_of_name(const char *name) {
+
+    return _slot_of_suffixed(name, EOS_PATTERN_FILE_EXT);
 }
 
 static void _map_visit(void *user, const char *name) {
@@ -418,57 +501,37 @@ static void _map_visit(void *user, const char *name) {
 }
 
 /**
- * @brief   Repair one "PAT_nnn.bak" the save sequence left behind.
+ * @brief   Remember a backup or a temporary for eos_storage_recover().
  *
- * If the pattern is there the backup is stale; if it is not, the backup is
- * the only copy and takes the pattern's name.
+ * More than EOS_STORAGE_RECOVER_MAX of either is not repaired; that many
+ * interrupted saves would mean the card is failing anyway.
  */
 static void _recover_visit(void *user, const char *name) {
 
     t_recover *state = (t_recover *)user;
-    char path[EOS_STORAGE_PATH_LEN];
-    char backup[EOS_STORAGE_PATH_LEN];
     int slot;
 
     if ((name == NULL) || (state == NULL)) {
         return;
     }
 
-    /* Only the exact "PAT_007.bak" the saver writes: eleven characters. */
-    if (strlen(name) != 11) {
-        return;
-    }
+    slot = _slot_of_suffixed(name, ".bak");
 
-    if ((strncmp(name, "PAT_", 4) != 0) || (strcmp(&name[7], ".bak") != 0)) {
-        return;
-    }
-
-    if ((name[4] < '0') || (name[4] > '9') ||
-        (name[5] < '0') || (name[5] > '9') ||
-        (name[6] < '0') || (name[6] > '9')) {
-        return;
-    }
-
-    slot = ((name[4] - '0') * 100) + ((name[5] - '0') * 10) + (name[6] - '0');
-
-    if (slot >= EOS_STORAGE_PATTERN_SLOTS) {
-        return;
-    }
-
-    eos_storage_path(path, sizeof(path), (uint8_t)slot);
-    eos_storage_backup_path(backup, sizeof(backup), (uint8_t)slot);
-
-    if (!state->storage->exists(state->ctx, path)) {
-
-        if (state->storage->rename(state->ctx, backup, path) != 0) {
-            state->status = EOS_STORAGE_E_IO;
+    if (slot >= 0) {
+        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
+            (state->backup_count < EOS_STORAGE_RECOVER_MAX)) {
+            state->backups[state->backup_count++] = (uint8_t)slot;
         }
-
         return;
     }
 
-    if (state->storage->remove(state->ctx, backup) != 0) {
-        state->status = EOS_STORAGE_E_IO;
+    slot = _slot_of_suffixed(name, ".tmp");
+
+    if (slot >= 0) {
+        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
+            (state->temp_count < EOS_STORAGE_RECOVER_MAX)) {
+            state->temps[state->temp_count++] = (uint8_t)slot;
+        }
     }
 }
 
