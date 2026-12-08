@@ -86,6 +86,8 @@ static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
 static void setup_sample_part(uint16_t end_param, uint16_t loop_param);
 static void setup_sine_part(void);
 static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
+static void setup_slow(void);
+static void setup_filter_eg(uint16_t amount, uint16_t attack);
 static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
                          uint8_t root);
 static void render(uint32_t frames);
@@ -415,6 +417,49 @@ int main(void) {
         CHECK(closed < open * 0.1f);
     }
 
+    /* A negative filter envelope amount has to close the filter as the
+     * envelope runs and hold it closed while the gate is open. Ten BPM is a
+     * second and a half per step, so a one second attack sweeps inside the
+     * first step; the same note with the amount centred stays put. */
+    {
+        float early;
+        float middle;
+        float late;
+
+        setup_slow();
+        setup_sine_part();
+        setup_filter_eg(EOS_PARAM_MAX / 2, 256);
+        g_written = 0;
+        start_transport();
+        render(72000);
+
+        early = rms_of(1000, 8000);
+        late = rms_of(60000, 70000);
+
+        CHECK(early > 0.002f);
+        CHECK(late > early * 0.5f);
+
+        setup_slow();
+        setup_sine_part();
+        setup_filter_eg(0, 256);
+        g_written = 0;
+        start_transport();
+        render(72000);
+
+        early = rms_of(1000, 8000);
+        middle = rms_of(14000, 18000);
+        late = rms_of(60000, 70000);
+
+        CHECK(early > 0.002f);
+
+        /* The level falls through the attack rather than dropping at once,
+         * and the floor holds it down instead of letting it come back. */
+        CHECK(middle < early * 0.8f);
+        CHECK(middle > late * 2.0f);
+        CHECK(late < early * 0.25f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* The sampler: a sine uploaded to the arena plays through the same voice
      * at the rate the note asks for. C4 is the sample's root, so it plays at
      * the rate it was recorded at and an octave up plays it twice as fast. */
@@ -727,6 +772,35 @@ static bool publish_sample(uint8_t slot, uint32_t frames, uint32_t rate,
     g_shared->samples.seq = ++pressed;
 
     return true;
+}
+
+/** Sixteen steps of C4 at ten BPM: a step and a half per note. */
+static void setup_slow(void) {
+
+    uint8_t notes[16];
+    uint8_t flags[16];
+    uint8_t i;
+
+    for (i = 0; i < 16; i++) {
+        notes[i] = 60;
+        flags[i] = EOS_DSP_STEP_ACTIVE;
+    }
+
+    setup_steps(0xffffu, 10000u, notes, flags, 16);
+}
+
+/** Filter wide open, envelope slow enough to hear it move. */
+static void setup_filter_eg(uint16_t amount, uint16_t attack) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_EG_AMOUNT), amount);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_ATTACK), attack);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_DECAY),
+                     EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_SUSTAIN),
+                     EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_FILTER_RELEASE),
+                     EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), 900);
 }
 
 /** A pure sine from the note, so the filter has one thing to work on. */
