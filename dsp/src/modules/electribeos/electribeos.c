@@ -772,12 +772,24 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
     float decay_ms;
     float release_ms;
     float sr = (float)g_sample_rate;
+    uint32_t i;
 
     memset(voice->karplus, 0, sizeof(voice->karplus));
 
     /* Any value but zero: zero is the fixed point of the noise generator. */
     voice->noise = 0x9e3779b9u ^ ((uint32_t)part << 8) ^ (uint32_t)note ^
                    (g_voice_age * 2654435761u);
+
+    /* Pluck the string: the delay line is the instrument, so it starts with
+     * a burst of noise rather than silence, which would ring with nothing. */
+    for (i = 0; i < EOS_KARPLUS_TAPS; i++) {
+        voice->noise ^= voice->noise << 13;
+        voice->noise ^= voice->noise >> 17;
+        voice->noise ^= voice->noise << 5;
+
+        voice->karplus[i] =
+            ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
+    }
 
     voice->active = 1;
     voice->part = part;
@@ -1006,7 +1018,12 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         break;
 
     case EOS_OSC_PHASE_DIST:
-        value = sinf(EOS_TWO_PI * (phase * (1.0f + (shape * 4.0f))));
+        /* The phase is bent inside each cycle, so the note keeps its pitch
+         * and the waveform gets sharper. Scaling the phase by a factor, as
+         * this did, multiplies the frequency instead: half depth played the
+         * note a twelfth up. */
+        value = sinf(EOS_TWO_PI *
+                     (phase + (0.9f * shape * phase * (1.0f - phase))));
         break;
 
     case EOS_OSC_NOISE:
@@ -1029,10 +1046,23 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
     case EOS_OSC_KARPLUS: {
 
         uint16_t pos = voice->karplus_pos;
+        uint16_t prev = (uint16_t)((pos + (EOS_KARPLUS_TAPS - 1u)) %
+                                   EOS_KARPLUS_TAPS);
+        uint16_t prev2 = (uint16_t)((pos + (EOS_KARPLUS_TAPS - 2u)) %
+                                    EOS_KARPLUS_TAPS);
         float delayed = voice->karplus[pos];
 
-        voice->karplus[pos] = 0.5f * (delayed + value) * 0.996f;
-        voice->karplus_pos = (uint16_t)((pos + 1) % EOS_KARPLUS_TAPS);
+        /* Karplus-Strong: a three point binomial average damps the top of
+         * the string as the wave travels, so the pluck darkens and settles
+         * on its pitch instead of staying a burst of noise, and the loop
+         * keeps almost all of its energy so it rings for about a second.
+         * Mixing in an excitation that is always zero left a line that
+         * started empty empty for ever. */
+        voice->karplus[pos] =
+            0.25f * (delayed + (2.0f * voice->karplus[prev]) +
+                     voice->karplus[prev2]) *
+            0.9997f;
+        voice->karplus_pos = (uint16_t)((pos + 1u) % EOS_KARPLUS_TAPS);
 
         value = delayed;
         break;

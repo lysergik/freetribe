@@ -95,7 +95,7 @@ rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 122 checks build the real DSP engine for the host, map the shared
+Another 138 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -107,7 +107,10 @@ knob closing from thirty hertz to wide open over its whole range, a
 negative filter envelope amount closing the filter evenly in octaves across
 its whole attack and holding it closed, a noise source that steps as far
 from sample to sample as it is loud and carries no offset, so a closed
-low pass silences it, slide steps
+low pass silences it, a wavetable shape walking the fundamental into its
+third harmonic, FM adding sidebands without moving the note, phase
+distortion changing the waveform and not the pitch, and a plucked string
+excited at the note, darkening and dying away, slide steps
 gliding up from C4 to C5 and down from C5 to C4, a high pass keeping the
 tone a low pass at the same cutoff removes, and a sine uploaded to the
 sample arena playing from its root note at its own rate, an octave up at
@@ -228,7 +231,7 @@ Verified on host:
   block and transport field are pinned, so the separately built CPU and DSP
   cannot drift without a version bump
 * DSP render: the engine runs on the host against the shared block mapped at
-  its target address and the output is measured, not just compiled. Ten
+  its target address and the output is measured, not just compiled. Twelve
   engine bugs fell out before any hardware: global parameters the engine
   never decoded, a filter coefficient clamped past its stable range, a full
   scale conversion that wrapped the loudest samples to INT32_MIN, insert
@@ -238,7 +241,9 @@ Verified on host:
   a coefficient floor that made the bottom quarter of the cutoff knob inert,
   a filter envelope sweep that was linear in hertz and so did all its work
   in the last fifth of the attack, and a noise source that only moved every
-  256 frames, so it was a ramp that a closed filter passed as DC
+  256 frames, so it was a ramp that a closed filter passed as DC, a phase
+  distortion that multiplied the pitch instead of bending the waveform, and
+  a plucked string with an excitation of zero, which never sounded
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on

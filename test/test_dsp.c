@@ -89,6 +89,9 @@ static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
 static void setup_saw_part(void);
 static void setup_noise_part(void);
+static uint32_t osc_crossings(uint8_t type, uint16_t shape);
+static void setup_fm_part(uint16_t depth);
+static void setup_karplus_part(void);
 static float mean_of(uint32_t from, uint32_t to);
 static float mean_abs_delta_of(uint32_t from, uint32_t to);
 static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
@@ -505,6 +508,80 @@ int main(void) {
         render(20000);
 
         CHECK(rms_of(1000, 19000) < level * 0.2f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* The oscillator models the harness had not listened to. */
+    {
+        uint32_t plain;
+        uint32_t bright;
+
+        /* Wavetable: the shape knob walks the fundamental into its third
+         * harmonic, which is three times the crossings at the same note. */
+        plain = osc_crossings(EOS_OSC_WAVETABLE, 0);
+        bright = osc_crossings(EOS_OSC_WAVETABLE, EOS_PARAM_MAX);
+
+        CHECK(plain > 8u);
+        CHECK(bright > (plain * 5u) / 2u);
+        CHECK(bright < (plain * 7u) / 2u);
+        CHECK(bounded(0, g_written));
+
+        /* Phase distortion bends the waveform rather than speeding it up:
+         * the note keeps its pitch however far the shape is turned. */
+        plain = osc_crossings(EOS_OSC_PHASE_DIST, 0);
+        bright = osc_crossings(EOS_OSC_PHASE_DIST, EOS_PARAM_MAX / 2);
+
+        CHECK(plain > 8u);
+        CHECK(bright > (plain * 9u) / 10u);
+        CHECK(bright < (plain * 11u) / 10u);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* FM: no depth is the carrier alone, full depth adds sidebands. */
+    {
+        uint32_t plain;
+
+        setup(0xffffu, 60);
+        setup_fm_part(0);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        plain = crossings_of(500, 3000);
+        keep();
+
+        setup(0xffffu, 60);
+        setup_fm_part(EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(5000);
+
+        CHECK(plain > 8u);
+        CHECK(peak_of(500, 3000) > 0.003f);
+        CHECK(difference_of(500, 3000) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* The plucked string: excited at the note, ringing, and dying away
+     * rather than sitting at one level or running away. */
+    {
+        float early;
+        float late;
+
+        setup_slow();
+        setup_karplus_part();
+        g_written = 0;
+        start_transport();
+        render(36000);
+
+        early = rms_of(500, 3000);
+        late = rms_of(24000, 30000);
+
+        CHECK(early > 0.003f);
+        CHECK(late < early * 0.5f);
+
+        /* Damped, not a burst of noise in a comb: without the averaging in
+         * the loop the pluck crosses zero twice as often. */
+        CHECK(crossings_of(500, 3000) < 100u);
         CHECK(bounded(0, g_written));
     }
 
@@ -1082,6 +1159,46 @@ static float rms_of(uint32_t from, uint32_t to) {
     }
 
     return sqrtf(sum / (float)(to - from));
+}
+
+/** Render one oscillator model at C4 and count what it produces. */
+static uint32_t osc_crossings(uint8_t type, uint16_t shape) {
+
+    setup(0xffffu, 60);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), type);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), shape);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+    g_written = 0;
+    start_transport();
+    render(5000);
+
+    return crossings_of(500, 3000);
+}
+
+/** Oscillator one as two operator FM, with the ratio set high. */
+static void setup_fm_part(uint16_t depth) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_FM);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_DEPTH), depth);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_RATIO),
+                     EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/** A plucked string on oscillator one. */
+static void setup_karplus_part(void) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_KARPLUS);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 
 /** Mean level: zero for a signal with no DC offset. */
