@@ -47,14 +47,19 @@ test: test_eos
 	./test_eos
 
 # Same checks with the address and undefined behaviour checkers, which catch
-# out of bounds reads that still pass. Run it before a release.
-sanitize: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
-sanitize: LDFLAGS += -fsanitize=address,undefined
-sanitize: test_eos
-	./test_eos
+# out of bounds reads that still pass. Run it before a release. The binary has
+# its own name: reusing test_eos would leave the plain build in place, because
+# make does not know the flags changed.
+test_eos_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_eos_san: LDFLAGS += -fsanitize=address,undefined
+test_eos_san: $(SOURCES)
+	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
+
+sanitize: test_eos_san
+	./test_eos_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
 clean:
-	rm -f test_eos
+	rm -f test_eos test_eos_san

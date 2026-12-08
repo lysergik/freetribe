@@ -42,7 +42,14 @@
 #define EOS_SHARED_OFFSET 0x00200000u
 #define EOS_SHARED_CPU_BASE (0xC0000000u + EOS_SHARED_OFFSET)
 #define EOS_SHARED_DSP_BASE (EOS_SHARED_OFFSET)
-#define EOS_SHARED_VERSION 2u ///< 2 added the performance mod wheel and aftertouch.
+/*
+ * Bumped whenever the block below changes. The CPU and the DSP are built
+ * separately, so a mismatch only shows up at runtime; the host suite pins
+ * every size and offset against this number, so changing the layout without
+ * bumping it fails the build rather than the hardware. Version 2 added the
+ * performance mod wheel and aftertouch.
+ */
+#define EOS_SHARED_VERSION 2u
 
 /* Sample PCM lives below the shared control block, in DSP SDRAM. */
 #define EOS_SAMPLE_ARENA_OFFSET 0x01000000u

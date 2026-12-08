@@ -31,6 +31,7 @@
 
 /*----- Includes -----------------------------------------------------*/
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -105,6 +106,7 @@ static void advance_chunks(t_eos_playhead *playhead, uint32_t total,
                            uint32_t chunk, t_recording *recording);
 
 static void test_layout(void);
+static void test_shared_layout(void);
 static void test_clock(void);
 static void test_pattern_length(void);
 static void test_polyrhythm(void);
@@ -2269,6 +2271,7 @@ static void test_chain(void) {
 int main(void) {
 
     test_layout();
+    test_shared_layout();
     test_clock();
     test_pattern_length();
     test_polyrhythm();
@@ -2325,6 +2328,11 @@ static void check(int condition, const char *what, int line) {
 }
 
 #define CHECK(cond) check((cond), #cond, __LINE__)
+#define CHECK_SIZE(type, want)                                                \
+    check(sizeof(type) == (size_t)(want), "sizeof " #type, __LINE__)
+#define CHECK_OFFSET(type, field, want)                                       \
+    check(offsetof(type, field) == (size_t)(want),                            \
+          "offsetof " #type "." #field, __LINE__)
 
 static void recording_clear(t_recording *recording) {
 
@@ -2436,6 +2444,65 @@ static void test_layout(void) {
     CHECK(sizeof(t_eos_shared) < 40000);
     CHECK((EOS_SHARED_CPU_BASE - 0xC0000000u) == EOS_SHARED_DSP_BASE);
     CHECK((EOS_SHARED_OFFSET & 0x3u) == 0);
+}
+
+/*
+ * The CPU and the DSP are built separately and never linked, so a field that
+ * moves or grows is invisible until the two disagree at runtime. These
+ * numbers change only with EOS_SHARED_VERSION: bump it, update them, and the
+ * version says which pair of images belongs together.
+ */
+static void test_shared_layout(void) {
+
+    CHECK(EOS_SHARED_VERSION == 2);
+
+    /* Every record the two sides pass around. */
+    CHECK_SIZE(t_eos_dsp_step, 8);
+    CHECK_SIZE(t_eos_dsp_part, 1028);
+    CHECK_SIZE(t_eos_dsp_pattern, 16464);
+    CHECK_SIZE(t_eos_pattern_ack, 8);
+    CHECK_SIZE(t_eos_pattern_ipc, 32936);
+    CHECK_SIZE(t_eos_lock_entry, 8);
+    CHECK_SIZE(t_eos_lock_ring, 520);
+    CHECK_SIZE(t_eos_live_entry, 4);
+    CHECK_SIZE(t_eos_live_ring, 136);
+    CHECK_SIZE(t_eos_sample_entry, 24);
+    CHECK_SIZE(t_eos_sample_registry, 1540);
+    CHECK_SIZE(t_eos_mod_slot, 4);
+    CHECK_SIZE(t_eos_mod_matrix, 32);
+    CHECK_SIZE(t_eos_mod_publish, 516);
+    CHECK_SIZE(t_eos_gain_publish, 20);
+    CHECK_SIZE(t_eos_playhead_state, 40);
+    CHECK_SIZE(t_eos_control, 24);
+    CHECK_SIZE(t_eos_shared, 35744);
+
+    /* The transport controls, where version 2 added wheel and aftertouch. */
+    CHECK_OFFSET(t_eos_control, gate_mask, 0);
+    CHECK_OFFSET(t_eos_control, fill, 2);
+    CHECK_OFFSET(t_eos_control, modwheel, 3);
+    CHECK_OFFSET(t_eos_control, tempo_milli, 4);
+    CHECK_OFFSET(t_eos_control, control_seq, 8);
+    CHECK_OFFSET(t_eos_control, seek_step, 12);
+    CHECK_OFFSET(t_eos_control, seek_seq, 16);
+    CHECK_OFFSET(t_eos_control, aftertouch, 20);
+    CHECK_OFFSET(t_eos_control, reserved, 21);
+
+    /* Where each block sits in the shared window. */
+    CHECK_OFFSET(t_eos_shared, magic, 0);
+    CHECK_OFFSET(t_eos_shared, version, 4);
+    CHECK_OFFSET(t_eos_shared, control, 8);
+    CHECK_OFFSET(t_eos_shared, reserved, 32);
+    CHECK_OFFSET(t_eos_shared, ipc, 36);
+    CHECK_OFFSET(t_eos_shared, locks, 32972);
+    CHECK_OFFSET(t_eos_shared, live, 33492);
+    CHECK_OFFSET(t_eos_shared, samples, 33628);
+    CHECK_OFFSET(t_eos_shared, mods, 35168);
+    CHECK_OFFSET(t_eos_shared, gain, 35684);
+    CHECK_OFFSET(t_eos_shared, playhead, 35704);
+
+    /* The block still ends well below the sample arena above it. */
+    CHECK((EOS_SHARED_OFFSET + sizeof(t_eos_shared)) <=
+          EOS_SAMPLE_ARENA_OFFSET);
 }
 
 static void test_clock(void) {

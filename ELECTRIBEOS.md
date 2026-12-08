@@ -50,8 +50,9 @@ never sends you into a menu for something a knob can reach.
 `t_eos_dsp_pattern`: 16 parts × 128 steps, 8 bytes a step
 (gate, note, velocity, flags, ratchet, micro timing, probability).
 Per part: length 1..128, forward/reverse/pingpong/random, shuffle.
-20 KiB for the header plus both buffers, inside a 33 KiB shared block
-placed 2 MiB into the DDR window, clear of the DSP boot image.
+About 35 KiB for the whole shared block: two 16 KiB pattern buffers plus the
+published state. It is placed 2 MiB into the DDR window, clear of the DSP
+boot image and below the sample arena at 16 MiB.
 
 Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
 newer writer can add sections without breaking older readers.
@@ -81,14 +82,19 @@ The parts that decide when and what to play are plain C, so they are tested
 with the host compiler:
 
 ```sh
-make -C test
+make -C test           # host tests
+make -C test sanitize  # the same checks under ASan and UBSan
 ```
 
-877 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+917 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
-scene renaming, and the 3x5 display drawn into a pixel buffer.
+scene renaming, the 3x5 display drawn into a pixel buffer, and every size
+and offset in the shared block pinned against `EOS_SHARED_VERSION`.
+
+Both commands run on every push and pull request in
+`.github/workflows/tests.yml`.
 
 ## Progress
 
@@ -195,6 +201,9 @@ Verified on host:
   first two knobs never stop editing pan and glide without a sign
 * memory: the suite also runs under the address and undefined behaviour
   checkers (`make sanitize`), which caught a bad bar LED index in the tests
+* shared layout: the size of every published record and the offset of every
+  block and transport field are pinned, so the separately built CPU and DSP
+  cannot drift without a version bump
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
   which knob page the part layer is on

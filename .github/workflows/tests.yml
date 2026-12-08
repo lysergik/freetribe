@@ -1,0 +1,22 @@
+name: Host tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Host tests and sanitizers
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run the host tests
+        run: make -C test clean test
+
+      - name: Run them under the address and undefined behaviour checkers
+        run: make -C test sanitize
