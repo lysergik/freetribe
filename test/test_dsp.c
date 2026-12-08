@@ -853,6 +853,44 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* Start at the end of the sample leaves no frames to play. The range is
+     * refused, so the voice is silent rather than reading past the sample. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 4000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_START),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(3000);
+
+        CHECK(peak_of(0, 2800) < 0.001f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* LOOP is decided when the note starts, like START, END and TUNE: turning
+     * it on under a sounding one shot does not resurrect the voice. */
+    {
+        setup(0xffffu, 60);
+        CHECK(publish_sample(0, 2000u, 48000u, 60));
+        setup_sample_part(EOS_PARAM_MAX, 0);
+        g_written = 0;
+        render(SYNC_FRAMES);
+        start_transport();
+        render(600);
+
+        CHECK(peak_of(100, 500) > 0.005f);
+
+        module_set_param((uint16_t)((0u << 8) | EOS_P_SAMPLE_LOOP),
+                         EOS_PARAM_MAX);
+        render(4000);
+
+        CHECK(peak_of(3200, 4600) < 0.002f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* A sample recorded at 44.1 kHz plays at the pitch it was recorded at:
      * the rate ratio is compensated, so it is not 8.8 percent sharp. */
     {

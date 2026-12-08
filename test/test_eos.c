@@ -2052,6 +2052,38 @@ static void test_sample_empty_range(void) {
           "a range with frames still plays", __LINE__);
 }
 
+/* Positions the engine never passes can still reach the public reads. A NaN
+ * or infinite position used to be cast to an integer type, which C leaves
+ * undefined, and a position far outside the loop used to be walked back one
+ * span at a time, which for a big enough position does not finish. */
+static void test_sample_hostile_positions(void) {
+
+    t_eos_sample_bank bank;
+    int16_t pcm[8];
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        pcm[i] = (int16_t)(100 * (i + 1));
+    }
+
+    eos_sample_bank_init(&bank);
+    check(eos_sample_bank_set(&bank, 0, pcm, 8u, 48000u, 1u, 2u, 1, 60),
+          "the slot for the hostile reads is stored", __LINE__);
+
+    check(eos_sample_bank_read(&bank, 0, 0, NAN, true) ==
+              eos_sample_bank_read(&bank, 0, 0, 0.0f, true),
+          "a NaN position reads as zero", __LINE__);
+    check(eos_sample_bank_read(&bank, 0, 0, INFINITY, true) ==
+              eos_sample_bank_read(&bank, 0, 0, 0.0f, true),
+          "an infinite position reads as zero", __LINE__);
+    check(eos_sample_bank_read_fixed(&bank, 0, 0, (uint64_t)1u << 40, 1u, 2u,
+                                     true) ==
+              eos_sample_bank_read_fixed(&bank, 0, 0,
+                                         (uint64_t)1u << EOS_SAMPLE_FRAC_BITS,
+                                         1u, 2u, true),
+          "a position far outside the loop lands inside it", __LINE__);
+}
+
 static void test_sample_range(void) {
 
     static t_eos_sample_bank bank;
@@ -2379,6 +2411,7 @@ int main(void) {
     test_mod_scaling();
     test_sample_range();
     test_sample_empty_range();
+    test_sample_hostile_positions();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
 

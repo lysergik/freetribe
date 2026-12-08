@@ -120,7 +120,10 @@ bool eos_sample_bank_used(const t_eos_sample_bank *bank, uint8_t slot) {
  */
 static uint64_t _to_fixed(float position) {
 
-    if (position <= 0.0f) {
+    /* A position that is not a number, infinite, or further than a billion
+     * frames (five hours at 48 kHz, past anything the arena holds) would
+     * otherwise reach a cast whose result C does not define. */
+    if (!(position > 0.0f) || (position > 1.0e9f)) {
         return 0;
     }
 
@@ -205,12 +208,26 @@ float eos_sample_head_next(t_eos_sample_head *head) {
         }
     } else if (head->span != 0u) {
 
-        while (head->pos >= head->end) {
+        uint32_t guard = 0;
+
+        while ((head->pos >= head->end) && (guard++ < 8u)) {
             head->pos -= head->span;
         }
 
-        while (head->pos < head->start) {
+        while ((head->pos < head->start) && (guard++ < 16u)) {
             head->pos += head->span;
+        }
+
+        /* A position far outside the range, which only the public read can
+         * pass, would make the subtractions above unbounded. One remainder
+         * lands it inside instead; a voice's head is always in range and
+         * never reaches these. */
+        if (head->pos >= head->end) {
+            head->pos = head->start +
+                        ((head->pos - head->start) % head->span);
+        } else if (head->pos < head->start) {
+            head->pos = head->start -
+                        ((head->start - head->pos) % head->span);
         }
     } else {
 

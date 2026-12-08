@@ -85,8 +85,8 @@ kernel carries the DSP image inside it.
 **Host tests** need nothing but a C compiler:
 
 ```sh
-make -C test            # 929 checks: sequencer, editor, formats, storage
-make -C test dsp        # 160 checks: the sound engine, rendered on the host
+make -C test            # 933 checks: sequencer, editor, formats, storage
+make -C test dsp        # 167 checks: the sound engine, rendered on the host
 make -C test sanitize   # both suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
 make -C test bench      # time a 128 frame block at a chosen load
@@ -142,7 +142,7 @@ measurement. The 400 MHz clock, one-instruction-per-cycle model, float-cycle
 cost, 32-voice capacity, and worst-case patch voice counts are assumptions until
 replaced with BF527 cycle-counter measurements taken at 48 kHz.
 
-The ladder-and-sampler benchmark is reported at roughly 2.01 million host
+The ladder-and-sampler benchmark is reported at roughly 2.00 million host
 instructions for 128 frames; the measured host patch costs and assumptions are
 documented in [ELECTRIBEOS.md](ELECTRIBEOS.md). Do not translate those numbers
 into a hardware voice count or release claim.

@@ -1558,9 +1558,8 @@ static void _render(float *left, float *right) {
             }
 
             /* A one shot stops at the end of its play range and stays there
-             * until the next trigger; the head knows which it is. */
-            voice->sample.looped = (uint8_t)(g_part[part].c_loop != 0u);
-
+             * until the next trigger; the head knows which it is, because
+             * LOOP is read when the note starts like START, END and TUNE. */
             sample += eos_sample_head_next(&voice->sample) *
                       g_part[part].c_level1;
         }

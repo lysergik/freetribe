@@ -88,14 +88,14 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-929 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+933 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 160 checks build the real DSP engine for the host, map the shared
+Another 167 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -212,19 +212,20 @@ PCM published the way the CPU publishes it.
 
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
-| low pass, three oscillators | 1,810,778 | 270.8 µs | - |
-| ladder filter | 1,906,950 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
-| low pass, sampler on oscillator 1 | 1,903,453 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
-| ladder and sampler | 2,007,884 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
+| low pass, three oscillators | 1,810,411 | 243.5 µs | - |
+| ladder filter | 1,906,952 | 261.0 µs | +5% instructions, +6.4% time (CI +2.3% to +10.4%) |
+| low pass, sampler on oscillator 1 | 1,891,188 | 246.0 µs | +4%, +0.2% (CI -11.3% to +5.9%) |
+| ladder and sampler | 1,995,517 | 269.6 µs | +10%, +11.1% (CI +2.6% to +15.4%) |
 
 All four rows come from twelve interleaved pinned rounds in one session, and
 the instruction counts from one build, which repeat to within about 130
 instructions so the last three digits are noise; the intervals are the paired
-difference against the low pass patch in the same round. This host was slow
-that session, which is why the absolute times are higher than the 239 µs of
-the session before: the paired percentages are the part that carries. The
-last two rows are inside the noise in time, and the honest reading is that
-only their instruction counts separate them from the default patch now.
+difference against the low pass patch in the same round. Absolute times move
+between sessions - 270.8 µs for the default patch in one, 243.5 µs here - so
+the paired percentages are the part that carries. The sampler on its own is
+still inside the noise in time; the ladder no longer is: it costs about 6%
+more time than the low pass, close to its 5% more instructions, and with the
+sampler on the patch is 11% slower in both currencies.
 
 The ladder was the surprise, and it was one line: `tanhf` on the filter's
 output, once per voice per sample, 4,096 calls and 500 thousand instructions
@@ -236,9 +237,10 @@ sample against the library's hundred and sixty. The coefficients come from
 and `test_dsp.c` pins the curve to that bound and to its shape, so a
 coefficient cannot drift without the suite failing. It saves 403 thousand
 instructions a block, 17% of the block, and it takes the ladder from 28%
-more instructions than the low pass to 5%, and from 48% more time to nothing
-measurable (median difference -0.0%, 95% CI -3.8% to +5.6% over twelve
-interleaved rounds).
+more instructions than the low pass to 5%. Before the fit the ladder cost 48%
+more time than the low pass to produce those calls; it now measures +6.4%
+(95% CI +2.3% to +10.4% over twelve interleaved rounds), which is the filter
+itself rather than the saturator.
 
 Twenty four rather than nineteen because the curve lives in its own file, so
 that the tests can call it, and a call costs a few instructions per sample
@@ -261,13 +263,18 @@ interpolate and an add.
 | --- | --- | --- |
 | float read, through two calls | 437 thousand | 80 |
 | fixed point, still calling per frame | 351 thousand | 81 |
-| prepared head | 93 thousand | 46 |
+| prepared head | 81 thousand | 46 |
+
+The middle column is what the sampler adds to the block against the
+oscillator it replaces, which is why it is smaller than 4,096 reads of 46
+instructions: turning the sampler on takes an oscillator's 107 thousand
+instructions away.
 
 The fixed point step on its own was a wash on this host, because a float to
 int conversion is one instruction here; what it did was make the hoisting
 possible. Hoisting took the read from 81 instructions to 46 and the patch
-from +24% to +5%, and in time the sampler is no longer distinguishable from
-the low pass patch: +0.1%, 95% CI -13.9% to +24.0%, where it was +25% when it
+from +24% to +4%, and in time the sampler is no longer distinguishable from
+the low pass patch: +0.2%, 95% CI -11.3% to +5.9%, where it was +25% when it
 was first measured.
 
 The bank has an epoch now, bumped whenever a slot changes, and a head
@@ -276,6 +283,13 @@ hands the arena back to the CPU, so a voice playing a sample stops rather
 than reading whatever is there now; before, the voice re-read the slot every
 frame and would have played the new sample from its old position. That is a
 change in behaviour, and it is deliberate.
+
+The last thing still written per frame was LOOP itself, which `_render`
+refreshed from the part every frame even though START, END and TUNE were
+already decided at the note start. It is a prepared invariant now too: LOOP
+is read when the note starts and toggling it applies to the next note, which
+gives back 12 thousand instructions a block and leaves the per frame path as
+a load, an interpolate, an add and the epoch compare.
 
 A play range with no frames in it - start at or past the end, which a slot
 with `loop_start == loop_end == frames` asks for - used to read the frame
@@ -292,7 +306,7 @@ after it rather than with the loop's first frame.
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
 is 1.07 million cycles. The default patch asks for 1.81 million
 instructions, so 32 voices are 1.7 times over budget, and the ladder and
-sampler patch asks for 2.01 million, which is 1.9 times. Both are before the
+sampler patch asks for 2.00 million, which is 1.9 times. Both are before the
 floating point: 17.5% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
