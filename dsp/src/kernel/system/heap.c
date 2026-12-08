@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1273,10 +1274,13 @@ void* tlsf_realloc(tlsf_t tlsf, void* ptr, size_t size)
 
 
 tlsf_t g_heap;
-extern void sdram_start;
+extern unsigned char sdram_heap_start;
+extern unsigned char sdram_heap_end;
 
 void heap_init() {
-	g_heap = tlsf_create_with_pool(&sdram_start, 33554432); // 32 MiB
+	size_t heap_size = (size_t)((uintptr_t)&sdram_heap_end -
+	                            (uintptr_t)&sdram_heap_start);
+	g_heap = tlsf_create_with_pool(&sdram_heap_start, heap_size);
 }
 
 void *malloc(size_t n) {

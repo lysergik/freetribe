@@ -102,7 +102,7 @@ static void _cpu_receive(u8 byte);
 static void _transmit_message(u8 msg_type, u8 msg_id,
                               u8 *payload, u8 length);
 
-static void _handle_message(u8 msg_type, u8 msg_id, u8 *payload,
+static bool _handle_message(u8 msg_type, u8 msg_id, u8 *payload,
                             u8 length);
 
 static bool _handle_module_message(u8 msg_id, u8 *payload,
@@ -342,7 +342,9 @@ static bool _handle_module_set_param_value(u8 *payload,
 	                  (payload[5] << 8)  | payload[4];
 
 	// module_id not supported yet.
-	return module_set_param(param_index, param_value);
+	(void)module_id;
+	module_set_param(param_index, param_value);
+	return true;
 }
 
 static bool _handle_module_get_param_name(u8 *payload,

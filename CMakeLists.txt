@@ -353,6 +353,7 @@ set(kernel_c_flags
   -DNESTED_INTERRUPTS=0
   -DDEBUG
   -DFREETRIBE_FREERTOS
+  -DFREETRIBE_FATFS_READONLY=0
   -DUGUI_USE_FONT_5X8
   "-DCFG_TUSB_CONFIG_FILE=\"kernel/service/usb/tusb_config.h\""
   -DKERNEL_DDR_TEXT_CACHEABLE=$<IF:$<BOOL:${KERNEL_DDR_TEXT_CACHEABLE}>,1,0>
@@ -403,6 +404,7 @@ set(ddr_bringup_c_flags
 
 set(dsp_c_flags
   -mcpu=bf527
+  -std=gnu99
   -Os
   -mfast-fp
   -fdata-sections

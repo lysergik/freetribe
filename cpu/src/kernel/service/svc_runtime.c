@@ -1,4 +1,5 @@
 
+#include <stdbool.h>
 
 typedef enum {
 	FT_EVENT_BUTTON = 0,

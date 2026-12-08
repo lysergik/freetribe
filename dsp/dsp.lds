@@ -23,6 +23,7 @@ MEMORY
   MEM_L1_DATA_A : ORIGIN = 0xFF800000, LENGTH = 0x8000
   MEM_L2 : ORIGIN = 0xFEB00000, LENGTH = 0x0
   MEM_SDRAM : ORIGIN = 0x00000000, LENGTH = 32M
+  MEM_SDRAM_RUNTIME : ORIGIN = 0x00300000, LENGTH = 0x00D00000
 }
 
 OUTPUT_FORMAT("elf32-bfin", "elf32-bfin",
@@ -75,6 +76,15 @@ SECTIONS
   .rela.bss       : { *(.rela.bss .rela.bss.* .rela.gnu.linkonce.b.*) }
   .rel.plt        : { *(.rel.plt) }
   .rela.plt       : { *(.rela.plt) }
+
+  .sdram (NOLOAD) :
+  {
+    . = ALIGN(8);
+    *(.sdram .sdram.*)
+    . = ALIGN(8);
+  } >MEM_SDRAM_RUNTIME
+  _sdram_heap_start = ALIGN(ADDR(.sdram) + SIZEOF(.sdram), 8);
+  _sdram_heap_end = ORIGIN(MEM_SDRAM_RUNTIME) + LENGTH(MEM_SDRAM_RUNTIME);
 
   .l2             :
   {

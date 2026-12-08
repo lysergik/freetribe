@@ -42,13 +42,12 @@
 #endif
 
 @************************** Global symbols *****************************
+        .extern vPortYield
 #ifndef FREETRIBE_FREERTOS
         .extern g_monitor
         .extern tusb_int_handler
         .extern tud_task_ext
         .extern tud_cdc_rsp_task
-        .extern vPortYield
-        .extern g_syscall_table
 #endif
 
         .global IRQHandler
@@ -104,30 +103,9 @@ SWIHandler:
         @ FreeRTOS yield gets fast path
         CMP      r12, #SYS_YIELD
         BEQ      vPortYield               @ doesn't return here
-        
-        
-        STMFD    sp!, {r4-r11, r12, lr}
-        LDR      r14, =g_syscall_table
-        LDR      r14, [r14, r12, LSL #2]
-        BLX      r12
-        LDMFD    sp!, {r4-r11, r12, lr}
-        
-        @ Return after SWI and restore CPSR
-        MOVS     pc, lr                   
-        
-@         @ TODO: USB GDBstub print
-@         @ CMP      r0, 0x123456
-@         @ BL       gdb_stub_print
-        
-@         LDR      r0, [lr, #-4]            @ R0 contains SWI instruction
-@         BICS     r0, r0, #SWI_NUM_MASK    @ Get the SWI number, setting CPSR flags
-        
-@ #ifdef FREETRIBE_FREERTOS
-@         @ Yield must receive the task's original R0 and a balanced SVC stack.
-@         BEQ      vPortYield               @ CPSR Zero flag means SWI 0
-@ #endif
 
-@         MOVS     pc, lr                   @ Return after SWI and restore CPSR
+        @ Return after any non-yield SWI.
+        MOVS     pc, lr
 
 #else
         MOVS     pc, lr                   @ Return after SWI and restore CPSR

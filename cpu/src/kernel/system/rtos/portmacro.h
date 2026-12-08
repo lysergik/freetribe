@@ -48,7 +48,7 @@ typedef unsigned char    UBaseType_t;
 
 
 // #define portTICK_PERIOD_MS    ( ( TickType_t ) 1000 / configTICK_RATE_HZ )
-#define portYIELD()    asm volatile( "MOV r12, #SYS_YIELD\nSWI 0" ::: "r0 r12" )
+#define portYIELD()    asm volatile( "MOV r12, #0\nSWI 0" ::: "r0", "r12" )
 #define portNOP()      asm volatile( "NOP" )
 
 /* Scheduler utilities. */

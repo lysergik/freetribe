@@ -244,7 +244,7 @@ function(add_firmware_target)
     set(bin_file "${firmware_root}/${FW_NAME}.bin")
     if(FW_BIN_CHECKSUM_TRAILER)
       set(raw_bin_file "${firmware_root}/${FW_NAME}.raw.bin")
-      set(kernel_bin_checksum_script "${CMAKE_CURRENT_SOURCE_DIR}/CMake/kernel_bin_checksum.cmake")
+      set(kernel_bin_checksum_script "${CMAKE_CURRENT_SOURCE_DIR}/cmake/kernel_bin_checksum.cmake")
 
       add_custom_command(
         OUTPUT "${raw_bin_file}"

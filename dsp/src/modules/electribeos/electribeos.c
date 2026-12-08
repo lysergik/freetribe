@@ -159,7 +159,7 @@ typedef struct {
 
 /*----- Static variable definitions ----------------------------------*/
 
-static t_voice g_voice[EOS_VOICE_COUNT];
+static t_voice g_voice[EOS_VOICE_COUNT] __attribute__((section(".sdram")));
 static t_part g_part[EOS_PART_COUNT];
 static float g_sine[EOS_SINE_GUARD];
 static t_eos_playhead g_playhead;
@@ -179,7 +179,7 @@ static float g_mod_amp[EOS_PART_COUNT];
 static float g_scene_gain[EOS_PART_COUNT];
 
 static t_eos_sample_bank g_samples;
-static t_eos_master_fx g_master_fx;
+static t_eos_master_fx g_master_fx __attribute__((section(".sdram")));
 static t_eos_insert_fx g_insert[EOS_PART_COUNT];
 static float g_mfx[5];
 

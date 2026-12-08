@@ -96,7 +96,7 @@ xPortStartScheduler:
 @***********************************************************************
 @*             Function Definition of vPortPerformYield
 @***********************************************************************
-vPortPerformYield:
+vPortYield:
         @ Within an IRQ ISR the link register has an offset from the
         @ true return address, but an SWI ISR does not. Add the offset
         @ manually so the same ISR return code can be used either way.
@@ -140,6 +140,6 @@ vPortTickISR:
 @
 vPortPauseTick:
         LDR      r0, =TIMER0_BASE
-        MOV      r1, TIMER_HALF_12
+        MOV      r1, #TIMER_HALF_12
         BL       per_timer2_stop
         
