@@ -88,6 +88,9 @@ static void setup_sine_part(void);
 static float filter_rms(uint8_t type, uint16_t cutoff, uint16_t resonance);
 static void setup_slow(void);
 static void setup_saw_part(void);
+static void setup_noise_part(void);
+static float mean_of(uint32_t from, uint32_t to);
+static float mean_abs_delta_of(uint32_t from, uint32_t to);
 static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
 static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
                          uint8_t root);
@@ -470,6 +473,41 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The noise source has to be white and free of DC: a closed low pass
+     * then goes quiet instead of passing a ramp through at full level. */
+    {
+        float level;
+        float mean;
+        float step;
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(20000);
+
+        level = rms_of(1000, 19000);
+        mean = mean_of(1000, 19000);
+        step = mean_abs_delta_of(1000, 19000);
+
+        CHECK(level > 0.005f);
+        CHECK(fabsf(mean) < level * 0.1f);
+        CHECK(step > level * 0.5f);
+        CHECK(bounded(0, g_written));
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_CUTOFF), 0);
+        g_written = 0;
+        start_transport();
+        render(20000);
+
+        CHECK(rms_of(1000, 19000) < level * 0.2f);
+        CHECK(bounded(0, g_written));
+    }
+
     /* The sampler: a sine uploaded to the arena plays through the same voice
      * at the rate the note asks for. C4 is the sample's root, so it plays at
      * the rate it was recorded at and an octave up plays it twice as fast. */
@@ -817,6 +855,16 @@ static void setup_saw_part(void) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 
+/** The noise source on oscillator one. */
+static void setup_noise_part(void) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_NOISE);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
 /** Filter open, envelope slow enough to hear it move. */
 static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack) {
 
@@ -1034,6 +1082,46 @@ static float rms_of(uint32_t from, uint32_t to) {
     }
 
     return sqrtf(sum / (float)(to - from));
+}
+
+/** Mean level: zero for a signal with no DC offset. */
+static float mean_of(uint32_t from, uint32_t to) {
+
+    float sum = 0.0f;
+    uint32_t i;
+
+    if (to <= from) {
+        return 0.0f;
+    }
+
+    for (i = from; i < to; i++) {
+        sum += g_left[i];
+    }
+
+    return sum / (float)(to - from);
+}
+
+/**
+ * @brief   Mean step between neighbouring samples.
+ *
+ * White noise steps about as far from one sample to the next as it is loud,
+ * so this is most of the RMS; a slow ramp barely steps at all, which is how
+ * a generator that only moves every few hundred frames gives itself away.
+ */
+static float mean_abs_delta_of(uint32_t from, uint32_t to) {
+
+    float sum = 0.0f;
+    uint32_t i;
+
+    if (to <= (from + 1u)) {
+        return 0.0f;
+    }
+
+    for (i = from + 1u; i < to; i++) {
+        sum += fabsf(g_left[i] - g_left[i - 1u]);
+    }
+
+    return sum / (float)(to - from - 1u);
 }
 
 /** Sign changes, which is twice the frequency of a square wave. */

@@ -99,6 +99,7 @@ typedef struct {
     uint8_t sample_slot;
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
+    uint32_t noise;   ///< State of the noise source, never zero.
     float gain;
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
@@ -774,6 +775,10 @@ static void _voice_start(t_voice *voice, uint8_t part, uint8_t note,
 
     memset(voice->karplus, 0, sizeof(voice->karplus));
 
+    /* Any value but zero: zero is the fixed point of the noise generator. */
+    voice->noise = 0x9e3779b9u ^ ((uint32_t)part << 8) ^ (uint32_t)note ^
+                   (g_voice_age * 2654435761u);
+
     voice->active = 1;
     voice->part = part;
     voice->note = note;
@@ -1005,9 +1010,15 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         break;
 
     case EOS_OSC_NOISE:
-        value = ((float)((voice->age * 1103515245u + g_frame_count) >> 8) /
-                     (float)0x7fffffu) -
-                1.0f;
+        /* xorshift32, advanced once per call: a real white source with no DC
+         * offset. The old generator shifted the frame counter instead of
+         * mixing it, so it only moved every 256 frames and read as a slow
+         * ramp that a closed filter happily passed as DC. */
+        voice->noise ^= voice->noise << 13;
+        voice->noise ^= voice->noise >> 17;
+        voice->noise ^= voice->noise << 5;
+
+        value = ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
         break;
 
     case EOS_OSC_SAMPLE:
