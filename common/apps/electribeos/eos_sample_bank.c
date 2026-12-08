@@ -158,8 +158,12 @@ bool eos_sample_bank_prepare(const t_eos_sample_bank *bank, uint8_t slot,
         end = entry->frames;
     }
 
-    if (start > end) {
-        start = end;
+    /* An empty play range has nothing to play, and a head whose span is zero
+     * has nowhere to wrap: it would read the frame after the range. Both the
+     * float and the fixed entry points have to agree on that, so the refusal
+     * lives here rather than in each of them. */
+    if (start >= end) {
+        return false;
     }
 
     if (channel >= entry->channels) {
@@ -172,7 +176,6 @@ bool eos_sample_bank_prepare(const t_eos_sample_bank *bank, uint8_t slot,
     head->start = (uint64_t)start << EOS_SAMPLE_FRAC_BITS;
     head->end = (uint64_t)end << EOS_SAMPLE_FRAC_BITS;
     head->span = head->end - head->start;
-    head->limit = (uint64_t)entry->frames << EOS_SAMPLE_FRAC_BITS;
     head->pos = position;
     head->inc = step;
     head->looped = looped ? 1u : 0u;
@@ -209,9 +212,10 @@ float eos_sample_head_next(t_eos_sample_head *head) {
         while (head->pos < head->start) {
             head->pos += head->span;
         }
-    } else if (head->pos >= head->limit) {
+    } else {
 
-        /* Looped with nowhere to wrap: only the sample's own end bounds it. */
+        /* A looped head always has a span, because prepare refuses an empty
+         * range; a head that says otherwise was not made by prepare. */
         return 0.0f;
     }
 

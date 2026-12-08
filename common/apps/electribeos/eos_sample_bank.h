@@ -72,8 +72,7 @@ typedef struct {
     uint64_t inc;       ///< Frames per output frame, 16.16.
     uint64_t start;     ///< Play range start, 16.16 frames.
     uint64_t end;       ///< Play range end, 16.16 frames.
-    uint64_t span;      ///< end - start: the wrap distance, 0 if none.
-    uint64_t limit;     ///< The sample's own end, 16.16 frames.
+    uint64_t span;      ///< end - start: the wrap distance, never zero.
     uint32_t frames;
     uint32_t stride;  ///< Frames to the next sample: the channel count.
     uint8_t looped;   ///< Wrap at the end instead of stopping there.
@@ -128,9 +127,15 @@ float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
  * the wrap distance is computed here rather than every frame.
  *
  * A zero `end` means the end of the sample, which is what the float entry
- * points have always done; a head made from a bank that is rebuilt by a
- * later registry update stops rather than reading the frames the CPU has
- * taken back. That test is the bank's epoch, and it is bank wide: editing
+ * points have always done, and a range with no frames in it - start at or
+ * past the end - is refused the same way: every entry point is silent for it
+ * rather than one reading below the start and the other returning nothing.
+ * Interpolation at the last frame of the range reads the sample's next frame,
+ * not the loop's first, when the range ends before the sample does. That is
+ * what the float read always did and it is left alone here.
+ *
+ * A head made from a bank that is rebuilt by a later registry update stops
+ * rather than reading the frames the CPU has taken back. That test is the bank's epoch, and it is bank wide: editing
  * one slot stops every voice that is playing a sample, not only the ones
  * playing that slot.
  *

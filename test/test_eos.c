@@ -2013,6 +2013,45 @@ static void test_mod_scaling(void) {
     check(gain > 0.4f && gain < 0.6f, "half negative is half gain", __LINE__);
 }
 
+/* A play range with no frames in it used to read the frame after itself when
+ * looped, and the two entry points disagreed about it: the range read
+ * returned nothing, the fixed one played from below the start. prepare
+ * refuses the range now, so every entry point is silent and no read happens
+ * outside the sample. */
+static void test_sample_empty_range(void) {
+
+    t_eos_sample_bank bank;
+    t_eos_sample_head head;
+    int16_t pcm[8];
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        pcm[i] = (int16_t)(1000 + i);
+    }
+
+    eos_sample_bank_init(&bank);
+    check(eos_sample_bank_set(&bank, 0, pcm, 8u, 48000u, 8u, 8u, 1, 60),
+          "an empty loop is still stored", __LINE__);
+
+    check(!eos_sample_bank_prepare(&bank, 0, 0, 8u, 8u,
+                                   (uint64_t)7u << EOS_SAMPLE_FRAC_BITS, 0, true,
+                                   &head),
+          "an empty play range is not prepared", __LINE__);
+    check(eos_sample_head_next(&head) == 0.0f, "a refused head is silent",
+          __LINE__);
+    check(eos_sample_bank_read_fixed(&bank, 0, 0,
+                                     (uint64_t)7u << EOS_SAMPLE_FRAC_BITS, 8u,
+                                     8u, true) == 0.0f,
+          "the fixed read of an empty range is silent", __LINE__);
+    check(eos_sample_bank_read_range(&bank, 0, 0, 7.5f, 8u, 8u, true) == 0.0f,
+          "the range read of an empty range is silent", __LINE__);
+    check(eos_sample_bank_read_range(&bank, 0, 0, 7.5f, 4u, 4u, false) ==
+              0.0f,
+          "an empty range is silent one shot too", __LINE__);
+    check(eos_sample_bank_read_range(&bank, 0, 0, 6.0f, 0u, 8u, true) != 0.0f,
+          "a range with frames still plays", __LINE__);
+}
+
 static void test_sample_range(void) {
 
     static t_eos_sample_bank bank;
@@ -2339,6 +2378,7 @@ int main(void) {
     test_mod_sources();
     test_mod_scaling();
     test_sample_range();
+    test_sample_empty_range();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
 

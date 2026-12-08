@@ -7,7 +7,7 @@ ends with the check that says it worked.
 
     make -C test clean test dsp sanitize syntax
 
-921 host checks, 149 render checks, both again under ASan and UBSan, then the
+929 host checks, 160 render checks, both again under ASan and UBSan, then the
 target sources compiled for warnings only. `./build.sh host` runs the first;
 the cross compilations need `./build.sh --install` first.
 
@@ -75,7 +75,7 @@ in `bench_dsp` immediately.
 
 ## Measure a change
 
-Instruction count first, because it reproduces:
+Instruction count first, because it nearly reproduces (0.01% between runs):
 
     make -C test bench_pcs icount
     BENCH_MARK=1 BENCH_VOICES=32 ./test/icount ./test/bench_pcs > /tmp/pcs.txt

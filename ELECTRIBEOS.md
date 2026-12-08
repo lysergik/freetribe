@@ -88,14 +88,14 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-921 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+929 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, and every size
 and offset in the shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 149 checks build the real DSP engine for the host, map the shared
+Another 160 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -145,9 +145,9 @@ by single stepping it:
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 The table is the series of measurements that got here, each taken on the build
-that made it rather than on today's: the default patch measures 1,810,737 now,
-the difference being later code moving around in the binary. The figures
-below are the current ones.
+that made it rather than on today's. The default patch measures about 1,811,000
+now, and varies by about 130 between runs as later code moves around in the
+binary. The figures below are the current ones.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -166,8 +166,9 @@ against 11% when the block was half as long again.
 
 ### Did they make it faster?
 
-Instruction counts reproduce; wall time on a shared two core machine does
-not. So the three engines were built side by side and timed against each
+Instruction counts nearly reproduce - the same binary varies by about a
+hundred and thirty instructions in 1.8 million, 0.01%, between runs - and
+wall time on a shared two core machine does not. So the three engines were built side by side and timed against each
 other: fifteen rounds, each running all three in turn with 6000 blocks,
 pinned to one core, measuring process CPU time rather than elapsed time, and
 comparing the medians of the paired differences between rounds.
@@ -211,13 +212,14 @@ PCM published the way the CPU publishes it.
 
 | 32 voices | instructions | CPU time | against the default |
 | --- | --- | --- | --- |
-| low pass, three oscillators | 1,810,737 | 270.8 µs | - |
-| ladder filter | 1,907,025 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
-| low pass, sampler on oscillator 1 | 1,903,392 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
-| ladder and sampler | 2,008,012 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
+| low pass, three oscillators | 1,810,778 | 270.8 µs | - |
+| ladder filter | 1,906,950 | 265.3 µs | +5% instructions, +0.2% time (CI -7.0% to +5.4%) |
+| low pass, sampler on oscillator 1 | 1,903,453 | 276.6 µs | +5%, +0.1% (CI -13.9% to +24.0%) |
+| ladder and sampler | 2,007,884 | 289.3 µs | +11%, +4.0% (CI -12.4% to +18.8%) |
 
 All four rows come from twelve interleaved pinned rounds in one session, and
-the instruction counts from one build; the intervals are the paired
+the instruction counts from one build, which repeat to within about 130
+instructions so the last three digits are noise; the intervals are the paired
 difference against the low pass patch in the same round. This host was slow
 that session, which is why the absolute times are higher than the 239 µs of
 the session before: the paired percentages are the part that carries. The
@@ -274,6 +276,16 @@ hands the arena back to the CPU, so a voice playing a sample stops rather
 than reading whatever is there now; before, the voice re-read the slot every
 frame and would have played the new sample from its old position. That is a
 change in behaviour, and it is deliberate.
+
+A play range with no frames in it - start at or past the end, which a slot
+with `loop_start == loop_end == frames` asks for - used to read the frame
+after the range when looped, and the two entry points disagreed about it:
+the range read returned nothing while the fixed one played from below the
+start. `eos_sample_bank_prepare` refuses such a range now, so every entry
+point is silent and no frame outside the sample is read. One known limit is
+left alone because it is what the float read always did: with LOOP on and an
+end before the sample's end, the last frame of the range blends with the frame
+after it rather than with the loop's first frame.
 
 ### Does it fit
 
