@@ -268,6 +268,31 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* And downward: a slide from C5 to C4 has to sweep the other way. */
+    {
+        static const uint8_t notes[2] = {72, 60};
+        static const uint8_t flags[2] = {
+            EOS_DSP_STEP_ACTIVE,
+            EOS_DSP_STEP_ACTIVE | EOS_DSP_STEP_SLIDE};
+        uint32_t early;
+        uint32_t late;
+
+        setup_steps(0xffffu, 20000u, notes, flags, 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_GLIDE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(64000);
+
+        early = crossings_of(36200, 38200);
+        late = crossings_of(62000, 64000);
+
+        CHECK(early > 5u);
+        CHECK(early > (late * 3u) / 2u);
+        CHECK(early < (late * 5u) / 2u);
+        CHECK(bounded(0, g_written));
+    }
+
     /* A high pass keeps the tone that a low pass at the same cutoff removes. */
     {
         float low_pass;

@@ -1305,10 +1305,19 @@ static void _render(float *left, float *right) {
                        part) *
                   _param_norm(part, EOS_P_OSC3_LEVEL);
 
+        /* The glide factor starts at the previous note's ratio: below 1 for
+         * a slide up, above 1 for a slide down, so it has to walk towards 1
+         * from whichever side it is on. */
         if (voice->glide < 1.0f) {
             voice->glide += voice->glide_step;
 
             if (voice->glide > 1.0f) {
+                voice->glide = 1.0f;
+            }
+        } else if (voice->glide > 1.0f) {
+            voice->glide -= voice->glide_step;
+
+            if (voice->glide < 1.0f) {
                 voice->glide = 1.0f;
             }
         }
