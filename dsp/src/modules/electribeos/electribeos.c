@@ -30,9 +30,10 @@
  * `eos_dsp_osc.h` and `eos_dsp_osc.c`, the parameters in `eos_dsp_params.c`
  * and the effects in `eos_dsp_fx.c`.
  *
- * The filter and envelope stages stay here on purpose: the compiler inlines
- * them into the loop the instruction counter measures, and a cross file call
- * per voice per frame would show in that count.
+ * The filter and envelope stages are compiled into this unit on purpose:
+ * `eos_dsp_filter.h` and the envelope block in `_render` are inlined into the
+ * loop the instruction counter measures, and a cross file call per voice per
+ * frame would show in that count.
  *
  * The Blackfin build, its timing under the kernel and the codec are still
  * unverified.

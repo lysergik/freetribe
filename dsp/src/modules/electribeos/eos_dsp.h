@@ -24,11 +24,11 @@
  *
  * @brief   Types, constants and state the DSP module's files share.
  *
- * `electribeos.c` keeps the per frame render loop and the playhead, because
- * the compiler inlines the filter and envelope stages into that loop and a
- * cross file call there is measurable. The oscillator, voice, parameter,
- * effect and shared block code live in their own files and use this header
- * for the state they touch.
+ * `electribeos.c` keeps the per frame render loop and the playhead, and
+ * compiles the filter and envelope stages into that unit, because a cross
+ * file call per voice per frame is measurable. The oscillator, voice,
+ * parameter, effect and shared block code live in their own files and use
+ * this header for the state they touch.
  *
  * This header is private to `dsp/src/modules/electribeos`.
  */
