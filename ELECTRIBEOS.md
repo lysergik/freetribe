@@ -311,8 +311,9 @@ in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
 `module_process`, and the render path is unchanged. The control rate tables
-(item 5) then took it to 1,787,807, 1.0% lower again. Both are five run
-medians.
+(item 5) then took it to 1,787,807, 1.0% lower again. The envelope file
+(item 18) leaves it at 1,787,802, 51 below the 1,787,853 baseline and inside
+the 300 instruction spread. All are five run medians.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up

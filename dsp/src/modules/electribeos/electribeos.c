@@ -31,9 +31,9 @@
  * and the effects in `eos_dsp_fx.c`.
  *
  * The filter and envelope stages are compiled into this unit on purpose:
- * `eos_dsp_filter.h` and the envelope block in `_render` are inlined into the
- * loop the instruction counter measures, and a cross file call per voice per
- * frame would show in that count.
+ * `eos_dsp_filter.h` and `eos_dsp_env.h` are inlined into the loop the
+ * instruction counter measures, and a cross file call per voice per frame
+ * would show in that count.
  *
  * The Blackfin build, its timing under the kernel and the codec are still
  * unverified.
@@ -48,6 +48,7 @@
 #include "types.h"
 
 #include "eos_dsp.h"
+#include "eos_dsp_env.h"
 #include "eos_dsp_filter.h"
 #include "eos_dsp_osc.h"
 #include "eos_dsp_tables.h"
@@ -232,44 +233,7 @@ static void _render(float *left, float *right) {
 
         part = voice->part;
 
-        /* Envelope. */
-        switch (voice->stage) {
-
-        case ENV_ATTACK:
-            voice->env += voice->attack_step;
-
-            if (voice->env >= 1.0f) {
-                voice->env = 1.0f;
-                voice->stage = ENV_DECAY;
-            }
-            break;
-
-        case ENV_DECAY:
-            voice->env -= voice->decay_step;
-
-            if (voice->env <= voice->sustain) {
-                voice->env = voice->sustain;
-                voice->stage = ENV_SUSTAIN;
-            }
-            break;
-
-        case ENV_SUSTAIN:
-            voice->env = voice->sustain;
-            break;
-
-        case ENV_RELEASE:
-            voice->env -= voice->release_step;
-
-            if (voice->env <= 0.0f) {
-                voice->env = 0.0f;
-                voice->active = 0;
-                continue;
-            }
-            break;
-
-        default:
-            continue;
-        }
+        EOS_ENV_AMP_STAGE(voice);
 
         if (voice->gate_frames > 0) {
             voice->gate_frames--;
@@ -278,77 +242,13 @@ static void _render(float *left, float *right) {
             }
         }
 
-        switch (voice->fstage) {
-
-        case ENV_ATTACK:
-            voice->fenv += voice->fatk;
-
-            if (voice->fenv >= 1.0f) {
-                voice->fenv = 1.0f;
-                voice->fstage = ENV_DECAY;
-            }
-            break;
-
-        case ENV_DECAY:
-            voice->fenv -= voice->fdec;
-
-            if (voice->fenv <= voice->fsus) {
-                voice->fenv = voice->fsus;
-                voice->fstage = ENV_SUSTAIN;
-            }
-            break;
-
-        case ENV_SUSTAIN:
-            voice->fenv = voice->fsus;
-            break;
-
-        default:
-            voice->fenv -= voice->frel;
-
-            if (voice->fenv < 0.0f) {
-                voice->fenv = 0.0f;
-            }
-            break;
-        }
-
-        /* The envelope gain is exponential in frequency, which is not cheap
-         * enough to run per sample per voice, so it is refreshed once per
-         * control period: 750 times a second per voice instead of 48000. */
-        if ((g_frame_count & (EOS_FILTER_EG_CHUNK - 1u)) == 0u) {
-            voice->fgain = eos_env_filter_gain(g_part[part].cutoff_g,
-                                               voice->famount, voice->fenv);
-        }
+        EOS_ENV_FILTER_STAGE(voice);
+        EOS_ENV_FILTER_GAIN(voice, part);
 
         fgain = voice->fgain;
 
-        if (voice->pstage == ENV_ATTACK) {
-            voice->penv += voice->patk;
-
-            if (voice->penv >= 1.0f) {
-                voice->penv = 1.0f;
-                voice->pstage = ENV_DECAY;
-            }
-        } else if (voice->penv > 0.0f) {
-            voice->penv -= voice->pdec;
-
-            if (voice->penv < 0.0f) {
-                voice->penv = 0.0f;
-            }
-        }
-
-        /* The pitch envelope's exponential is a library call, one per voice
-         * per frame, for a value that moves with an envelope the ear cannot
-         * hear stepping every eight frames. With no depth it is exactly
-         * one and nothing is computed at all. */
-        if (voice->pdepth != 0) {
-
-            if ((g_frame_count & (EOS_PITCH_EG_CHUNK - 1u)) == 0u) {
-                voice->pscale = eos_dsp_pitch_scale(
-                    (int32_t)((float)voice->pdepth * voice->penv));
-            }
-
-            pitch_scale = voice->pscale;
-        }
+        EOS_ENV_PITCH_STAGE(voice);
+        EOS_ENV_PITCH_SCALE(voice, pitch_scale);
 
 
         type1 = g_part[part].c_osc1;
@@ -429,6 +329,9 @@ static void _render(float *left, float *right) {
         sample = _filter(voice, part, sample, fgain);
 
         bus[part] += sample * voice->env * voice->gain;
+
+eos_env_voice_done:
+        ;
     }
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
