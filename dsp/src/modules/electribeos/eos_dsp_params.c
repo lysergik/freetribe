@@ -40,6 +40,8 @@
 /*----- Static function prototypes -----------------------------------*/
 
 static float _param(uint8_t part, uint16_t index);
+static float _fm_ratio(uint16_t value);
+static float _noise_coef(uint16_t shape, uint16_t pitch);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -173,6 +175,15 @@ void eos_dsp_cache_part(uint8_t part) {
     p->c_level2 = (float)p->param[EOS_P_OSC2_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
+
+    p->c_ratio1 = _fm_ratio(p->param[EOS_P_OSC1_FM_RATIO]);
+    p->c_ratio2 = _fm_ratio(p->param[EOS_P_OSC2_FM_RATIO]);
+    p->c_noise1 = _noise_coef(p->param[EOS_P_OSC1_SHAPE],
+                              p->param[EOS_P_OSC1_PITCH]);
+    p->c_noise2 = _noise_coef(p->param[EOS_P_OSC2_SHAPE],
+                              p->param[EOS_P_OSC2_PITCH]);
+    p->c_noise3 = _noise_coef((uint16_t)(EOS_PARAM_MAX / 2),
+                              p->param[EOS_P_OSC3_PITCH]);
 }
 
 float eos_dsp_param_norm(uint8_t part, uint16_t index) {
@@ -181,6 +192,73 @@ float eos_dsp_param_norm(uint8_t part, uint16_t index) {
 }
 
 /*----- Static function implementations ------------------------------*/
+
+/**
+ * @brief   FM ratio from the control: 1.0 at the centre, 0.0625 to 16.
+ *
+ * Nine octaves around 1.0 in an exponential control, so the musical ratios
+ * sit where the ear expects them. The two tables cover the whole octave and
+ * the exponent, which keeps `powf` off even the control rate path.
+ */
+static float _fm_ratio(uint16_t value) {
+
+    float octaves = (((float)value - ((float)EOS_PARAM_MAX * 0.5f)) /
+                     (float)EOS_PARAM_MAX) * 8.0f;
+    int32_t octave = (int32_t)octaves;
+    float frac = octaves - (float)octave;
+    int32_t octave_index;
+    int32_t index;
+    float scaled;
+    float ratio;
+
+    if (frac < 0.0f) {
+        frac += 1.0f;
+        octave--;
+    }
+
+    scaled = frac * 1024.0f;
+    index = (int32_t)scaled;
+
+    if (index >= 1024) {
+        index = 1023;
+    }
+
+    frac = scaled - (float)index;
+    ratio = g_note_ratio[index] +
+            ((g_note_ratio[index + 1] - g_note_ratio[index]) * frac);
+
+    octave_index = octave + EOS_OCTAVE_BIAS;
+
+    if (octave_index < 0) {
+        octave_index = 0;
+    } else if (octave_index >= EOS_OCTAVE_TABLE_SIZE) {
+        octave_index = EOS_OCTAVE_TABLE_SIZE - 1;
+    }
+
+    return g_octave_scale[octave_index] * ratio;
+}
+
+/**
+ * @brief   Noise colour: shape sets it, pitch moves it darker or brighter.
+ *
+ * A one pole low pass at the coefficient. Zero is nearly closed updates,
+ * full is the raw shift register, so the default mid control is white.
+ */
+static float _noise_coef(uint16_t shape, uint16_t pitch) {
+
+    float colour = (float)shape / (float)EOS_PARAM_MAX;
+    float offset = ((float)pitch / (float)EOS_PARAM_MAX) - 0.5f;
+
+    colour += offset * 0.5f;
+
+    if (colour < 0.0f) {
+        colour = 0.0f;
+    } else if (colour > 1.0f) {
+        colour = 1.0f;
+    }
+
+    return 0.02f + (0.98f * colour * colour);
+}
 
 static float _param(uint8_t part, uint16_t index) {
 

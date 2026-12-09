@@ -91,6 +91,7 @@ typedef struct {
     float release_step;
     float low;
     float band;
+    float noise_lp;  ///< Noise colour filter state.
     t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
     uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
     float karplus[EOS_KARPLUS_TAPS];
@@ -98,6 +99,9 @@ typedef struct {
     uint32_t noise;   ///< State of the noise source, never zero.
     uint16_t karplus_len;   ///< Delay taps, which sets the string's pitch.
     float karplus_frac;     ///< The rest of the period, in samples.
+    float karplus_period;   ///< Period in taps, fraction included.
+    float karplus_target;   ///< Period a glide is walking to.
+    float karplus_step;     ///< Taps per sample, 0 when the string is steady.
     float karplus_fb;       ///< Loop feedback, scaled to the string's length.
     float gain;
     float pan;
@@ -142,6 +146,11 @@ typedef struct {
     float c_level2;
     float c_level3;
     float c_pan;
+    float c_ratio1;   ///< FM ratio for oscillator 1, 1.0 at the centre.
+    float c_ratio2;   ///< FM ratio for oscillator 2.
+    float c_noise1;   ///< Noise colour coefficient per oscillator slot.
+    float c_noise2;
+    float c_noise3;
 } t_part;
 
 /*----- Extern variable definitions ----------------------------------*/

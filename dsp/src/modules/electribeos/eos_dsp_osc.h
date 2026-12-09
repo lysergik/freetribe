@@ -78,7 +78,8 @@ static float _sine(float cycles) {
 }
 
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
-                  float fm_depth, t_voice *voice, uint8_t part) {
+                  float fm_depth, float fm_ratio, float noise_coef,
+                  t_voice *voice, uint8_t part) {
 
     float value = 0.0f;
     float sine;
@@ -107,7 +108,8 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
     case EOS_OSC_FM:
         /* The phase offset is in cycles, so the radians of a classic FM
          * index are divided by two pi rather than multiplied back. */
-        value = _sine(phase + ((fm_depth * _sine(fm_phase)) * 0.15915494f));
+        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
+                              0.15915494f));
         break;
 
     case EOS_OSC_PHASE_DIST:
@@ -128,6 +130,8 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         voice->noise ^= voice->noise << 5;
 
         value = ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
+        voice->noise_lp += noise_coef * (value - voice->noise_lp);
+        value = voice->noise_lp;
         break;
 
     case EOS_OSC_SAMPLE:
@@ -138,11 +142,34 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
     case EOS_OSC_KARPLUS: {
 
-        uint16_t len = voice->karplus_len;
+        uint16_t len;
         uint16_t pos = voice->karplus_pos;
+
+        /* A glide walks the loop length, which moves the pitch, and stops on
+         * the target. It only moves while a slide is sounding. */
+        if (voice->karplus_step != 0.0f) {
+
+            float period = voice->karplus_period + voice->karplus_step;
+
+            if (((voice->karplus_step > 0.0f) &&
+                 (period >= voice->karplus_target)) ||
+                ((voice->karplus_step < 0.0f) &&
+                 (period <= voice->karplus_target))) {
+                period = voice->karplus_target;
+                voice->karplus_step = 0.0f;
+            }
+
+            voice->karplus_period = period;
+            voice->karplus_len = (uint16_t)period;
+            voice->karplus_frac = period - (float)voice->karplus_len;
+        }
+
+        len = voice->karplus_len;
         float frac = voice->karplus_frac;
         float first;
         float second;
+
+        (void)part;
 
         /* Karplus-Strong: averaging two neighbouring taps damps the top of
          * the string as the wave travels, so the pluck darkens and settles

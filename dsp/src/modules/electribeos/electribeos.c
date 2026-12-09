@@ -275,17 +275,24 @@ static void _render(float *left, float *right) {
                       g_part[part].c_level1;
         }
 
+        /* The FM ratio scales the modulator phase before the call, and the
+         * noise colour is one coefficient per part: neither adds a
+         * parameter to a call made three times per voice per frame. */
         sample += _osc(type1, voice->phase1, g_part[part].c_shape1,
-                       voice->phase2, g_part[part].c_fm1, voice, part) *
+                       voice->phase2, g_part[part].c_fm1,
+                       g_part[part].c_ratio1, g_part[part].c_noise1,
+                       voice, part) *
                   g_part[part].c_level1;
 
         sample += _osc(type2, voice->phase2, g_part[part].c_shape2,
-                       voice->phase1, g_part[part].c_fm2, voice, part) *
+                       voice->phase1, g_part[part].c_fm2,
+                       g_part[part].c_ratio2, g_part[part].c_noise2,
+                       voice, part) *
                   g_part[part].c_level2;
 
         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
         sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f,
-                       voice, part) *
+                       1.0f, g_part[part].c_noise3, voice, part) *
                   g_part[part].c_level3;
 
         /* The glide factor starts at the previous note's ratio: below 1 for

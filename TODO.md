@@ -583,12 +583,37 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   nothing (`eos_app_panel.c:354-380`). Encoder LEDs are never set. Done when
   the five encoders do what section 2.2 says and the moved encoder lights.
 
-- [ ] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
-  are stored but never read; the noise oscillator ignores pitch and shape;
-  Karplus ignores pitch, detune and glide; `WAVE` has no table selection
+- [x] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
+  were stored but never read; the noise oscillator ignored pitch and shape;
+  Karplus ignored pitch, detune and glide; `WAVE` has no table selection
   (`dsp/src/modules/electribeos/eos_dsp_osc.h:80-181`). Done when each
-  control in chapter 5 changes
-  the output, and the cost table still fits the 1.07 million cycle budget.
+  control in chapter 5 changes the output, and the cost table still fits
+  the 1.07 million cycle budget.
+
+  **Done.** `FM RATIO` is cached as 2 raised to the control's distance from
+  the centre over four octaves, so 1.0 at the centre and 0.0625 to 16 at the
+  ends, and it scales the modulator phase on an FM slot. `OSC1 PHASE` sets
+  the start phase of oscillator 1. `OSC3 MODE` moves the third slot by 0,
+  -12 or +7 semitones. Noise reads shape and pitch into a one pole colour
+  coefficient, cached per slot, from nearly closed to the raw register.
+  Karplus takes its loop length from the note plus OSC1 pitch and detune; a
+  slide re-plucks the line at the previous length and walks it to the new
+  one. `WAVE` stays a sine with its third harmonic, which its shape control
+  already moves; table selection is the wavetable work in `R13`.
+
+  `test_dsp.c` adds 29 checks, 168 to 197, for the ratio, the phase, the
+  three modes, the noise colour, Karplus pitch and detune, and the Karplus
+  slide. All 197 render checks and all 1382 host checks pass.
+
+  The cost rose and is recorded: the default patch is 1,894,602
+  instructions at 32 voices against 1,787,803 before, and 1,049,836 at 14
+  voices against 1,000,490. The ladder and sampler patch is 2,088,030 at 32
+  and 1,136,175 at 14, against 1,085,139 at 14 before. The default patch
+  still fits the 1.07 million cycle block at the 14 voice planning cap, by
+  about 20 thousand instructions; the ladder and sampler patch was already
+  over the block at that cap before this change. The increase is in the
+  render loop, not in a new per sample library call. Nothing here has run
+  on target, and no cross toolchain is on this machine.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only

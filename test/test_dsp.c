@@ -99,6 +99,7 @@ static float period_of(uint32_t from, uint32_t to, float guess);
 static double correlation_at(uint32_t from, uint32_t to, float lag);
 static void setup_saw_part(void);
 static void setup_noise_part(void);
+static void setup_osc3_part(uint16_t mode);
 static uint32_t osc_crossings(uint8_t type, uint16_t shape);
 static void setup_fm_part(uint16_t depth);
 static void setup_karplus_part(void);
@@ -639,6 +640,237 @@ int main(void) {
         CHECK(plain > 8u);
         CHECK(peak_of(500, 3000) > 0.003f);
         CHECK(difference_of(500, 3000) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* FM ratio moves the sidebands while the carrier stays put. */
+    {
+        float low;
+        float high;
+
+        setup(0xffffu, 60);
+        setup_fm_part(EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_RATIO), 0);
+        g_written = 0;
+        start_transport();
+        render(4000);
+        low = rms_of(500, 4000);
+        keep();
+
+        setup(0xffffu, 60);
+        setup_fm_part(EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_RATIO),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(4000);
+        high = rms_of(500, 4000);
+
+        CHECK(low > 0.001f);
+        CHECK(high > 0.001f);
+        CHECK(difference_of(500, 4000) > 0.005f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* OSC1 PHASE moves where the cycle starts, not how fast it runs. */
+    {
+        uint32_t plain;
+        uint32_t shifted;
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_FM);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_DEPTH), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PHASE), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL),
+                         EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+        g_written = 0;
+        start_transport();
+        render(3000);
+        plain = crossings_of(500, 3000);
+        keep();
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE), EOS_OSC_FM);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_DEPTH), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PHASE),
+                         EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL),
+                         EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+        g_written = 0;
+        start_transport();
+        render(3000);
+        shifted = crossings_of(500, 3000);
+
+        CHECK(plain > 8u);
+        CHECK(shifted > (plain * 9u) / 10u);
+        CHECK(shifted < (plain * 11u) / 10u);
+        CHECK(difference_of(500, 3000) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* OSC3 SUB is an octave down and FIFTH is seven semitones up. */
+    {
+        uint32_t track;
+        uint32_t sub;
+        uint32_t fifth;
+
+        setup(0xffffu, 60);
+        setup_osc3_part(0);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        track = crossings_of(500, 3000);
+
+        setup(0xffffu, 60);
+        setup_osc3_part(1);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        sub = crossings_of(500, 3000);
+
+        setup(0xffffu, 60);
+        setup_osc3_part(2);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        fifth = crossings_of(500, 3000);
+
+        CHECK(track > 8u);
+        CHECK(sub > (track * 2u) / 5u);
+        CHECK(sub < (track * 3u) / 5u);
+        CHECK(fifth > (track * 7u) / 5u);
+        CHECK(fifth < (track * 9u) / 5u);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* Noise colour: shape opens the one pole and pitch moves it too. */
+    {
+        float dark;
+        float bright;
+        float low;
+        float high;
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+        g_written = 0;
+        start_transport();
+        render(20000);
+        dark = mean_abs_delta_of(1000, 19000);
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(20000);
+        bright = mean_abs_delta_of(1000, 19000);
+
+        CHECK(dark > 0.0f);
+        CHECK(bright > dark * 2.0f);
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE),
+                         EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH), 0);
+        g_written = 0;
+        start_transport();
+        render(20000);
+        low = mean_abs_delta_of(1000, 19000);
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE),
+                         EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(20000);
+        high = mean_abs_delta_of(1000, 19000);
+
+        CHECK(high > low * 1.3f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* Karplus follows OSC1 pitch and detune, not only the note. */
+    {
+        float c4;
+        float c5;
+        float tuned_c;
+        float tuned_csharp;
+        float detuned_c;
+        float detuned_csharp;
+
+        setup_slow_note(60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH),
+                         (EOS_PARAM_MAX / 2) + 256);
+        g_written = 0;
+        start_transport();
+        render(8000);
+        c5 = tone_of(523.25f, 1000, 8000);
+        c4 = tone_of(261.63f, 1000, 8000);
+
+        CHECK(c5 > 0.00002f);
+        CHECK(c5 > c4 * 2.0f);
+
+        setup_slow_note(60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_DETUNE),
+                         EOS_PARAM_MAX / 2);
+        g_written = 0;
+        start_transport();
+        render(8000);
+        tuned_c = tone_of(261.63f, 1000, 8000);
+        tuned_csharp = tone_of(277.18f, 1000, 8000);
+
+        setup_slow_note(60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_DETUNE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(8000);
+        detuned_c = tone_of(261.63f, 1000, 8000);
+        detuned_csharp = tone_of(277.18f, 1000, 8000);
+
+        CHECK(tuned_c > 0.00002f);
+        CHECK(detuned_csharp > detuned_c * 2.0f);
+        CHECK(detuned_csharp > tuned_csharp * 2.0f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* A slide step glides the string: the loop length walks from C4 to C5. */
+    {
+        static const uint8_t notes[2] = {60, 72};
+        static const uint8_t flags[2] = {
+            EOS_DSP_STEP_ACTIVE,
+            EOS_DSP_STEP_ACTIVE | EOS_DSP_STEP_SLIDE};
+        float early_period;
+        float late_period;
+
+        setup_steps(0xffffu, 20000u, notes, flags, 2);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_GLIDE), EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(64000);
+
+        early_period = period_of(36400, 38400, 180.0f);
+        late_period = period_of(62000, 64000, 91.7f);
+
+        CHECK(early_period > 170.0f);
+        CHECK(late_period > 88.0f);
+        CHECK(late_period < 96.0f);
         CHECK(bounded(0, g_written));
     }
 
@@ -1191,6 +1423,21 @@ static void setup_noise_part(void) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/** OSC3 alone, at one of its three pitch modes. */
+static void setup_osc3_part(uint16_t mode) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_PITCH),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_DETUNE),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_MODE), mode);
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 

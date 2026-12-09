@@ -630,13 +630,14 @@ The screen follows the grammar in section 3.1.
 
 A sine mixed with its third harmonic. At shape 0 it is a pure sine. At full
 it is a hollow, organ-like tone. This is not a wavetable oscillator yet;
-there is no table selection. `M6`.
+there is no table selection. Table selection belongs to the wavetable work
+in `R13`.
 
 ### 5.3 FM
 
 Two operators. OSC1 is the carrier. The modulator uses OSC2's pitch. `FM
-DEPTH` sets the index. `FM RATIO` is stored and shown but is not read by the
-DSP yet; the ratio must be selectable for bells, metal and bass. `M6`.
+DEPTH` sets the index. `FM RATIO` sets the modulator's pitch, from a
+sixteenth of the carrier to sixteen times it, with 1.0 at the centre.
 
 The oscillator page follows section 3.4; the graph shows the wave shape or the FM ratio.
 
@@ -648,8 +649,8 @@ soft; high values are bright and vocal. Pitch stays the same.
 ### 5.5 Noise
 
 White noise from a shift register. It is the source for hats, snares and
-textures. Pitch and shape do nothing today. The target adds a colour
-control from dark to bright. `M6`.
+textures. `SHAPE` sets the colour, from dark at zero to the raw, bright
+register at full; `PITCH` moves it darker or brighter as well.
 
 ### 5.6 Sample
 
@@ -663,9 +664,10 @@ moving them does not change a note that is already sounding.
 
 ### 5.7 Karplus
 
-A plucked string with a 512 tap delay line. The note sets the pitch. The
-filter and the amp envelope shape the body. Today OSC pitch, detune and
-glide do not reach it; the target connects them. `M6`.
+A plucked string with a 512 tap delay line. The note sets the pitch. OSC1
+pitch and detune lengthen or shorten the string, and a slide step glides
+the length from the previous note. The filter and the amp envelope shape
+the body.
 
 ### 5.8 OSC2, OSC3 and the mix
 
@@ -678,7 +680,7 @@ detune and mode. The mode choices are `TRACK`, `SUB` and `FIFTH`:
 | `SUB` | One octave down |
 | `FIFTH` | Seven semitones up |
 
-`OSC3 MODE` is stored but not read today. `M6`.
+`OSC3 MODE` moves the third slot by the intervals in the table.
 
 The three levels are mixed before the filter. A good starting point is
 OSC1 at 700, OSC2 at 0 and OSC3 at 0. Add OSC2 detuned by a few cents for
