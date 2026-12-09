@@ -38,7 +38,34 @@ the board will say which.
 Done when a scope or the DSP handshake shows the 44,932 bytes arriving and
 the DSP reaches its ready message.
 
-## 2. Take the float arithmetic down
+## 2. Close the loop seam
+
+A looped head wraps at `head->frames`, not at `head->end`
+(`common/apps/electribeos/eos_sample_bank.c:246-249`), so a trimmed loop
+plays one frame of the tail at its seam. The same read path computes a far
+position below the loop start: `start - ((start - pos) % span)` at
+`:225-230`; any nonzero remainder lands below `start` instead of above
+`end`. That read is public, not the voice path, but the seam is audible.
+
+Done when a head with a 4..12 loop inside a 16-frame sample reads `start`
+for the second half at the seam, a non-divisible span lands inside
+`[start, end)`, and both have tests.
+
+## 3. Erase a slot that has only a backup
+
+`eos_storage_erase` removes the pattern first and returns `E_IO` when that
+fails (`cpu/src/apps/electribeos/eos_storage.c:324`). FatFS returns
+`FR_NO_FILE` for a missing pattern, so a slot with a backup and no pattern
+cannot be erased. If the pattern goes but the backup remove fails at
+`:340-342`, recovery restores the erased pattern at the next mount. The RAM
+backend hides this because it reports success for a missing file
+(`test/test_eos.c:1191-1207`).
+
+Done when erase tolerates a missing pattern and removes or repairs the
+backup, and a test backend that returns a missing-file error proves both
+orders.
+
+## 4. Take the float arithmetic down
 
 17.5% of a block is float (316,160 instructions at 32 voices) and the DSP has
 no FPU, so each of those is library code on the target. The envelopes
@@ -55,7 +82,7 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
-## 3. Table the last control rate library calls
+## 5. Table the last control rate library calls
 
 128 `powf`-class calls a block remain at idle, in `_apply_cutoff`
 (`30 * 1000^cutoff`) and `_note_hz` (`440 * 2^(n/12)`), plus a `sqrtf` for the
@@ -68,7 +95,7 @@ filter sweep test still tracks the measured cutoff. The `system23` branch's
 `cpu/src/apps/system23/lookup_tables.h` has a 12-TET note table in Q16.16
 fixed point, which covers the `_note_hz` half.
 
-## 4. Put it on a board
+## 6. Put it on a board
 
 Nothing in this repository has run on an Electribe 2. The firmware links now:
 `./build.sh firmware` produces a 1,094,181 byte `build/kernel/kernel.bin` and a
@@ -83,7 +110,9 @@ The panel task polls on a 4 ms ceiling because `dev_mcu` raises no receive
 notification; replacing that with a notification is part of the same boot.
 The first boot log should say whether the scheduler starts at all, whether the
 startup task deletes itself cleanly, and whether the panel task's packets
-arrive in the user task.
+arrive in the user task. The priority comment also disagrees with the
+constants (`KNL_PRIO_DSP=5` is above `KNL_PRIO_PANEL=4`); fix the comment or
+the numbers when the first log is read.
 
 Before the SBL is on the device, the old branches run a kernel from RAM:
 `deploy.sh` builds a module and calls
@@ -95,7 +124,7 @@ Done when a boot log comes back over serial, the DSP reports its start up
 version handshake, and a measured loop replaces the two assumptions in
 `ELECTRIBEOS.md`.
 
-## 5. SD card, on the card
+## 7. SD card, on the card
 
 FatFS is wired up and the file formats have host tests, but every storage
 path has only been exercised against a stream backend. The card's timing,
@@ -104,7 +133,7 @@ the block size and the write pattern are all unknown.
 Done when a pattern saves, loads and survives a power cycle on hardware, and
 a WAV imports.
 
-## 6. MIDI, and the card over USB
+## 8. MIDI, and the card over USB
 
 The USB stack and the MIDI parser exist in the kernel; nothing drives them
 from the sequencer yet, and thread stack depths on the ARM side were chosen
@@ -133,9 +162,12 @@ first boot log should say how long the DSP actually takes to answer.
 
 Done when a host mounts the card while the ElectribeOS is in USB mode, writes
 a WAV, and the ElectribeOS sees it after leaving USB mode; and notes arrive
-from a controller into the live ring with the stack watermarks read out.
+from a controller into the live ring. The stack part needs
+`INCLUDE_uxTaskGetStackHighWaterMark` set to 1
+(`cpu/src/kernel/system/rtos/FreeRTOSConfig.h:656`); it is 0 now, so the boot
+log can print each task's mark only after that change.
 
-## 7. Sample streaming
+## 9. Sample streaming
 
 Samples live in a fixed arena; the bank caches what fits. Streaming from SD
 inside the render path is not possible, so the policy for what is resident
@@ -147,7 +179,7 @@ read it as a prototype, not a design.
 Done when a kit larger than the arena plays without a dropout in a recorded
 pass.
 
-## 8. Make the bootloader build
+## 10. Make the bootloader build
 
 `cmake --build build --target bootloader` stops before it compiles: the
 source list names `cpu/src/kernel/service/svc_delay.c`, which is gone, and
@@ -159,7 +191,7 @@ image.
 Done when `build/bootloader/bootloader.bin` builds, its size passes the
 linker's 128 KiB boot-section asserts, and CI builds the target.
 
-## 9. Power on into the kernel
+## 11. Power on into the kernel
 
 The bootloader always opens its SD file browser. "Boot from flash" is an
 item the user selects, and `main` has no timer, so every power-on needs a
@@ -168,7 +200,7 @@ button press before the kernel can start.
 Done when a power cycle reaches the kernel and the DSP handshake with no
 input, and one named control held at power-on stops in the browser.
 
-## 10. Check the image before it runs
+## 12. Check the image before it runs
 
 `kernel.bin` ends in a 64 byte trailer (`FTKERNL1`, a version, the payload
 size and the first 32 bits of its SHA-256) written by
@@ -183,7 +215,7 @@ payload and a 64-byte `FTKERNL1` trailer.
 Done when the handoff verifies the trailer and refuses a bad image with a
 message, and the file browser boots `build/kernel/kernel.bin` from SD.
 
-## 11. Survive a bad install
+## 13. Survive a bad install
 
 `install_sbl_to_flash` builds a 128 KiB AIS block and writes it over flash
 address 0 with a 16-bit checksum and three retries; `flashio_write_safe`
@@ -198,18 +230,22 @@ Done when an install interrupted at three points still starts, or the
 device has a second boot slot to fall back to, with the recovery steps
 written down.
 
-## 12. Watch the running kernel
+## 14. Watch the running kernel
 
 `per_timer2_service_watchdog()` exists in
 `cpu/src/kernel/peripheral/per_timer2.c` and has no caller. A task deadlock,
 or a kernel that never reaches its loop, leaves the device hung with the
-power on.
+power on. The stack overflow hook
+(`cpu/src/kernel/system/rtos/freertos_heap.c:14-22`) disables interrupts and
+spins forever with no message, so the likely failure would not say what
+caused it.
 
 Done when the kernel starts the watchdog and an idle hook feeds it, a
-deliberate hang resets within a measured time, and a measured render and
-control run does not reset.
+deliberate hang resets within a measured time, a deliberate stack overflow
+names its task through `fatal_error`, and a measured render and control run
+does not reset.
 
-## 13. Start from a known memory state
+## 15. Start from a known memory state
 
 `boot_sanitize_ddr_and_caches()` in `cpu/src/bootloader/cmd/handoff.c` is
 inside `#if 0`, so the kernel starts with whatever the bootloader, the
@@ -219,7 +255,16 @@ cleaned.
 Done when a warm reset leaves no stale data behind, or the code says why
 the sanitise step is not needed.
 
-## 14. Two effects from the system23 branch
+## 16. Count the control events the queue drops
+
+The panel, DSP and MIDI API call `knl_post_user_event()` and cast the result
+to void (`svc_panel.c:527`, `svc_dsp.c:543/573/597`,
+`cpu/src/api/freetribe.c:376`); the queue depth is
+`KNL_USER_EVENT_QUEUE_LENGTH` (`knl_tasks.h`), so a full queue loses a knob,
+button or note event with no count. Done when drops are counted and logged,
+or the producer waits for room.
+
+## 17. Two effects from the system23 branch
 
 The branch has `dsp/src/modules/system23/fx/ott.c` and
 `schroeder_reverb.c`. Both are `fract32`, so they follow the no FPU rule. Its
@@ -230,7 +275,7 @@ and hall.
 Done when each is a selectable effect, the render suites check its output,
 and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
 
-## 15. Keep the documents true
+## 18. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md` and
 `ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
