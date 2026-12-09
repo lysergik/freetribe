@@ -89,6 +89,7 @@ typedef struct {
 /*----- Extern function prototypes -----------------------------------*/
 
 void eos_screen_init(t_eos_screen *screen);
+void eos_screen_set_root(t_eos_screen *screen, uint8_t kind);
 void eos_screen_open(t_eos_screen *screen, uint8_t kind);
 bool eos_screen_back(t_eos_screen *screen);
 

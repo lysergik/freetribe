@@ -24,6 +24,7 @@ SOURCES := test_eos.c \
            test_storage.c \
            test_ui.c \
            test_screen.c \
+           test_panel.c \
            test_proto.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
@@ -38,6 +39,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_display.c \
            $(APP_DIR)/eos_gfx.c \
            $(APP_DIR)/eos_screen.c \
+           $(APP_DIR)/eos_panel_nav.c \
            $(APP_DIR)/eos_sync.c \
            $(APP_DIR)/eos_chain.c \
            $(APP_DIR)/eos_patch.c \

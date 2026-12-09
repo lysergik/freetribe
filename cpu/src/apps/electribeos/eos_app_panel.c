@@ -41,6 +41,8 @@
 #include "eos_app.h"
 #include "eos_display.h"
 #include "eos_gfx.h"
+#include "eos_panel_nav.h"
+#include "eos_scene.h"
 #include "eos_screen.h"
 #include "eos_live.h"
 #include "eos_patch.h"
@@ -84,6 +86,8 @@ void eos_app_panel_paint(void) {
 static t_eos_gfx g_gfx;
 static t_eos_gfx g_gfx_shown;
 static bool g_gfx_valid;
+static bool g_clear_pending;
+static uint8_t g_painted_layer = 0xffu;
 
 static void _paint_leds(void) {
 
@@ -133,26 +137,30 @@ static void _paint_display(void) {
     t_eos_screen_status status;
     const volatile t_eos_playhead_state *playhead;
 
-    if (g_ui.name_edit || g_ui.perform_mod) {
+    if (g_ui.name_edit) {
         g_gfx_valid = false;
         eos_display_init(_display_pixel);
         _paint_text_display();
         return;
     }
 
-    switch (g_ui.layer) {
-    case EOS_LAYER_PART:
-        g_screen.kind = EOS_SCREEN_PARAM;
-        break;
-    case EOS_LAYER_SEQUENCER:
-        g_screen.kind = EOS_SCREEN_STEPS;
-        break;
-    case EOS_LAYER_PATTERN:
-        g_screen.kind = EOS_SCREEN_PATTERN;
-        break;
-    default:
-        g_screen.kind = EOS_SCREEN_HOME;
-        break;
+    /* The performance overlay is text, but a dialog must stay visible. */
+    if (g_ui.perform_mod && (!g_screen.dialog_open)) {
+        g_gfx_valid = false;
+        eos_display_init(_display_pixel);
+        _paint_text_display();
+        return;
+    }
+
+    if (g_ui.layer != g_painted_layer) {
+        g_painted_layer = g_ui.layer;
+        eos_panel_follow_layer(&g_screen, g_ui.layer);
+    }
+
+    g_screen.slot = g_ui.browse_slot;
+
+    if ((g_ui.layer == EOS_LAYER_SEQUENCER) && g_ui.lock_focus) {
+        g_screen.step = g_ui.lock_step;
     }
 
     playhead = eos_publish_playhead(&g_publish);
@@ -249,6 +257,26 @@ static void _display_pixel(uint16_t x, uint16_t y, bool lit) {
 
 static void _button_callback(uint8_t index, bool state) {
 
+    bool answered = false;
+    bool yes = false;
+
+    /* The screen gets EXIT and dialog keys before the layer does. */
+    if (eos_panel_button(&g_screen, &g_ui, index, state, &answered, &yes)) {
+
+        if (answered) {
+
+            if (yes && g_clear_pending &&
+                (g_ui.scene < EOS_SCENE_COUNT)) {
+                eos_scene_clear(&g_pattern.scene[g_ui.scene]);
+                g_dirty = 1;
+                eos_screen_toast(&g_screen, "SCENE CLEARED");
+            }
+
+            g_clear_pending = false;
+        }
+        return;
+    }
+
     switch (index) {
 
     case EOS_BTN_PLAY:
@@ -321,6 +349,17 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    case EOS_BTN_PART_ERASE:
+
+        /* Clearing a scene loses its mutes and name, so ask first. */
+        if (state && (g_ui.layer == EOS_LAYER_PERFORM) && g_ui.mute_armed &&
+            (!g_ui.shift) && (g_ui.scene < EOS_SCENE_COUNT)) {
+            eos_screen_dialog(&g_screen, "CLEAR SCENE", "ENTER YES EXIT NO");
+            g_clear_pending = true;
+            return;
+        }
+        break;
+
     case EOS_BTN_ENTER: {
 
         const t_eos_storage *storage = eos_storage_fatfs();
@@ -351,6 +390,14 @@ static void _button_callback(uint8_t index, bool state) {
         eos_sync_master(&g_sync, &g_pattern);
         g_dirty = 1;
     }
+
+    /* The performance overlay belongs to PERFORM only. */
+    if (g_ui.layer != EOS_LAYER_PERFORM) {
+        g_ui.perform_mod = false;
+    }
+
+    /* A layer key pushes its screen; PERFORM backs out to home. */
+    eos_panel_follow_layer(&g_screen, g_ui.layer);
 }
 
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
@@ -378,6 +425,14 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
     if (eos_ui_pad(&g_ui, &g_pattern, pad, state)) {
         g_dirty = 1;
     }
+
+    if ((g_ui.layer == EOS_LAYER_SEQUENCER) && (!g_ui.shift)) {
+        g_screen.step = eos_ui_step_of(&g_ui, pad);
+    }
+
+    if (g_ui.layer == EOS_LAYER_PATTERN) {
+        g_screen.slot = g_ui.browse_slot;
+    }
 }
 
 /**
@@ -401,6 +456,9 @@ static void _knob_callback(uint8_t index, uint8_t value) {
     if (param == 0xffffu) {
         return;
     }
+
+    /* The parameter page highlights the cell under the knob. */
+    g_screen.focus = (index < 8u) ? index : 7u;
 
     scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
 

@@ -27,8 +27,9 @@
  * The checks live in one file per concern: test_seq.c is the sequencer,
  * test_engine.c the voice and modulation logic, test_sample.c the sample
  * bank and WAV import, test_storage.c storage and patch sync, test_ui.c the
- * panel and display, and test_proto.c the shared block ABI, publisher, patch
- * file, live ring and DSP request guard. A failure names its file and line.
+ * panel and display, test_screen.c the shell, test_panel.c the screen stack
+ * mapping, and test_proto.c the shared block ABI, publisher, patch file, live
+ * ring and DSP request guard. A failure names its file and line.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -42,6 +43,7 @@ void run_seq(void);
 void run_engine(void);
 void run_ui(void);
 void run_screen(void);
+void run_panel(void);
 void run_storage(void);
 void run_sample(void);
 
@@ -54,6 +56,7 @@ int main(void) {
     run_engine();
     run_ui();
     run_screen();
+    run_panel();
     run_storage();
     run_sample();
 

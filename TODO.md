@@ -465,7 +465,7 @@ and the cost table in `ELECTRIBEOS.md` has measured numbers for both. It is
 blocked by the scope guard until the current insert and master effects are
 correct, and its reverb source is only a commented sketch.
 
-## 21. Build the visual UI shell — shell done, live wiring open
+## 21. Build the visual UI shell — shell wired, data placeholders
 
 The manual now defines a real instrument screen: a header, a body and a
 footer; a 3 by 5 font at 1x; a part grid; eight parameter cells; a step
@@ -489,18 +489,21 @@ uses, host tests compare every screen against a 128 by 64 reference, and a
 held button cannot leave a stale dialog. Nothing here is verified on the
 panel yet.
 
-**Shell done; live wiring open.** `eos_gfx.c` draws pixels, lines, boxes,
+**Shell wired; data placeholders.** `eos_gfx.c` draws pixels, lines, boxes,
 fills, inversions, bitmaps and 1x/2x text into the 1 KiB buffer.
 `eos_screen.c` owns one focus stack and draws the home, parameter, step,
 pattern, song, sample, system, boot and dialog screens from the live pattern
 and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
-the name and performance overlays keep the old text path. `test_screen.c`
-adds 64 checks for the primitives, the stack, a held button, the toast
-timeout, every parameter and utility page, and a 128 by 64 hash for each of
-the eight screen kinds plus the dialog and toast. The host suite is 1119
-checks (1055 + 64), the render checks are still 168, and the full suite
-passes. The
-pattern browser occupancy, the six utility pages' values and the sample
+the name and performance overlays keep the old text path. Layer keys push
+their screen, `EXIT` pops the stack and moves the layer with it, and a scene
+clear asks in a dialog before it changes the scene. `test_screen.c` adds 64
+checks for the primitives, the stack, a held button, the toast timeout, every
+parameter and utility page, and a 128 by 64 hash for each of the eight screen
+kinds plus the dialog and toast. `test_panel.c` adds 61 checks for the layer
+mapping, the stack walk, held keys and the modal dialog. The host suite is
+1180 checks (1055 + 125), the render checks are still 168, and the full suite
+passes.
+The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
 

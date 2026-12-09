@@ -101,6 +101,18 @@ void eos_screen_init(t_eos_screen *screen) {
     screen->held_button = EOS_SCREEN_NO_BUTTON;
 }
 
+void eos_screen_set_root(t_eos_screen *screen, uint8_t kind) {
+
+    if ((screen == NULL) || (kind >= EOS_SCREEN_COUNT)) {
+        return;
+    }
+
+    screen->kind = kind;
+    screen->stack[0] = kind;
+    screen->depth = 1;
+    screen->dialog_open = false;
+}
+
 void eos_screen_open(t_eos_screen *screen, uint8_t kind) {
 
     if ((screen == NULL) || (kind >= EOS_SCREEN_COUNT)) {
@@ -747,7 +759,8 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
 
     _part_name(pattern, ui->part, name, sizeof(name));
     _append(line, &pos, "BANK A PAT ");
-    _append_num(line, &pos, (uint16_t)(screen->slot + 1u), 2);
+    _append_num(line, &pos,
+                (uint16_t)((ui->browse_page * 16u) + screen->slot + 1u), 3);
     _append(line, &pos, " ");
     _append(line, &pos, name);
     _append(line, &pos, " ");

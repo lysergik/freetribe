@@ -135,7 +135,8 @@ Two rows of bar LEDs show the page (red) and whether the page holds data
 ### PART (sound edit)
 
 Entered by holding `SHIFT` and turning any encoder, or by `ENTER` on a
-part. `EXIT` returns to PERFORMANCE with the sound intact.
+part. `EXIT` backs out to the previous screen; from PERFORMANCE it returns
+there with the sound intact.
 
 | Control | Action |
 | --- | --- |
@@ -179,7 +180,7 @@ asserts, so no sound needs a menu to reach.
 | `PART_ERASE` | Clear the chain |
 | `WRITE` | Save the current pattern into the selected slot |
 | `SHIFT` + `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected part's sample slot |
-| `EXIT` | Back to PERFORMANCE |
+| `EXIT` | Back to the previous screen |
 
 ### Mute scenes
 
@@ -190,9 +191,10 @@ mute edits never disturb the DSP's pattern buffer.
 
 With `PART_MUTE` armed the pads edit the scene, so `ENTER` copies the
 current scene, `SHIFT` + `ENTER` pastes it onto the selected scene and
-`PART_ERASE` clears it back to every part audible at unity trim. Without
-the mute layer armed `ENTER` still copies the part, so the two clipboards
-never fight over the same key.
+`PART_ERASE` asks before it clears the scene back to every part audible at
+unity trim; `ENTER` clears and `EXIT` keeps it. Without the mute layer armed
+`ENTER` still copies the part, so the two clipboards never fight over the
+same key.
 
 #### Naming a scene
 
