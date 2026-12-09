@@ -128,8 +128,9 @@ plucked string to a hundredth of a sample. Everything runs on every push.
   coverage, progress and every bug the tests have caught
 * [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
   every knob, button and layer, and the order they are laid out in
-* [usermanual.md](usermanual.md) - the product manual: every screen, every
-  input, the sound engine, the sequencer, samples and the workflows
+* [usermanual.md](usermanual.md) - the product manual: the visual UI grammar,
+  every screen and input, patterns, songs and projects, the sound engine,
+  samples, MIDI parameters and the workflows
 * [TODO.md](TODO.md) - release gates and ordered work
 * [AGENTS.md](AGENTS.md) - the rules and commands for working on the code,
   human or otherwise

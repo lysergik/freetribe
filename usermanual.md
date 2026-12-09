@@ -23,7 +23,7 @@ is missing and what "done" means. Nothing here has run on an Electribe 2.
 
 1. The instrument
 2. The panel and the display
-3. First boot and the home screen
+3. The visual interface
 4. The part editor
 5. Oscillators
 6. The filter
@@ -31,7 +31,7 @@ is missing and what "done" means. Nothing here has run on an Electribe 2.
 8. LFOs and the modulation matrix
 9. Effects
 10. The sequencer
-11. Patterns and chains
+11. Patterns, songs and projects
 12. Scenes
 13. Samples
 14. System, MIDI and USB
@@ -68,22 +68,25 @@ The fixed numbers:
 | Steps per part | 1 to 128 |
 | Step resolution | 16th notes |
 | Scenes | 8 |
-| Patterns on the card | 250 |
+| Patterns per project | 250 |
+| Songs per project | 32 |
+| Entries per song | up to 64 |
 | Sample slots | 64 |
 | Sample memory | 15 MiB |
 | Sample format | 16 bit PCM, mono or stereo |
 | Pattern tempo | 20 to 300 BPM |
-| Parts in a chain | up to 64 entries |
 
-A part is one sound. A pattern is the 16 parts, their steps, the scenes and
-the chain. A scene is a mute, solo and trim snapshot of the 16 parts.
-A sample is a WAV file loaded into the sample memory and assigned to one
-sample slot.
+A part is one sound. A pattern is 16 part sounds, their steps, the 8 scenes,
+the tempo and the swing. A song is a list of patterns. A project holds 250
+patterns, 32 songs, 64 samples and the settings. A scene is a mute, solo and
+trim snapshot of the 16 parts. A sample is a WAV file loaded into the sample
+memory and assigned to one sample slot.
 
 ### What the instrument is not
 
-It is not a DAW. It has no audio recording, no plugin host, no song arranger
-and no undo history. The chain is the only arrangement tool. `M22`, `M23`.
+It is not a DAW. It has no audio recording, no plugin host and no undo
+history. Songs arrange patterns, and a chain is a temporary song. `M22`,
+`M23`.
 
 ---
 
@@ -91,9 +94,10 @@ and no undo history. The chain is the only arrangement tool. `M22`, `M23`.
 
 ### 2.1 The display
 
-The panel is 128 by 64 pixels. ElectribeOS uses a 3 by 5 pixel uppercase
-font at double size. That gives **6 rows of 18 characters**. The last four
-pixels at the bottom are unused.
+The panel is 128 by 64 pixels. The interface uses two text sizes. The 3 by 5
+font at 1x gives **32 columns and 10 rows** for labels, lists and the part
+grid. The 3 by 5 font at 2x gives **18 columns and 6 rows** for one large
+value or a dialog title. The old 18 by 6 text screen remains for diagnostics.
 
 The font has letters, digits and this punctuation:
 
@@ -104,6 +108,9 @@ The font has letters, digits and this punctuation:
 It has no colon, comma, equal sign, square bracket or percent sign. The
 interface uses spaces, `.` and `-` instead. Lowercase is folded to uppercase.
 Anything outside the font is blank.
+
+The screen mockups use `+`, `-`, `|` and `/` as drawing characters for boxes
+and waveforms. They are pixels, not font glyphs.
 
 Screens use a fixed status row and five content rows:
 
@@ -179,8 +186,8 @@ There are 16 pads. Each pad has a red and a blue LED. Pads send velocity
 The exact meaning depends on the layer and is listed for each screen.
 
 There are four bar buttons. In the sequencer they select step pages 1 to 8
-with `SHIFT`. In the pattern browser they select slots. In a scene they
-select the scene.
+with `SHIFT`. In the pattern browser they select the bank group. In a scene
+they select the scene.
 
 ### 2.5 The buttons
 
@@ -192,7 +199,7 @@ The button names below are the names printed on the panel.
 | `STOP` | Stop and hold | Stop and return to step 1 |
 | `RECORD` | Arm live record | Step record |
 | `TAP` | Tap tempo | Reset the tap average |
-| `STEP_JUMP` | Jump to the next bar | Jump to the next chain entry |
+| `STEP_JUMP` | Jump to the next bar | Jump to the next song entry |
 | `GATE_ARP` | Hold notes retrigger each beat | Arpeggiator setup |
 | `CHORD` | Latch played notes | Chord memory setup |
 | `TOUCH_SCALE` | Performance controls in `PERFORM`; fill edit in `SEQ` | - |
@@ -201,19 +208,19 @@ The button names below are the names printed on the panel.
 | `MFX_SEND` | Cycle the master effect | Select the previous master effect |
 | `LEFT` / `RIGHT` | Move one step, slot or page | Move one bar |
 | `ENTER` | Open, load or confirm | Second function of the screen |
-| `EXIT` | Back one level | Back to performance |
+| `EXIT` | Back one level | Reload the snapshot in the pattern browser; back to performance elsewhere |
 | `WRITE` | Save | Save as |
 | `PART_PREV` / `PART_NEXT` | Select the part | Select the part, wrap around |
 | `PART_MUTE` | Arm the mute layer | - |
 | `PART_ERASE` | Clear the focused thing | Clear the whole part |
 | `SEQUENCER` | Sequencer layer | Sequencer setup |
 | `KEYBOARD` | Part and keyboard layer | Sample manager |
-| `PATTERN_SET` | Pattern browser | Chain editor |
+| `PATTERN_SET` | Pattern browser; hold and press pads for a chain | Song list |
 | `LPF` / `HPF` / `BPF` | Filter model shortcut | Filter model shortcut, fine |
 | `TRIGGER` | Next part page | Previous part page |
 | `AMP_EG` | Amp and filter envelopes | Pitch envelope |
 | `IFX_ON` | Insert effect on or off | Insert effect edit |
-| `SHIFT` | Second function; play fill in `PERFORM` | - |
+| `SHIFT` | Second function; fill with a pad, control all with a knob in `PERFORM` | - |
 
 `M3`, `M5`, `M12`, `M16`. The table is the contract for the target; today
 only a subset is handled.
@@ -256,78 +263,264 @@ your finger.
 
 ---
 
-## 3. First boot and the home screen
+## 3. The visual interface
 
 **TARGET**
 
-### 3.1 Boot
+The screen is a 128 by 64 pixel instrument panel, not a text console. The
+grammar follows the Elektron machines (Digitone, Digitakt and Syntakt),
+adapted to eleven knobs: one glance tells you the pattern, the page, the
+value and what the knobs do.
 
-Fit a card with the `/EOS` folder. Power on.
+### 3.1 Screen anatomy
+
+The display is **32 columns by 10 rows** of the 3 by 5 font at 1x. Each cell
+is 4 by 6 pixels: 32 x 4 = 128 and 10 x 6 = 60, with four pixels left at the
+bottom. The header is row 1, the body is rows 2 to 9, the footer is row 10.
+
+```
+A01 KICK LOOP      120 BPM PLAY>
+01 KIK 02 SNR 03 HAT 04 CLP
+[####] [###]  [###]  [###]
+05 BAS 06 LED 07 PAD 08 KEY
+[#####][####] [#####][####]
+09 RID 10 TOM 11 FX  12 VOX
+[###]  [###]  [####] [###]
+13 PRC 14 STB 15 NOI 16 MID
+[###]  [####] [###]  [###]
+PAD SEL TRIG PAGE 1/6 ENTER ED
+```
+
+Every mockup in this chapter is a 32 by 10 cell map. One character is one
+font cell, not a pixel. The header and footer are drawn inverted on the
+panel; they are plain text here.
+
+### 3.2 Type and graphics
+
+The display has no grayscale. It has pixels, so the interface uses shape,
+inversion and repetition.
+
+| Element | Use |
+| --- | --- |
+| 3 by 5 font at 1x | Labels, names, values: 32 by 10 cells |
+| 3 by 5 font at 2x | One large value or a dialog title: 18 by 6 |
+| 8 by 8 icons | Part type, transport, lock, mod, sample, warning |
+| 1 px lines | Boxes, grids, envelopes and waveforms |
+| Inverted bars | Header, footer, selection and playhead |
+| 4 px meters | Level, send and sample memory |
+| Page dots | `*` current page, `.` other pages |
+
+The 2x font is used only for one value at a time. The panel never shows
+lowercase.
+
+### 3.3 The home screen
+
+The home is a 4 by 4 part grid. Each cell shows the part number, a three
+character name and a four pixel level meter. A selected cell is inverted; a
+muted part is a dashed cell; a soloed part carries `S`; a playing part shows
+a blinking dot.
+
+```
+A01 KICK LOOP      120 BPM PLAY>
+01 KIK 02 SNR 03 HAT 04 CLP
+[####] [###]  [###]  [###]
+05 BAS 06 LED 07 PAD 08 KEY
+[#####][####] [#####][####]
+09 RID 10 TOM 11 FX  12 VOX
+[###]  [###]  [####] [###]
+13 PRC 14 STB 15 NOI 16 MID
+[###]  [####] [###]  [###]
+PAD SEL TRIG PAGE 1/6 ENTER ED
+```
+
+The eight left knobs edit page 1 of the selected part. The three right knobs
+are fixed on every page: shape, insert mix and master volume.
+
+### 3.4 Parameter pages
+
+A part has six sections: `SOUND`, `OSC1`, `OSC2`, `ENV`, `MOD`, `SAMPLE`.
+Each section fits on one or two pages. A page shows **eight cells** in one
+row, each four cells wide. The cell under the last moved knob is inverted.
+
+```
+A01 KICK  FILTER 1/2   PAGE 1/2
+CUT RES DRV KEY ENV ATK DEC SUS
+640 220 0   0   600 1ms 400 0
+   /----\____
+  /          \____
+ /                \____
+
+
+
+PAGE 1/2 * .   KNOB EDIT
+```
+
+The last row is a graph: filter curve, envelope, waveform or matrix routing.
+The footer shows the page dots and the current page.
+
+`TRIGGER` steps the pages. The `OSC`, `FILTER`, `MOD` and `INSERT` encoders
+jump to their section. The three fixed knobs keep a performance control
+under the hand when the page changes.
+
+### 3.5 The sequencer
+
+The step screen shows the selected part as a 16 step grid, two rows of eight.
+The playhead is an inverted cell; the focused step is ringed.
+
+```
+A01 KICK SEQ 1-16 PART 01 120
+01# 02. 03# 04. 05# 06. 07# 08.
+09# 10. 11# 12. 13# 14. 15# 16.
+             ^ playhead
+STEP 05 NOTE C3 VEL 100 GATE 50
+PROB 100 RAT 1 MICRO 0 LOCKS 2
+
+
+
+BAR PAGE SHIFT 5-8 ENTER DETAIL
+```
+
+The grid shows active, fill, slide and tie marks. The bar buttons page 1 to
+8. The lower rows show the focused step.
+
+### 3.6 The pattern browser
+
+The browser is one bank of 16 patterns; 16 banks. Occupied is `*`, empty is
+`.`, and the selected slot is inverted. Pad LEDs mirror the screen.
+
+```
+BANK A PAT 05 KICK LOOP  120
+A01*A02.A03*A04.A05*A06.A07.A08.
+A09*A10.A11*A12.A13*A14.A15*A16.
+NAME KICK LOOP LEN 16 SMP 01 03
+SAVED 09 DEC 26 TEMPO 120 SW 0
+
+
+
+ENTER LOAD WRITE SAVE SH SAVE
+```
+
+`LEFT` and `RIGHT` move the bank. `BAR` selects the bank group. The footer
+shows load, save, save as and clear.
+
+### 3.7 Songs
+
+A song is a list of patterns with repeats, transpose and a scene. The playing
+entry is inverted. `ENTER` opens the pattern picker for the selected entry.
+
+```
+SONG 01 NIGHT SET   BAR 03/16
+01 A01 KICK   x4 +0 S1
+02 A05 BREAK  x2 +0 S2
+>03 B02 DROP  x8 +0 S1
+04 B07 OUTRO  x4 -2 S3
+LOOP ON 64 ENTRIES
+
+
+
+ENTER ADD KNOB ED ERASE DEL
+```
+
+### 3.8 The sample manager
+
+The sample screen is a waveform with start, loop and end markers. The header
+shows rate, channels and length.
+
+```
+SAMPLE 01 KICK 48k MONO 1.0s
++----------------------------+
+|  __/\___/\___/\___/\___    |
+|_/                        \_|
+| ^START   ^LOOP   ^END      |
++----------------------------+
+START 0 END 24000 LOOP FWD
+ROOT C3 TUNE +0   96 KB
+
+ENTER AUD WRI IMP SH ASSIGN
+```
+
+### 3.9 Utility
+
+Utility is six pages: `GLOBAL`, `MIDI`, `USB`, `CARD`, `INFO` and `PROJECT`.
+`LEFT` and `RIGHT` move between pages.
+
+```
+SYSTEM GLOBAL 1/6    120 BPM
+TEMPO 120.0  SWING 0
+METRO OFF    VEL NORMAL
+SCENE FADE 1 BEAT
+MIDI CH 01   CLOCK INT
+USB MIDI     CONTRAST 7
+PROJECT 01   CARD 12.4G
+
+
+KNOB EDIT LEFT RIGHT PAGE
+```
+
+```
+SYSTEM MIDI 2/6      120 BPM
+PART CH 01 02 03 04 05 06
+GLOBAL CH 01  CLOCK INT
+TRANSPORT IN  NRPN ON
+CC MAP FACTORY LEARN OFF
+PROG CH ON   PB 2 SEMI
+
+
+
+KNOB EDIT ENTER LEARN
+```
+
+`GLOBAL` holds tempo, swing, metronome, velocity curve and scene fade.
+`MIDI` holds channels, clock, CC and NRPN, learn and program change. `CARD`
+shows free space, collect, verify and format. `INFO` shows firmware, DSP load
+and self test. `PROJECT` loads, saves and copies the set.
+
+### 3.10 Dialogs
+
+A destructive action uses a modal box. The title is inverted, and the only
+live buttons are `ENTER` and `EXIT`.
+
+```
+! OVERWRITE PATTERN
+SLOT A05 ALREADY HOLDS
+KICK LOOP 2 09 DEC 2026
+ENTER YES      EXIT NO
+
+
+
+
+
+
+```
+
+### 3.11 Screen map
+
+```
+PERFORM
+ PART   SOUND OSC1 OSC2 ENV MOD SAMPLE
+ SEQ    STEPS DETAIL SETUP
+ PATTERN BANKS SONG PROJECT
+ SAMPLE LIST WAVE IMPORT
+ SYSTEM GLOBAL MIDI USB CARD INFO PROJECT
+```
+
+### 3.12 Boot
 
 ```
 ELECTRIBEOS
-VERSION 0.1
 CHECKING CARD
-LOAD PATTERN 001
+LOAD PROJECT 01
+A01 KICK LOOP
 READY
-```
 
-If there is no card, the boot continues in memory:
 
-```
-NO CARD
-RUNNING IN MEMORY
-SAVE IS DISABLED
-EXIT TO START
-```
 
-If the last save was interrupted, the recovery message is:
+
 
 ```
-RECOVERING SLOT 001
-BACKUP RESTORED
-```
 
-The boot never waits for a button. If a card is present and pattern 1
-exists, it loads. If not, it starts with an empty pattern. `M12`.
-
-### 3.2 Home
-
-```
-S1 P01 120 PLAY B1
-PART 01 SYNTH
-CUTOFF 640
-RES 220
-MFX HALL 40
-SEQ 1-16
-```
-
-The four lower lines are a monitor, not a menu. They show the selected
-part, its cutoff and resonance, the master effect and the step page.
-Turning a knob replaces the last two lines with the parameter overlay.
-
-### 3.3 Transport
-
-| Action | Control |
-| --- | --- |
-| Play from step 1 | `PLAY` |
-| Play from the current step | `SHIFT` + `PLAY` |
-| Stop and hold | `STOP` |
-| Stop and return to step 1 | `SHIFT` + `STOP` |
-| Jump to the next bar | `STEP_JUMP` |
-| Jump to the next chain entry | `SHIFT` + `STEP_JUMP` |
-| Set tempo by tapping | `TAP` four times |
-| Set tempo by number | `SHIFT` + `MASTER_FX`, then tempo |
-
-`PLAY` always restarts at step 1 today. The `SHIFT` behaviour is the target.
-`M14`.
-
-Tap tempo averages the last four intervals. Taps more than two seconds
-apart start a new run. The accepted range is 20 to 300 BPM. The display
-shows the new tempo. Today the code accepts three seconds and prints only
-to the serial console. `M14`.
-
----
+If no card is present the screen says `NO CARD` and `RUNNING IN MEMORY`.
+The boot never waits for a button.
 
 ## 4. The part editor
 
@@ -343,31 +536,26 @@ Today `ENTER` copies the part and the editor is reached with `KEYBOARD`.
 `TRIGGER` steps through the pages. `AMP_EG` jumps to page 4. The bar LEDs
 show the page: red bars 1 to 4, blue bars 5 and 6.
 
-| Page | Name | Knobs 1 to 11 |
+| Page | Name | Eight page knobs |
 | --- | --- | --- |
-| 1 | `SOUND` | Level, pan, pitch, resonance, filter EG, mod depth, amp attack, IFX edit, amp decay, OSC edit, mod speed |
-| 2 | `OSC1` | Type, level, pitch, detune, shape, FM ratio, FM depth, phase, OSC2 type, OSC2 level, level |
-| 3 | `OSC2 3` | OSC2 pitch, detune, shape, FM ratio, FM depth, OSC3 type, level, pitch, detune, mode, level |
-| 4 | `ENV` | Amp A, D, S, R, filter A, D, S, R, pitch attack, pitch decay, level |
-| 5 | `MOD` | Pitch depth, amp velocity, LFO1 type, rate, depth, LFO2 type, rate, depth, IFX type, IFX mix, level |
-| 6 | `SAMPLE` | Slot, start, end, loop, tune, IFX A, B, C, master send, (reserved), level |
+| 1 | `SOUND` | Level, pan, pitch, resonance, filter EG, mod depth, amp attack, amp decay |
+| 2 | `OSC1` | Type, level, pitch, detune, shape, FM ratio, FM depth, phase |
+| 3 | `OSC2 3` | OSC2 pitch, detune, shape, FM ratio, FM depth, OSC3 type, level, pitch |
+| 4 | `ENV` | Amp A, D, S, R, filter A, D, S, R |
+| 5 | `MOD` | Pitch depth, amp velocity, LFO1 type, rate, depth, LFO2 type, rate, depth |
+| 6 | `SAMPLE` | Slot, start, end, loop, tune, IFX A, B, C |
 
-Page 1 is the performance page. It follows the printed labels. Pages 2 to 6
-are edit pages. The display names the knob when you turn it. `M4`.
+The left eight knobs edit the page. The three right knobs are fixed on every
+page: shape, insert mix and master volume. Page 1 is the performance page;
+pages 2 to 6 are edit pages. The display names the knob when you turn it.
+`M4`.
 
 ### 4.2 Page 1 in detail
 
-```
-S1 P01 120 PLAY B1
-SOUND PAGE 1/6
-PAN 511  GLIDE 0
-VMODE POLY VCAP 32
-FTYPE LPF CUT 640
-RES 220  DRIVE 0
-```
+The SOUND page follows the grammar in section 3.4; the graph shows the filter curve.
 
-The overview shows eight of the eleven values. `LEFT` and `RIGHT` move the
-window by one row. The last knob is always part level.
+The page shows eight cells. `LEFT` and `RIGHT` move the focus by one cell.
+The three right knobs are fixed: shape, insert mix and master volume.
 
 | Knob | Parameter | Range | Notes |
 | --- | --- | --- | --- |
@@ -378,10 +566,7 @@ window by one row. The last knob is always part level.
 | 5 | Filter EG | -1023 to 1023 | Envelope amount |
 | 6 | Mod depth | -1023 to 1023 | Selected matrix slot |
 | 7 | Attack | 1 to 4001 ms | Amp attack |
-| 8 | IFX edit | 0 to 1023 | Insert parameter A |
-| 9 | Decay | 1 to 4001 ms | Amp decay |
-| 10 | OSC edit | 0 to 1023 | Shape of the current oscillator |
-| 11 | Mod speed | 0.05 to 20.05 Hz | LFO1 rate |
+| 8 | Decay | 1 to 4001 ms | Amp decay |
 
 The pitch range is never more than about ±24 semitones after modulation.
 `M18`.
@@ -402,8 +587,8 @@ slide steps. `M18`.
 
 | Action | Control |
 | --- | --- |
-| Copy the part | `ENTER` |
-| Paste onto another part | Select the part, `SHIFT` + `ENTER` |
+| Copy the part | `MFX_HOLD` |
+| Paste onto another part | Select the part, `SHIFT` + `MFX_HOLD` |
 | Initialise the part | `SHIFT` + `PART_ERASE`, then `ENTER` to confirm |
 | Rename the part | `SHIFT` + `PART_PREV` (name editor) |
 
@@ -436,14 +621,7 @@ are shared by all three slots.
 at full. On a bass, keep it below the middle for a saw; on a lead, move it
 past the middle for a hollow square.
 
-```
-S1 P01 120 PLAY B1
-OSC1 ANALOG
-SHAPE 511
-####......
-PITCH 0  DET 0
-EXIT DONE
-```
+The screen follows the grammar in section 3.1.
 
 ### 5.2 Wave
 
@@ -457,14 +635,7 @@ Two operators. OSC1 is the carrier. The modulator uses OSC2's pitch. `FM
 DEPTH` sets the index. `FM RATIO` is stored and shown but is not read by the
 DSP yet; the ratio must be selectable for bells, metal and bass. `M6`.
 
-```
-S1 P01 120 PLAY B1
-OSC1 FM
-RATIO 2.00
-DEPTH 300
-####......
-EXIT DONE
-```
+The oscillator page follows section 3.4; the graph shows the wave shape or the FM ratio.
 
 ### 5.4 Phase distortion
 
@@ -526,6 +697,25 @@ ms, sustain 0. Filter `LPF` at 700.
 
 ---
 
+### 5.10 What the revamp adds
+
+The current oscillators are one shape each. The revamp gives each one a
+reason to exist:
+
+| Feature | What it adds | Cost gate |
+| --- | --- | --- |
+| Wavetable | 8 tables of 64 frames, one cycle each | One table read per voice, measured |
+| Unison | 2 to 4 detuned copies per oscillator | 2x or 4x oscillator cost; 32 voices must fit |
+| Sync | Oscillator 2 resets oscillator 1 | One phase compare per sample |
+| FM | Ratio and depth on oscillator 2 | One multiply per sample |
+| Drum model | Pitch and noise envelope for kick, snare and hat | One extra envelope per voice |
+| Sample slice | Start, end, reverse and loop per note | No new memory; slice table in the pattern |
+| Noise colour | Pink, white and metallic | One filter per voice |
+
+`R13`, `M6`, `M24`. Each row is measured with `make -C test bench_dsp` before
+it lands. A feature that takes the 32 voice case over budget is cut or made
+a voice mode, not shipped on faith.
+
 ## 6. The filter
 
 **BUILT, with gaps**
@@ -559,14 +749,7 @@ The keys `LPF`, `HPF` and `BPF` set those three models. To reach `NOTCH`,
 use page 1 knob 5. The current code has no path to the last four models.
 `M7`.
 
-```
-S1 P01 120 PLAY B1
-FILTER LADDER
-CUTOFF 480
-####......
-RES 300  DRIVE 200
-EXIT DONE
-```
+The screen follows the grammar in section 3.1.
 
 ### 6.2 Filter envelope
 
@@ -583,6 +766,23 @@ cutoff moves about four octaves.
 decay 60 ms, sustain 0.
 
 ---
+
+### 6.4 What the revamp adds
+
+The filter has four controls today. The target keeps those and adds the
+parts that make a filter a performance tool:
+
+| Feature | What it adds | Cost gate |
+| --- | --- | --- |
+| Drive | Saturation before the filter | One saturating multiply |
+| Keytrack | Cutoff follows the note | One add per note |
+| True models | Ladder, state variable and comb | Per model, measured |
+| Envelope curve | Linear, exponential or snappy | Table lookup |
+| Formant | Two band pass peaks for vowel tones | Two extra filters per voice |
+
+`R14`, `M7`. The current filter models exist in the DSP but the interface
+cannot select or hear all of them. The target makes the model a parameter,
+not a compile time choice.
 
 ## 7. Envelopes
 
@@ -613,16 +813,23 @@ decay time. The depth is set by `PITCH DEPTH` on page 5. The source is not
 connected to the matrix yet, so pitch modulation from the envelope does
 not work. `M8`.
 
-```
-S1 P01 120 PLAY B1
-AMP EG
-A 1    D 400
-S 0    R 100
-####......
-EXIT DONE
-```
+The screen follows the grammar in section 3.1.
 
 ---
+
+### 7.4 What the revamp adds
+
+| Feature | What it adds |
+| --- | --- |
+| Curve | Linear, exponential, log and snappy shapes |
+| Velocity | Envelope depth follows velocity |
+| Loop | The envelope repeats between two points |
+| Delay | The envelope waits before it starts |
+| Destination | The envelope can drive the matrix |
+
+`R15`, `M7`. The DSP has the envelope code; the missing part is the screen
+and the parameter storage. The target uses the same curve table as the
+filter envelope so the two never disagree.
 
 ## 8. LFOs and the modulation matrix
 
@@ -649,14 +856,7 @@ The target adds:
 - fade in over 0 to 5 seconds;
 - phase reset on note on.
 
-```
-S1 P01 120 PLAY B1
-LFO1 SINE
-RATE 2.0HZ
-DEPTH 200
-SYNC OFF RETRIG ON
-EXIT DONE
-```
+The LFO page follows section 3.4; the graph shows the LFO shape.
 
 ### 8.2 The modulation matrix
 
@@ -694,14 +894,7 @@ The editor is page 5 of the part. Turn the `MOD` encoder to select a slot.
 set the source and destination. Knob 3 sets the depth from -1023 to 1023.
 `ENTER` turns the slot on or off.
 
-```
-S1 P01 120 PLAY B1
-MOD 1/8
-SRC LFO1 DST CUT
-DEPTH +200
-LEFT RIGHT FIELD
-ENTER ON
-```
+The matrix editor follows section 3.4; each route is one row of cells.
 
 A depth of 1023 is one full parameter range. A small depth is often more
 musical: 100 to 300 for vibrato, 200 to 500 for filter movement.
@@ -714,19 +907,29 @@ always reads zero. `M8`.
 Hold `TOUCH_SCALE` in `PERFORM` to give knob 1 to the mod wheel and knob 2
 to aftertouch. The screen shows:
 
-```
-S1 P01 120 PLAY B1
-SCENE1
-TOUCH CTL ON
-1 MOD WHEEL 0
-2 AFTERTOUCH 0
-EXIT LEAVES
-```
+The performance overlay uses the header and footer in section 3.1.
 
 The touch strip is not connected today. The target uses X for mod depth
 and Y for mod speed of the selected part. `M17`.
 
 ---
+
+### 8.4 What the revamp adds
+
+| Feature | What it adds |
+| --- | --- |
+| LFO 3 | A global LFO shared by all parts |
+| Sync | Rate in note divisions, locked to tempo |
+| Retrigger | Reset on note, on step or free running |
+| Fade | Depth rises over time |
+| Mod envelopes | Two one-shot modulators per part |
+| Macros | Four performance knobs with eight destinations each |
+| Destinations | Every parameter in the registry, not eight |
+| Smoothing | A slew per route to stop zipper noise |
+
+`R15`, `M8`, `M9`. The matrix editor is a screen with a source, a
+destination, an amount and a sign. It uses the parameter registry, so a new
+destination appears without a second table.
 
 ## 9. Effects
 
@@ -759,14 +962,7 @@ return the dry signal. `M9`.
 `IFX_ON` bypasses the insert. Hold `SHIFT` and turn `INSERT` to change the
 mix. The part page 5 knobs 9 and 10 set the type and mix.
 
-```
-S1 P01 120 PLAY B1
-IFX OVERDRIVE
-DRIVE 400 TONE 500
-LEVEL 700
-IFX ON BYPASS OFF
-EXIT DONE
-```
+The insert effect page follows section 3.4; the graph shows the effect response.
 
 ### 9.2 Master effects
 
@@ -786,14 +982,7 @@ EXIT DONE
 The master effect has a mix, A, B and C. `MFX_SEND` cycles the type.
 `MFX_HOLD` gives knobs 1 to 4 to mix, A, B and C. The screen shows:
 
-```
-S1 P01 120 PLAY B1
-MFX HALL
-MIX 40  SIZE 600
-DAMP 300 PREDLY 0
-MFX HOLD KNOBS
-EXIT DONE
-```
+The master effect page follows section 3.4; the graph shows the effect response.
 
 Every part has a master send. Today the send is stored but never read, so
 the master effect always receives the full mix. `M9`.
@@ -814,6 +1003,22 @@ size 700, damp 400.
 
 **Destroyed drum.** Bitcrush, bits 6, rate 300, level 700, mix 100.
 
+### 9.5 What the revamp adds
+
+| Feature | What it adds | Cost gate |
+| --- | --- | --- |
+| Per part sends | Delay and reverb sends on each part | One multiply per part |
+| Tempo sync | Delay and LFO rates in note divisions | One table lookup |
+| Chorus ensemble | Two modulated delays | Two delay lines |
+| Phaser and flanger | Short modulated delays | Two delay lines |
+| Comb resonator | Tuned delay with feedback | One delay line per part |
+| True stereo | Separate left and right processing | Twice the delay memory |
+
+`R16`, `M10`. The master bus stays the only place for time effects. Insert
+effects stay the six shaping types, because a per part delay would not fit
+the DSP budget at 32 voices. The target fixes the effect labels and makes
+every parameter visible before it adds a new model.
+
 ## 10. The sequencer
 
 **WIRED**
@@ -826,14 +1031,7 @@ the tempo, but each part can have its own length, direction and shuffle.
 
 Press `SEQUENCER`. The pads become steps 1 to 16 of the current page.
 
-```
-S1 P01 120 PLAY B1
-SEQ 1-16 STEP 05
-NOTE C3 VEL 100
-GATE 50 TIE OFF
-PROB 100 RAT 1
-MICRO 0 LOCKS 2
-```
+The step grid is in section 3.5.
 
 | Field | Meaning |
 | --- | --- |
@@ -872,14 +1070,7 @@ is active and a fill. The focused step blinks. `M2`.
 `ENTER` on a step opens the detail. The pads become a keyboard for the
 selected part, so a note is played in, not typed.
 
-```
-S1 P01 120 PLAY B1
-STEP 05 PART 01
-NOTE C3
-VEL 100 GATE 50
-PROB 100 RAT 1
-MICRO 0 TIE OFF
-```
+The step detail uses the grid in section 3.5; the lower rows become eight cells.
 
 | Knob | Parameter | Range |
 | --- | --- | --- |
@@ -944,9 +1135,9 @@ no focus mark and no `LOCK EDIT` text. `M2`.
 
 `TOUCH_SCALE` toggles fill edit while the sequencer is lit. The pads then
 mark fill steps and the blue LED shows the flag. Fill steps sound while
-`SHIFT` is held in `PERFORM`; release it to return to the pattern. In
-`PERFORM` the same button arms the performance controls. One button, one
-meaning per layer. `M2`.
+`SHIFT` is held and a pad is pressed in `PERFORM`; release it to return to
+the pattern. In `PERFORM` the same button arms the performance controls. One
+button, one meaning per layer. `M2`.
 
 Negative micro timing is stored but the playhead clamps it to zero today,
 so notes can only be late. `M19`.
@@ -955,14 +1146,7 @@ so notes can only be late. `M19`.
 
 `SHIFT` + `SEQUENCER` opens the setup page.
 
-```
-S1 P01 120 PLAY B1
-SEQ SETUP
-LENGTH 16
-PLAY FWD
-SHUFFLE 0
-EXIT DONE
-```
+The setup page follows section 3.4; it has four rows and no graph.
 
 | Field | Values | Meaning |
 | --- | --- | --- |
@@ -971,11 +1155,12 @@ EXIT DONE
 | Shuffle | 0 to 127 | Per part swing |
 
 The part length follows the highest active step today. It can grow but
-not shrink. `M20`.
+not shrink. `M19`.
 
-The global swing is in the system menu. 50 is the centre. The current
-default of 50 delays every odd step by 25 percent of a step, so a new
-pattern is already swung. The target default is 0. `M14`, `M19`.
+The global swing is in the system menu. 0 is straight and 100 is maximum
+swing. The current default of 50 delays every odd step by 25 percent of a
+step, so a new pattern is already swung. The target default is 0. `M14`,
+`M19`.
 
 ### 10.7 Transport details
 
@@ -987,98 +1172,163 @@ pattern is already swung. The target default is 0. `M14`, `M19`.
 
 ---
 
-## 11. Patterns and chains
+### 10.8 What the revamp adds
 
-**WIRED**
-
-A pattern is one complete song section: 16 parts, their steps, 8 scenes,
-and a chain list. The card holds 250 patterns.
-
-### 11.1 The browser
-
-Press `PATTERN_SET`.
-
-```
-S1 P01 120 PLAY B1
-SLOT 001 EMPTY
-PATTERN 001
-ENTER LOAD
-WRITE SAVE
-SHIFT ENTER CHAIN
-```
-
-The pads select slots 1 to 16 of the page. `LEFT` and `RIGHT` move one
-page. The 16 pages hold 250 slots; the last page has 10.
-
-| LED | Meaning |
+| Feature | What it adds |
 | --- | --- |
-| Red | The slot holds a pattern |
-| Blue | The selected slot |
-| Both | Selected and occupied |
-| Off | Empty |
+| Conditions | `1:2`, `1:4`, `FILL`, `NOT FILL`, `PREV` |
+| Scales | 16 scales, root note, fold to scale |
+| Arp | Up, down, up-down, random, 1 to 4 octaves |
+| Chord | 8 chord shapes on one pad |
+| Per step velocity | Velocity and gate on every step |
+| MIDI tracks | Four tracks that send notes and CC to external gear |
 
-The browser must show occupancy. Today every pad on a non-zero page is
-blue, so the user cannot see what is on the card. `M12`.
+`R18`, `M1`, `M2`, `M19`. The step grid draws a condition as a small mark,
+and the detail screen shows the condition in words. A conditional step that
+does not fire keeps its locks; it is skipped, not erased.
 
-### 11.2 Load, save and save as
+## 11. Patterns, songs and projects
+
+**WIRED** for the pattern file; **TARGET** for songs and projects.
+
+A project is the container. It holds 250 patterns, 32 songs, 64 sample slots
+and the system settings. A pattern is one section: 16 part sounds, their
+steps, 8 scenes, the tempo and the swing. A song is a list of patterns.
+
+### 11.1 The project
+
+```
+/EOS/PROJ/P01/
+  PROJ.EOSP      project name, slot map, settings
+  PAT_001.EOS    pattern 1
+  SONG_01.EOS    song 1
+  SMP_001.WAV    sample 1
+```
+
+The project is loaded at boot. `SYSTEM > PROJECT` has `LOAD`, `SAVE`,
+`SAVE AS`, `NEW` and `RENAME`. A project load replaces the live set, so it
+asks first. A project save writes only the changed files and keeps the old
+copy until the new one is closed and checked. `R8`.
+
+Today the card holds pattern files and one system file, with no project
+container. `M12`, `M16`.
+
+### 11.2 Pattern banks
+
+The 250 slots are 16 banks of 16. Bank `A` slot `01` is pattern 1; bank `P`
+has 10 slots. The header shows `A01` to `P10`.
+
+Press `PATTERN_SET` to open the browser. The screen is in section 3.6.
+
+| Control | Action |
+| --- | --- |
+| Pads 1 to 16 | Select a slot in the bank |
+| `LEFT` / `RIGHT` | Previous or next bank |
+| `BAR_1` to `BAR_4` | Bank group: A-D, E-H, I-L, M-P |
+| `ENTER` | Load the selected slot |
+| `SHIFT` + `ENTER` | Temporary save of the live pattern |
+| `EXIT` | Close the browser |
+
+The pad LEDs show the same state as the screen: red for occupied, blue for
+selected, both for the current pattern, off for empty. The header carries a
+`*` after the name when the live pattern has unsaved changes. `R5`, `M12`.
+
+### 11.3 Load, save and recover
 
 | Action | Control |
 | --- | --- |
 | Load the selected slot | `ENTER` |
-| Save the current pattern to the selected slot | `WRITE` |
+| Save to the current slot | `WRITE` |
 | Save as a new slot | `SHIFT` + `WRITE` |
-| Erase the selected slot | `PART_ERASE`, then `ENTER` |
-| Rename the current pattern | `SHIFT` + `PART_ERASE` |
-| New empty pattern | `SHIFT` + `STOP`, then `ENTER` |
+| Temporary save | `SHIFT` + `ENTER` in the browser |
+| Reload the temporary save | `SHIFT` + `EXIT` in the browser |
+| Clear the selected slot | `PART_ERASE`, then `ENTER` |
+| Rename the live pattern | `SHIFT` + `PART_ERASE` |
+| Initialise the live pattern | `SHIFT` + `STOP`, then `ENTER` |
+| Copy the live pattern | `MFX_HOLD` in the browser |
+| Paste into the selected slot | `SHIFT` + `MFX_HOLD` |
 
-Save and load always ask when work would be lost:
+A load asks when the live pattern is dirty. A save asks when the slot is
+occupied. The dialog is in section 3.10. `ENTER` confirms and `EXIT` cancels.
 
-```
-S1 P01 120 PLAY B1
-OVERWRITE SLOT 001
-PATTERN 001
-ENTER YES
-EXIT NO
-```
+The temporary save is the performance tool. It takes a snapshot without
+touching the card. `SHIFT` + `EXIT` puts the snapshot back, so a wild edit or
+a control all sweep can be undone. The snapshot is lost on power off. `R6`.
 
-A load replaces the live pattern, so it asks if the live pattern is
-dirty. A chain load does the same at a bar boundary; if the user cancels,
-the chain stops. `M12`, `M16`.
+A load parses into a scratch buffer and swaps only after the file, close and
+CRC checks pass. A corrupt file leaves the live pattern intact and shows
+`FILE CORRUPT`. The same rule covers a chain load at a bar boundary: the
+chain stops and the current pattern keeps playing. `M12`, `M16`.
 
-Today `WRITE` saves to the last browsed slot, which starts at slot 1.
-A save from the home screen can overwrite slot 1 with no warning. `M12`.
+### 11.4 Songs
 
-### 11.3 The chain
+A song is an arrangement. It has 32 songs per project and up to 64 entries.
+One entry is:
 
-A chain is a list of up to 64 entries. Each entry is a pattern slot and a
-length of 1 to 4 bars. Chaining is stored inside the pattern, which is a
-design flaw: loading the next pattern replaces the chain. The target
-stores the chain with the set, not with each pattern. `M16`.
+| Field | Range | Meaning |
+| --- | --- | --- |
+| Pattern | `A01` to `P10` | The pattern to play |
+| Repeats | 1 to 64 | How many times the pattern plays |
+| Transpose | -12 to +12 | Semitones for the whole entry |
+| Scene | 1 to 8 | The mute, solo and trim at entry start |
+| Length | 1 to 8 bars | Optional cut before the next entry |
 
-`SHIFT` + `PATTERN_SET` opens the chain editor.
+The song screen is in section 3.7. `SHIFT` + `PATTERN_SET` opens the song
+list. `ENTER` opens the selected song and `SHIFT` + `ENTER` creates a new
+empty song. `WRITE` saves it, `SHIFT` + `WRITE` saves a copy, `PART_ERASE`
+deletes it and `SHIFT` + `PART_ERASE` renames it.
 
-```
-S1 P01 120 PLAY B1
-CHAIN ON
-001 PAT 001 4
-002 PAT 004 2
-003 EMPTY
-SHIFT BAR LENGTH
-```
+In the song editor:
 
 | Control | Action |
 | --- | --- |
 | Pads | Select an entry |
-| `ENTER` | Add the selected pattern to the end |
-| `SHIFT` + `ENTER` | Chain on or off |
-| `BAR_1` to `BAR_4` | Length of the selected entry |
-| `PART_ERASE` | Remove the selected entry |
-| `EXIT` | Back |
+| `ENTER` | Open the pattern picker for the selected entry |
+| `SHIFT` + `ENTER` | Insert a new entry after the selected one |
+| `LEFT` / `RIGHT` | Move the entry focus |
+| Knobs | Edit repeats, transpose, scene and length |
+| `PART_ERASE` | Delete the entry |
+| `PLAY` | Play from the selected entry |
+| `SHIFT` + `PLAY` | Loop on or off |
+| `STOP` | Stop and return to the first entry |
+| `WRITE` | Save the song |
 
-A chain advances at the bar boundary. Missing slots are skipped with a
-message, not silently. `M16`.
+The pattern picker is the bank grid from section 3.6. It sets the pattern
+of the selected entry; it does not load the pattern. `R7`.
 
----
+A song plays through the entries and stops at the end unless loop is on. The
+screen inverts the playing entry and shows `BAR 03/16` for the current
+pattern. `R7`.
+
+### 11.5 Chains are temporary songs
+
+Hold `PATTERN_SET` and press pads in order to build a chain. Release the
+button and the chain plays from the first entry. `SHIFT` + `PLAY` loops it.
+`EXIT` ends the chain and returns to the live pattern. A chain is not saved;
+use a song for that. This is the same split as the Elektron machines: chain
+for the moment, song for the arrangement. `R7`, `M16`.
+
+### 11.6 What a pattern owns
+
+A pattern owns the part sounds, the steps, the 8 scenes, the tempo, the
+swing and the sample slot numbers. It does not own the WAV files. A pattern
+copied to another card needs the samples; `CARD > COLLECT` copies them. `M22`.
+
+Today the chain is stored inside each pattern, so loading the next pattern
+replaces the chain. The target stores the chain with the project and the
+song, not with the pattern. `M16`, `R8`.
+
+### 11.7 Format versions
+
+Every pattern, song and project file starts with a magic word, a version and
+a CRC. The loader accepts the current version and one older version. An older
+file is migrated and saved back only after a successful load. A newer file is
+refused with `FILE VERSION`; the live set stays loaded.
+
+A change to a shared struct in `eos_proto.h` or `eos_pattern.h` bumps the
+shared ABI version and is checked on both processors. A change to the pattern
+payload bumps the pattern version. The migration test loads a fixture of every
+supported version and checks the decoded values. `R19`.
 
 ## 12. Scenes
 
@@ -1092,14 +1342,7 @@ over one beat, so a mute is a performance move, not a click.
 
 Press `PART_MUTE`. The layer lights.
 
-```
-S1 P01 120 PLAY B1
-SCENE 1 LIVE
-PAD MUTES
-ENTER COPY
-SHIFT ENTER PASTE
-ERASE CLEAR
-```
+The scene screen uses the home grid in section 3.3; the pad LEDs show the mutes.
 
 | Control | Action |
 | --- | --- |
@@ -1134,7 +1377,7 @@ empty. `M13`.
 
 ## 13. Samples
 
-**WIRED**
+**WIRED** for import; **TARGET** for the manager.
 
 The sample memory holds 64 slots and 15 MiB of PCM. A sample is a 16 bit
 PCM WAV, mono or stereo. The card holds the WAV files; the memory holds the
@@ -1142,41 +1385,28 @@ PCM for playback.
 
 ### 13.1 The sample manager
 
-Select the part, then hold `SHIFT` and press `KEYBOARD`. The sample list
-opens. `ENTER` on part page 6 still copies the part.
-
-```
-S1 P01 120 PLAY B1
-SAMPLES 01-08
-01 KICK 02 SNARE
-03 HAT 04 CLAP
-05 06 07 08
-ENTER OPEN
-```
+Select the part, then hold `SHIFT` and press `KEYBOARD`. The manager opens
+on the list. The screen is in section 3.8.
 
 | Control | Action |
 | --- | --- |
-| Pads | Select a sample slot |
+| Pads | Select a slot |
 | `LEFT` / `RIGHT` | Previous or next page of 8 |
-| `ENTER` | Open the slot detail |
-| `WRITE` | Import the WAV for this slot |
+| `ENTER` | Open the waveform |
+| `WRITE` | Import a WAV into this slot |
 | `SHIFT` + `WRITE` | Assign the slot to the selected part |
 | `PART_ERASE` | Delete the slot, then confirm |
+| `SHIFT` + `PART_ERASE` | Rename the sample |
 | `EXIT` | Back |
 
-A slot is either empty or holds a sample. The pad LED is red when the slot
-is used and blue when it is selected.
+A slot is empty, loaded or missing. The pad LED is red when the slot is used,
+blue when it is selected and blinking when the sample is missing. The list
+shows used and free memory as a bar and as MB. `R9`, `M11`.
 
-### 13.2 Slot detail
+### 13.2 The waveform
 
-```
-S1 P01 120 PLAY B1
-SAMPLE 01 KICK
-FRAMES 24000
-RATE 48000 MONO
-LOOP FWD ROOT C3
-ENTER AUDITION
-```
+`ENTER` opens the waveform. The whole sample is drawn once, with start, end
+and loop markers.
 
 | Knob | Parameter | Notes |
 | --- | --- | --- |
@@ -1187,32 +1417,32 @@ ENTER AUDITION
 | 5 | Tune | About 0.5x to 1.5x |
 | 6 | Assign | Part 1 to 16 |
 
-`ENTER` auditions the sample. The keyboard layer plays it across the
-pads. `EXIT` returns to the list.
+| Control | Action |
+| --- | --- |
+| `BAR_1` to `BAR_4` | Zoom 1x, 4x, 16x, 64x |
+| `LEFT` / `RIGHT` | Move the view |
+| `ENTER` | Audition from the start marker |
+| `SHIFT` + `ENTER` | Actions: normalise, trim to loop, fade in, fade out |
+| `EXIT` | Back to the list |
 
-Loop modes `PING` and `REV` behave like `FWD` today, and the slot's own
-loop points are ignored; the part start and end become the loop. `M19`.
+The markers snap to zero crossings when the zoom is 4x or more. A trim that
+would cut the loop start shows `LOOP OUTSIDE` and does not apply. `R9`, `M19`.
 
 ### 13.3 Import
 
 1. Select an empty slot.
-2. Press `WRITE`.
-3. The manager looks for `/EOS/SMP_nnn.wav`, where `nnn` is the slot
-   number.
-4. It checks the WAV: 16 bit PCM, 1 or 2 channels, at most 1,048,576
-   frames.
-5. It copies the PCM into the arena and shows the result.
+2. Press `WRITE`. The file browser opens at `/EOS/SAMPLES`.
+3. Select a `.WAV` file.
+4. The manager checks the file: 16 bit PCM, 1 or 2 channels, at most
+   1,048,576 frames.
+5. The manager shows a preview waveform and the memory it needs.
+6. `ENTER` imports. `EXIT` cancels.
 
-```
-S1 P01 120 PLAY B1
-IMPORT SAMPLE 01
-/EOS/SMP_001.WAV
-READ 24000 FRAMES
-ENTER START
-EXIT CANCEL
-```
+A name that is already in the project gets a suffix, so an import never
+overwrites a sample by accident. The import writes to a temporary file and
+renames it after the check. `R9`, `M11`.
 
-Errors are dialogs, not serial text:
+Errors are dialogs:
 
 | Error | Message |
 | --- | --- |
@@ -1223,204 +1453,246 @@ Errors are dialogs, not serial text:
 | Arena full | `NO SAMPLE MEMORY` |
 | CRC bad | `FILE CORRUPT` |
 
-Today import is hidden on `SHIFT` + `WRITE` in the pattern layer, imports
-only the selected part's slot, and reports to the serial console. There
-is no list, trim, audition or delete. `M11`.
-
 ### 13.4 Limits
 
-The arena is 15 MiB. A 48 kHz mono sample of 1,048,576 frames takes 2 MiB.
-Stereo takes twice the space. The manager shows used and free memory on
-the list screen.
-
-```
-S1 P01 120 PLAY B1
-SAMPLES 01-08
-USED 6.2 MB
-FREE 8.8 MB
-ENTER OPEN
-```
+The arena is 15 MiB. A 48 kHz mono sample of 1,048,576 frames takes 2 MiB,
+which is 21.8 seconds. Stereo takes twice the space. The manager shows used
+and free memory on the list screen. The whole arena holds 2 minutes 44
+seconds of mono 48 kHz audio, or 1 minute 22 seconds stereo, and 7 samples
+at the 2 MiB maximum. The 64 slots are available when the samples are
+shorter.
 
 Decimal MB is a display convention. `M11`.
 
-### 13.5 Missing samples
+### 13.5 Collect and missing samples
 
-A pattern stores the sample slot numbers, not the samples. If a WAV is
-missing at boot, the part is silent and the manager marks the slot
-`MISSING`. A pattern copied to another card must bring its WAVs. The
-target adds a collect function to copy them. `M11`, `M22`.
+A pattern stores sample slot numbers, not the samples. `CARD > COLLECT`
+copies every WAV used by the project into the project folder and rewrites
+the slot table. `CARD > VERIFY` lists missing files.
 
----
+If a WAV is missing at boot, the part is silent and the manager marks the
+slot `MISSING`. A pattern copied to another card must bring its WAVs. `M11`,
+`M22`, `R9`.
+
+### 13.6 What the revamp adds
+
+Waveform editing, zero crossing snap, preview, collect and a real file
+browser are in `R9`. Streaming long samples from the card is ordered list
+item 9.
 
 ## 14. System, MIDI and USB
 
 **TARGET**
 
-### 14.1 System settings
+### 14.1 Utility pages
 
-Hold `SHIFT` and press `MASTER_FX`.
+Hold `SHIFT` and press `MASTER_FX`. The first page is `GLOBAL`; `LEFT` and
+`RIGHT` move between pages. The screens are in section 3.9.
 
-```
-S1 P01 120 PLAY B1
-SYSTEM 1/2
-TEMPO 120 SWING 0
-MIDI CH 01
-CLOCK INT USB MIDI
-EXIT DONE
-```
+| Page | Contents |
+| --- | --- |
+| `GLOBAL` | Tempo, swing, metronome, velocity curve, scene fade, contrast, master tune |
+| `MIDI` | Part channels, global channel, clock, transport, CC map, NRPN, learn, program change |
+| `USB` | MIDI or mass storage mode |
+| `CARD` | Free space, collect, verify, format, speed test |
+| `INFO` | Firmware, DSP load, CPU load, memory, self test |
+| `PROJECT` | Load, save, save as, new, rename |
 
-| Knob | Setting | Values |
-| --- | --- | --- |
-| 1 | Tempo | 20 to 300 BPM |
-| 2 | Swing | 0 to 100 |
-| 3 | MIDI channel | 1 to 16, or `ALL` |
-| 4 | Clock source | `INT`, `MIDI`, `USB` |
-| 5 | USB mode | `MIDI`, `MSC`, `OFF` |
-
-`RIGHT` opens page 2.
-
-```
-S1 P01 120 PLAY B1
-SYSTEM 2/2
-METRO OFF LEVEL 0
-VEL CURVE NORMAL
-SCENE FADE 1 BEAT
-EXIT DONE
-```
-
-| Knob | Setting | Values |
-| --- | --- | --- |
-| 1 | Metronome | `OFF`, `ON` |
-| 2 | Metronome level | 0 to 100 |
-| 3 | Pad velocity curve | `SOFT`, `NORMAL`, `HARD`, `FIXED` |
-| 4 | Scene fade | 0 to 8 beats |
-
-Settings are stored in `/EOS/SYS.CFG` and load at boot. They are not part
-of a pattern. `M15`.
+`KNOB_1` to `KNOB_11` edit the visible rows. `ENTER` opens a row or starts
+an action. `SHIFT` + `ENTER` resets the focused row. `WRITE` saves the
+system settings. `EXIT` returns to performance. `R12`, `M15`.
 
 ### 14.2 MIDI
 
-```
-S1 P01 120 PLAY B1
-MIDI
-IN CH 01 OUT CH 01
-CLOCK EXT
-USB MIDI
-EXIT DONE
-```
+Each part has its own channel, 1 to 16. The global channel carries the
+transport, program change and the CC map. The default is part number, so
+part 1 is channel 1.
 
 | Message | Behaviour |
 | --- | --- |
-| Note on and off | Plays the selected part, velocity 1 to 127 |
+| Note on and off | Plays the part on that channel, velocity 1 to 127 |
 | Clock | Follows the selected clock source |
 | Start, stop, continue | Starts, stops and resumes the transport |
-| Program change | Loads a pattern slot, 1 to 250 |
-| Control change 1 | Mod wheel |
-| Channel aftertouch | Aftertouch |
-| Pitch bend | Not assigned yet; target is ±2 semitones |
+| Program change | Loads a pattern slot |
+| Control change | The CC map below |
+| NRPN | Every parameter on the channel's part |
+| Channel aftertouch | Aftertouch amount |
+| Pitch bend | ±2 semitones, range 1 to 24 |
 
-Each part has its own MIDI channel. The default is part number, 1 to 16.
-The system channel is for the transport and program change. `M15`.
+Clock is `INT`, `MIDI` or `USB`. Transport is `INT`, `MIDI`, `USB` or
+`OFF`. Program change uses bank select: `CC0` = bank 0 to 15 (A to P),
+`PC` = slot 1 to 16. Pattern 250 is bank 15, program 10. `R11`, `M15`.
 
-### 14.3 USB
+### 14.3 The default CC map
+
+The map is a project setting. These are the factory assignments; every one
+can be relearned.
+
+| CC | Parameter |
+| --- | --- |
+| 7 | Part level |
+| 10 | Part pan |
+| 71 | Filter resonance |
+| 72 | Amp release |
+| 73 | Amp attack |
+| 74 | Filter cutoff |
+| 75 | Amp decay |
+| 76 | LFO rate |
+| 77 | LFO depth |
+| 78 | Filter envelope amount |
+| 79 | Mod matrix depth |
+
+The map is per part, so the same CC on channel 3 edits part 3. A CC that is
+not in the map is ignored, not echoed. `R11`.
+
+### 14.4 NRPN
+
+Every parameter has an NRPN address. The part comes from the channel.
+
+| Field | Value |
+| --- | --- |
+| NRPN MSB | Page 0 to 15 |
+| NRPN LSB | Parameter index 0 to 15 on that page |
+| Data entry MSB | Value bits 7 to 13 |
+| Data entry LSB | Value bits 0 to 6 |
+
+This gives 256 addresses per part. The registry is capped at 16 pages of 16
+parameters; a page that overflows gets another page, and the registry test
+fails if it needs a seventeenth. A parameter that needs more resolution uses
+the 14 bit value. An NRPN for a parameter that does not exist is ignored.
+`R10`, `R11`.
+
+### 14.5 MIDI learn
+
+1. Open `SYSTEM > MIDI` and press `ENTER` on `LEARN`.
+2. The parameter picker opens. Choose a page with `LEFT` / `RIGHT`.
+3. Choose the parameter with a knob and press `ENTER`.
+4. Send a CC from the controller.
+5. The screen shows `CC 74 > CUTOFF` and leaves learn mode.
+
+A CC that is already mapped asks before it moves. `SHIFT` + `ENTER` on a
+parameter clears its mapping. The map is saved with the project, so two
+projects can have different maps. `R11`.
+
+### 14.6 The parameter model
+
+Every parameter has one record:
+
+| Field | Example |
+| --- | --- |
+| ID | `FILTER_CUTOFF` |
+| Short name | `CUTOFF` |
+| Long name | `Filter cutoff` |
+| Range | 0 to 1023 |
+| Default | 640 |
+| Curve | Exponential |
+| Unit | `Hz` |
+| Page and index | `FILTER`, 0 |
+| CC and NRPN | 74, MSB 1 LSB 0 |
+| Flags | Lockable, mod destination, per part |
+
+The pages are generated from these records, so a new parameter appears on
+the screen, in the lock editor and in MIDI at the same time. The value is
+stored as an integer; the display converts it to Hz, ms, semitones or percent.
+
+`SHIFT` + `ENTER` resets the focused parameter to its default. Hold `SHIFT`
+and turn a knob on the performance screen to change that parameter on all 16
+parts. The header shows `CTRL ALL` while it is active. `R10`.
+
+### 14.7 USB
 
 USB has two modes and only one can be active.
 
-**MIDI mode.** The ElectribeOS appears as a MIDI device. Notes, clock and
-program change work as above. The card is not visible to the host.
+**MIDI mode.** The ElectribeOS appears as a MIDI device. Notes, clock, CC,
+NRPN and program change work as above. The card is not visible to the host.
 
-**MSC mode.** The card appears as a disk. The firmware unmounts FatFS
-before the host mounts it, and the screen says:
+**MSC mode.** The card appears as a disk. The firmware unmounts FatFS before
+the host mounts it. The screen shows `CARD OWNED BY HOST` and `EXIT TO
+UNMOUNT`. While the card is owned by the host, the instrument cannot save or
+load. Pulling the cable while the host is writing can corrupt the card; the
+screen warns for three seconds before it switches. `M15`.
 
-```
-S1 P01 120 PLAY B1
-USB MODE MSC
-CARD OWNED BY HOST
-EXIT TO UNMOUNT
-```
+### 14.8 Card and self test
 
-While the card is owned by the host, the instrument cannot save or load.
-`EXIT` returns to the instrument, unmounts the host volume and remounts
-FatFS. Pulling the cable while the host is writing can corrupt the card;
-the same recovery rules as a power cut apply. `M15`.
+`CARD` shows free and total space, the project size and the card speed. `COLLECT`
+copies the used WAVs into the project. `VERIFY` reads every file and lists a
+bad one by name. `FORMAT` needs three confirmations and the word `FORMAT`
+shown on the screen; it erases the card. `INFO` shows the firmware version,
+DSP load, CPU load, heap and sample memory.
 
-USB audio is not supported. It would need a USB audio class device, a
-second audio clock and a change to the DSP budget. It is not in this
-plan.
-
----
+`SELF TEST` checks the display, the 16 pads, the 11 knobs, the 5 encoders,
+the 4 bar LEDs and the audio output. It reports one line per test and never
+starts the sequencer. `R12`.
 
 ## 15. Saving, loading and recovery
 
-**BUILT, with gaps**
+**BUILT** for patterns; **TARGET** for songs and projects.
 
-### 15.1 The save
+### 15.1 The save transaction
 
-A save is one transaction:
+A save writes to the project folder. It is one transaction:
 
-1. Write `/EOS/PAT_nnn.tmp`.
+1. Write `PAT_001.TMP`.
 2. Close it and check the write.
-3. Move the old pattern to `/EOS/PAT_nnn.bak`.
+3. Rename the old file to `PAT_001.BAK`.
 4. Rename the temporary over the real name.
 5. Remove the backup.
 
-Every prefix leaves either the old pattern, the new pattern or a backup
-that recovery can restore. The card must support rename. `BUILT`.
+Songs use `SONG_01.TMP` and the project uses `PROJ.TMP`. Every point in the
+sequence leaves either the old file, the new file or a backup. The card must
+support rename. A full card fails before step 3, so the old file stays.
+`M12`, `R19`.
 
 ### 15.2 Boot recovery
 
-At mount, the firmware collects backups and temporaries, closes the
-directory, then repairs. A backup with no pattern is restored. A stale
-backup is removed. An orphan temporary is removed.
+At mount, the firmware scans the project folder. It closes the directory,
+then repairs:
 
-```
-S1 P01 120 PLAY B1
-RECOVERED
-SLOT 001 RESTORED
-CHECK THE PATTERN
-EXIT DONE
-```
+| Found | Action |
+| --- | --- |
+| A backup with no real file | Restore the backup |
+| A backup with a real file | Remove the stale backup |
+| A temporary with no real file | Remove the temporary |
+| A temporary with a real file | Remove the temporary |
 
-A file that fails the header, version or CRC check is not loaded. The
-live pattern stays unchanged.
+The screen shows `RECOVERED`, the slot and `CHECK THE PATTERN`. It does not
+silently replace a file. `R19`.
+
+A file that fails the header, version or CRC check is not loaded. The live
+pattern stays unchanged.
 
 ### 15.3 Errors
 
-```
-S1 P01 120 PLAY B1
-SAVE FAILED
-CARD WRITE ERROR
-SLOT 001 UNCHANGED
-EXIT DONE
-```
-
-```
-S1 P01 120 PLAY B1
-LOAD FAILED
-BAD FILE OR CARD
-KEPT PATTERN 001
-EXIT DONE
-```
+Every error is a dialog, not a serial line. The dialog is in section 3.10.
 
 | Error | Cause | What to do |
 | --- | --- | --- |
 | `NO CARD` | No card or no `/EOS` | Fit a FAT32 card |
-| `CARD FULL` | No space for the temporary | Delete a pattern |
+| `CARD FULL` | No space for the temporary | Delete a pattern or sample |
 | `WRITE ERROR` | Card removed or bad block | Reinsert, retry |
 | `BAD FILE` | Wrong magic, version or CRC | Keep the old pattern |
 | `NO FILE` | Slot is empty | Choose another slot |
 | `NO SAMPLE MEMORY` | Arena is full | Delete a sample |
+| `PROJECT MISSING` | The boot project is absent | Load another or make a new one |
 
-Today save and load results go to the serial console only. `M3`, `M12`.
+A failed save keeps the old file and says `SLOT 001 UNCHANGED`. A failed
+load says `KEPT PATTERN 001`. `M3`, `M12`.
 
-### 15.4 What a pattern does not contain
+### 15.4 What a pattern contains
 
-A pattern does not contain the samples. It stores slot numbers. It does
-not contain the system settings. It does contain the scenes and the
-chain. A pattern copied to another card without its WAVs plays silence on
-the sample parts. `M22`.
+A pattern contains the 16 part sounds, the steps, the 8 scenes, the tempo,
+the swing and the pattern name. It does not contain the samples, the songs,
+the MIDI map or the system settings. The project contains all of those.
 
----
+A pattern copied to another card without its WAVs plays silence on the
+sample parts. `COLLECT` fixes that; `M22`, `R8`.
+
+### 15.5 Project backup
+
+`SYSTEM > PROJECT > BACKUP` copies the project folder to
+`/EOS/BACKUP/P01`. A backup is a normal project; it can be loaded, copied to
+another card or restored. `RESTORE` asks twice and keeps the current project
+as `P01.OLD` until the next save. `R19`.
 
 ## 16. Workflows
 
@@ -1469,22 +1741,25 @@ that does not exist, the design is not finished.
 6. `EXIT`. Press the bars while the pattern plays to move through the
    scenes. The parts fade over one beat.
 
-### 16.5 Chain a set
+### 16.5 Build a song
 
-1. Press `SHIFT` + `PATTERN_SET`.
-2. Add pattern 1, length 4 bars.
-3. Add pattern 4, length 2 bars.
-4. Add pattern 7, length 4 bars.
-5. `SHIFT` + `ENTER` turns the chain on.
-6. Press `PLAY`. `SHIFT` + `STEP_JUMP` skips to the next entry.
-7. Save. The chain is part of the pattern today, which is why the target
-   moves it to a set file. `M16`.
+1. Press `SHIFT` + `PATTERN_SET` to open the song list.
+2. Press `SHIFT` + `ENTER` to make a new song.
+3. Press `ENTER` on the first entry. Pick `A01` in the pattern grid. Set 4
+   repeats and scene 1.
+4. Press `SHIFT` + `ENTER` to insert the next entry. Pick `A05`; set 2
+   repeats and scene 2.
+5. Insert `B02`; set 8 repeats and scene 1.
+6. Press `PLAY` to hear it from the selected entry.
+7. Press `WRITE` to save.
+8. For a one-off chain, hold `PATTERN_SET` and press the pattern pads in
+   order. The chain is temporary and is not saved. `M16`, `R7`.
 
 ### 16.6 Import a sample and play it
 
 1. Hold `SHIFT` and press `KEYBOARD` to open the sample manager.
 2. Select an empty slot.
-3. Press `WRITE`. The manager imports `/EOS/SMP_nnn.wav`.
+3. Press `WRITE`. The file browser opens at `/EOS/SAMPLES`.
 4. Open the slot. Set root note, start, end and loop.
 5. Assign the slot to a part.
 6. On the part, set OSC1 type to `SAMPLE`.
@@ -1492,14 +1767,15 @@ that does not exist, the design is not finished.
 8. Save the pattern. The WAV stays on the card; the pattern keeps the
    slot number. `M11`.
 
-### 16.7 Move a pattern to another card
+### 16.7 Move a project to another card
 
 1. Save the pattern.
-2. Copy `/EOS/PAT_nnn.eospat` and every referenced `/EOS/SMP_nnn.wav`.
-3. On the other card, keep the same folder names and slot numbers.
-4. Boot. The pattern loads and the samples import.
+2. Open `SYSTEM > CARD` and run `COLLECT`. It copies every used WAV into
+   the project folder.
+3. Copy the project folder to the other card.
+4. Boot and load the project. The samples are found by name.
 
-The target adds a collect command that copies the WAVs for you. `M22`.
+The collect command is target work. `M22`, `R8`, `R9`.
 
 ---
 
@@ -1520,7 +1796,11 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | `IFX_ON` | Insert bypass |
 | `PART_MUTE` | Scene layer |
 | `ENTER` | Part editor |
-| `SHIFT` + `ENTER` | Paste part |
+| `MFX_HOLD` | Copy part |
+| `SHIFT` + `MFX_HOLD` | Paste part |
+| `SHIFT` + knob | Control all: edit the same parameter on 16 parts |
+| `SHIFT` + `MASTER_FX` | System and utility |
+| `SHIFT` + `PATTERN_SET` | Song list |
 | `PART_ERASE` | Clear part, then confirm |
 | `SHIFT` + `PART_ERASE` | Initialise part, then confirm |
 | `SHIFT` + `PART_PREV` | Rename part |
@@ -1528,7 +1808,6 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | `SEQUENCER` | Sequencer |
 | `PATTERN_SET` | Pattern browser |
 | `MASTER_FX` | Master FX screen |
-| `SHIFT` + `MASTER_FX` | System |
 | `MFX_SEND` | Cycle master FX |
 | `MFX_HOLD` | Master FX knobs |
 | `TOUCH_SCALE` | Performance controls |
@@ -1544,8 +1823,11 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | `SHIFT` + `TRIGGER` | Previous page |
 | `AMP_EG` | Envelopes or back to sound |
 | `SHIFT` + `AMP_EG` | Pitch envelope |
-| `ENTER` | Copy part |
-| `SHIFT` + `ENTER` | Paste part |
+| `MFX_HOLD` | Copy part |
+| `SHIFT` + `MFX_HOLD` | Paste part |
+| `SHIFT` + knob | Control all: edit the same parameter on 16 parts |
+| `SHIFT` + `MASTER_FX` | System and utility |
+| `SHIFT` + `PATTERN_SET` | Song list |
 | `PART_ERASE` | Reset the touched parameter |
 | `SHIFT` + `PART_ERASE` | Initialise part |
 | `EXIT` | Back to performance |
@@ -1573,20 +1855,25 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | `TAP` | Tempo |
 | `STEP_JUMP` | Next bar |
 
-### 17.4 PATTERN
+### 17.4 PATTERN and SONG
 
 | Control | Action |
 | --- | --- |
-| Pads | Select slot |
-| `LEFT` / `RIGHT` | Previous or next page |
-| `ENTER` | Load |
-| `WRITE` | Save |
+| Pads | Select a pattern or a song entry |
+| `LEFT` / `RIGHT` | Previous or next bank |
+| `BAR_1` to `BAR_4` | Bank group A-D, E-H, I-L, M-P |
+| `ENTER` | Load the pattern, or open the song |
+| `WRITE` | Save the pattern or song |
 | `SHIFT` + `WRITE` | Save as |
-| `PART_ERASE` | Erase, then confirm |
-| `SHIFT` + `PART_ERASE` | Rename |
-| `SHIFT` + `ENTER` | Chain on or off |
-| `SHIFT` + `PATTERN_SET` | Chain editor |
-| `SHIFT` + `STOP` (in `PATTERN`) | New pattern, then confirm |
+| `SHIFT` + `ENTER` | Temporary save; insert a song entry; new song in the song list |
+| `SHIFT` + `EXIT` | Reload the temporary save |
+| `PART_ERASE` | Clear the slot or delete the entry, then confirm |
+| `SHIFT` + `PART_ERASE` | Rename the pattern or song |
+| `MFX_HOLD` | Copy the pattern |
+| `SHIFT` + `MFX_HOLD` | Paste the pattern |
+| `SHIFT` + `STOP` | New pattern, then confirm |
+| Hold `PATTERN_SET` + pads | Build a temporary chain |
+| `SHIFT` + `PATTERN_SET` | Song list |
 | `EXIT` | Back |
 
 ### 17.5 SAMPLE
@@ -1595,11 +1882,15 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | --- | --- |
 | Pads | Select slot |
 | `LEFT` / `RIGHT` | Page of 8 |
-| `ENTER` | Open or audition |
-| `WRITE` | Import |
-| `SHIFT` + `WRITE` | Assign |
+| `ENTER` | Open the waveform, or audition |
+| `WRITE` | Import a WAV |
+| `SHIFT` + `WRITE` | Assign the slot to the part |
 | `PART_ERASE` | Delete, then confirm |
+| `SHIFT` + `PART_ERASE` | Rename the sample |
+| `BAR_1` to `BAR_4` | Zoom 1x, 4x, 16x, 64x |
+| `LEFT` / `RIGHT` | Move the waveform view |
 | Knobs 1 to 6 | Start, end, loop, root, tune, assign |
+| `SHIFT` + `ENTER` | Normalise, trim, fade in or fade out |
 | `EXIT` | Back |
 
 ### 17.6 SCENE
@@ -1623,8 +1914,10 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | Control | Action |
 | --- | --- |
 | Knobs | Edit the row under the display cursor |
-| `RIGHT` / `LEFT` | Page 1 or 2 |
-| `ENTER` | Confirm |
+| `RIGHT` / `LEFT` | Next or previous page |
+| `ENTER` | Open a row, confirm or start an action |
+| `SHIFT` + `ENTER` | Reset the focused row |
+| `WRITE` | Save the settings |
 | `EXIT` | Cancel or back |
 | Any other button | Ignored while a dialog is open |
 
@@ -1648,6 +1941,9 @@ The target adds a collect command that copies the WAVs for you. `M22`.
 | Sample manager | Missing |
 | MIDI and USB | Missing or stubbed |
 | System menu | Missing |
+| Songs and projects | Missing |
+| Parameter registry and MIDI map | Missing |
+| Graphics UI toolkit | Missing |
 | Hardware boot | Never run |
 
 ### 18.2 The gap register
@@ -1681,16 +1977,45 @@ Each gap is tracked in `TODO.md` under the same number.
 | `M23` | Host tests for screens and workflows |
 | `M24` | Unison, supersaw and drum models |
 
-### 18.3 The first fix order
+### 18.3 The revamp register
 
-1. `M3`: no workflow is usable without a status row and dialogs.
+Each revamp item is tracked in `TODO.md` under the same number. The M items
+are defects; the R items are the product.
+
+| ID | Revamp |
+| --- | --- |
+| `R1` | Pixel UI foundation: framebuffer, 3 by 5 font, icons, lines, boxes |
+| `R2` | Screen framework: header, footer, page dots, dialogs, scrolling |
+| `R3` | Home part grid and the eight cell parameter page |
+| `R4` | Sequencer grid, playhead and step detail graphics |
+| `R5` | Pattern browser, banks A to P and occupancy |
+| `R6` | Pattern lifecycle: save, save as, snapshot, reload, copy, init |
+| `R7` | Song mode and temporary chains |
+| `R8` | Project container, boot load and backup |
+| `R9` | Sample manager: waveform, trim, import, collect |
+| `R10` | Parameter registry, reset and control all |
+| `R11` | MIDI CC, NRPN, learn and program change |
+| `R12` | Utility pages, card tools and self test |
+| `R13` | Oscillator update: wavetable, unison, sync, FM, drum, slice |
+| `R14` | Filter update: drive, keytrack, models and formant |
+| `R15` | Envelope, LFO and modulation update |
+| `R16` | Effect update: sends, sync and new models |
+| `R17` | Voice and performance update: unison, legato, macros |
+| `R18` | Sequencer update: conditions, scales, arp, chord, MIDI tracks |
+| `R19` | Persistence, versions and recovery for songs and projects |
+| `R20` | Tests, measurements and documentation for the revamp |
+
+### 18.4 The first fix order
+
+1. `R1`, `R2`: no workflow is usable without the screen framework.
 2. `M1`, `M2`: no melody can be entered today.
-3. `M12`: saving from the home screen can overwrite slot 1.
-4. `M11`: samples cannot be managed.
-5. `M4`, `M5`, `M10`: the sound controls must agree with the labels.
-6. The rest, in the order the manual uses them.
+3. `R5`, `R6`: pattern load and save must be safe and visible.
+4. `R9`, `M11`: samples cannot be managed.
+5. `R10`, `R11`: every parameter needs a name, range and MIDI address.
+6. `M4`, `M5`, `M10`: the sound controls must agree with the labels.
+7. The rest, in the order the manual uses them.
 
-### 18.4 What is not verified
+### 18.5 What is not verified
 
 Nothing here has run on an Electribe 2. The screen layouts are drawings,
 not photographs. The button names come from the firmware's input table.
@@ -1705,7 +2030,9 @@ measurements.
 | Term | Meaning |
 | --- | --- |
 | Part | One sound, with three oscillators, a filter and an insert effect |
-| Pattern | 16 parts, their steps, 8 scenes and a chain |
+| Pattern | 16 parts, their steps, 8 scenes, tempo and swing |
+| Song | An arrangement of patterns with repeats and scenes |
+| Project | The 250 patterns, 32 songs, samples and settings |
 | Scene | A mute, solo and trim snapshot |
 | Step | One 16th note position in a part |
 | Lock | A parameter value stored on one step |
@@ -1714,7 +2041,7 @@ measurements.
 | Tie | A step that holds into the next |
 | Ratchet | A step that retriggers up to four times |
 | Micro | A step played early or late |
-| Chain | A list of patterns and bar lengths |
+| Chain | A temporary song, not saved |
 | Arena | The 15 MiB sample memory |
 | Insert | The per part effect |
 | Master effect | The effect on the summed bus |

@@ -16,9 +16,11 @@ evidence, because nothing in this repository has run on an Electribe 2.
       cost measured rather than assumed.
 - [ ] A pattern saves, loads and survives a power cycle on the card.
 - [ ] A WAV imports and plays.
-- [ ] MIDI notes arrive from a controller.
+- [ ] MIDI notes arrive from a controller, and a CC or NRPN changes a
+      parameter.
 - [ ] A melody is recorded from the pads and plays back on the selected
       part.
+- [ ] A song plays through its entries and survives a power cycle.
 
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
@@ -306,7 +308,31 @@ and hall.
 Done when each is a selectable effect, the render suites check its output,
 and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
 
-## 21. Keep the documents true
+## 21. Build the visual UI shell
+
+The manual now defines a real instrument screen: a header, a body and a
+footer; a 3 by 5 font at 1x; a part grid; eight parameter cells; a step
+grid; waveform and envelope drawings; and modal dialogs (`usermanual.md`
+chapter 3). The current display paints three text screens, and every message
+goes to the serial console.
+
+Build it in this order:
+
+1. `eos_gfx`: clipping, pixel, line, box, fill, invert, bitmap, 3 by 5 text
+   and 3 by 5 text at 2x. The LCD already has a 1 KiB frame buffer, so this
+   is a drawing layer, not a new buffer.
+2. `eos_screen`: header, footer, page dots, list, dialog and toast. One
+   focus stack; `EXIT` always backs out.
+3. The home grid and the parameter page. The page is generated from the
+   registry in item `R10`, not from a second table.
+4. The step grid, pattern browser, song list and sample waveform.
+
+Done when the screens in chapter 3 render from the same data the engine
+uses, host tests compare every screen against a 128 by 64 reference, and a
+held button cannot leave a stale dialog. Nothing here is verified on the
+panel yet.
+
+## 22. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md`,
 `ELECTRIBEOS-CONTROLS.md` and `usermanual.md` matching the code, every
@@ -320,7 +346,8 @@ labelled as one.
 `usermanual.md` is the design contract for the whole instrument. Writing it
 exposed these gaps. They are numbered `M1` to `M24`, and the manual uses the
 same numbers. This is the product backlog, not the release order above;
-the manual's first fix order is `M3`, `M1`, `M2`, `M12`, `M11`.
+the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
+`R10` and `R11`.
 
 - [ ] **M1 Live record and note entry.** `RECORD` only sets a flag and an
   LED (`eos_ui.c:817-819`, `electribeos.c:322`). Every step is fixed to note
@@ -399,15 +426,15 @@ the manual's first fix order is `M3`, `M1`, `M2`, `M12`, `M11`.
   not load a pattern. A corrupt file used to reset the live pattern to
   defaults; `eos_storage_load_pattern` now parses into a scratch copy and
   swaps only on success. Done when the browser shows occupancy, every
-  command in section 11.2 works with a confirmation, errors are on the
+  command in section 11.3 works with a confirmation, errors are on the
   panel, boot loads pattern 1 or the last pattern, the slot range is
   clamped, and a corrupt load test pins the live pattern.
 
 - [ ] **M13 Scene solo, trim and fade.** Solo and trim are stored but never
-  applied; the fade is fixed at four steps; the manual says 8 scenes while
-  `ELECTRIBEOS-CONTROLS.md` says 16 (`eos_scene.c`, `electribeos.c:175-207`).
-  Done when solo and trim edit and sound, the fade time is adjustable, and
-  every document says 8.
+  applied; the fade is fixed at four steps (`eos_scene.c`,
+  `electribeos.c:175-207`). The manual and the control map now both say 8
+  scenes. Done when solo and trim edit and sound, and the fade time is
+  adjustable.
 
 - [ ] **M14 Tempo, swing, metronome and count in.** There is no BPM display
   or numeric entry, tap accepts 3 seconds while the constant says 2, swing
@@ -455,10 +482,10 @@ the manual's first fix order is `M3`, `M1`, `M2`, `M12`, `M11`.
   check counts and instruction counts hold.
 
 - [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
-  visible unsaved mark, and no auto save; a chord load can discard work
-  without a sign. Done when the status row shows dirty, `SHIFT` + `EXIT`
-  reverts the last edit or the manual says there is no undo, and a power
-  loss loses at most the current pattern.
+  visible unsaved mark, and no auto save; a chain load can discard work
+  without a sign. Done when the header shows dirty, `SHIFT` + `EXIT`
+  reloads the temporary snapshot, and a power loss loses at most the
+  current pattern.
 
 - [ ] **M22 Self contained pattern and sample export.** A pattern stores
   sample slot numbers, not samples; `.eosproj` is defined but unused;
@@ -468,12 +495,142 @@ the manual's first fix order is `M3`, `M1`, `M2`, `M12`, `M11`.
 
 - [ ] **M23 Host tests for screens and workflows.** The UI tests cover the
   layer state, not the text, the dialogs or the sample manager. Done when
-  every mockup in the manual has a text test, every workflow in section 16
-  has a host test, and the display renderer is checked against the 18 by 6
-  grid.
+  every screen in chapter 3 has a render test, every workflow in section
+  16 has a host test, and the display renderer is checked against the 32 by 10
+  and 18 by 6 grids and the chapter 3 mockups.
 
 - [ ] **M24 Missing instrument models.** The engine type enum has `DRUM`
   but no drum model, and there is no unison or supersaw option
   (`eos_patch.h`). Done when a drum part and a unison stack are selectable,
   or the manual says why they are out of scope for the target budget.
+
+---
+
+## Groovebox revamp register
+
+The manual's revamp chapter defines the product. These items turn the current
+pattern player into a groovebox. They follow the M register; each one names
+the manual section it must satisfy and the measurement that proves it.
+
+- [ ] **R1 Pixel UI foundation.** Add `eos_gfx`: clipping, pixel, line, box,
+  fill, invert, 8 by 8 bitmap, 3 by 5 text at 1x and 2x. The
+  LCD frame buffer already exists (`svc_display.c`). No allocation and no
+  float. Done when a host renderer produces the chapter 3 screens as 128 by
+  64 bitmaps, every draw is clipped, and a full 128 by 64 frame renders in
+  under 16 ms on the ARM target. The LCD flush is eight 128 byte pages and is
+  measured separately; dirty pages are coalesced so a frame is not sent one
+  page per tick.
+
+- [ ] **R2 Screen framework.** Header, footer, page dots, list, dialog,
+  toast and one back stack. Every result that now goes to the serial console
+  becomes a panel message (`electribeos.c:448`, `:700-720`). Done when the
+  home, part, step, pattern, song, sample and system screens share the
+  framework, `EXIT` never strands a dialog, and host tests cover the stack.
+
+- [ ] **R3 Home grid and parameter pages.** The 4 by 4 part grid with level
+  meters, and the eight cell page with three fixed knobs and a graph. The page
+  is generated from the registry, so labels, ranges and defaults have one
+  source. Done when all 16 parts show level and mute state, every part page
+  has a graph, and the cell under the moved knob is inverted.
+
+- [ ] **R4 Sequencer grid.** Sixteen steps, eight pages, a moving playhead,
+  step focus, fill, slide and tie marks, and a step detail screen with note,
+  velocity, gate, probability, ratchet, micro timing, tie and condition.
+  Done when the grid and the detail agree with the model, record writes the
+  pad note and velocity, and negative micro timing plays early (`M1`,
+  `M2`, `M19`).
+
+- [ ] **R5 Pattern browser.** Banks A to P, 16 slots, occupancy, names,
+  tempo and the dirty mark. Pad LEDs mirror the screen. Done when every slot
+  is reachable, an empty slot is visibly empty, and a load is one `ENTER`
+  plus a confirmation.
+
+- [ ] **R6 Pattern lifecycle.** Quick save, save as, temporary save, reload,
+  clear, initialise, rename, copy and paste. The current load already parses
+  into a scratch copy. Done when a corrupt file, a full card and a power cut
+  each leave the previous pattern playable, and the dirty mark clears only
+  after a verified write.
+
+- [ ] **R7 Songs and chains.** Thirty two songs per project, 64 entries,
+  pattern, repeats, transpose, scene and length. A chain is a temporary
+  song. Done when a song plays through, loops on request, stops at the end,
+  saves and loads, and a chain never overwrites the saved arrangement
+  (`M16`). The chain list moves out of the pattern.
+
+- [ ] **R8 Project container.** `/EOS/PROJ/Pnn/` holds the project file,
+  250 patterns, 32 songs, 64 samples and settings. Boot loads the last
+  project; a new card gets a default project. Done when a project copies to
+  another card with `COLLECT`, loads with every sample found, and a missing
+  project falls back without losing the card (`M22`).
+
+- [ ] **R9 Sample manager.** List, waveform, start, end, loop, root, tune,
+  assign, zoom, zero crossing snap, audition, normalise, trim and fade. A
+  real file browser replaces the fixed `/EOS/SMP_nnn.wav` name. `COLLECT`
+  and `VERIFY` live in the card page. Done when import, trim and collect
+  work on the host and the panel shows missing samples (`M11`).
+
+- [ ] **R10 Parameter registry.** One record per parameter: ID, short and
+  long name, range, default, curve, unit, page, index, CC, NRPN and flags.
+  Generate the pages, the lock editor and the MIDI map from it. Add reset
+  and control all. Done when a new parameter appears in all three places
+  without a second table, and a test walks every record. The registry is
+  capped at 16 pages of 16 parameters; a page that overflows gets another
+  page, and the test fails if it needs a seventeenth.
+
+- [ ] **R11 MIDI parameter map.** Per part channel, global channel, clock,
+  transport, program change, CC map, NRPN, learn and pitch bend range. Save
+  the map with the project. Done when a controller can change cutoff by CC,
+  every parameter by NRPN, load a pattern by bank and program, and the map
+  survives a power cycle (`M15`).
+
+- [ ] **R12 Utility and diagnostics.** Global, MIDI, USB, card, info and
+  project pages. Card collect, verify, format and speed test. Self test for
+  display, pads, knobs, encoders, LEDs and audio. Done when every row has a
+  value, a destructive action needs two confirmations, and self test reports
+  pass or fail per item.
+
+- [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, FM ratio,
+  drum model, sample slice and noise colour. Measure each with
+  `make -C test bench_dsp` at 32 voices. Done when the chosen set fits the
+  1.07 million cycle budget, or the over budget models are voice modes with a
+  measured voice cap (`M6`, `M24`).
+
+- [ ] **R14 Filter update.** Drive, keytrack, true ladder, state variable
+  and comb characters, envelope curve and formant. Done when each model has
+  a measured response and the 32 voice case fits (`M7`).
+
+- [ ] **R15 Envelope, LFO and modulation update.** Envelope curves,
+  velocity, loop and delay. LFO 3, tempo sync, retrigger, fade, mod
+  envelopes, four macros, every registry destination and per route
+  smoothing. Done when the matrix editor edits eight routes and every route
+  reaches the DSP with a host test (`M8`, `M9`).
+
+- [ ] **R16 Effect update.** Per part delay and reverb sends, tempo sync,
+  chorus ensemble, phaser, flanger, comb resonator and true stereo. Done when
+  each effect is selectable, labelled, measured, and the master bus stays the
+  only time effect at 32 voices (`M10`).
+
+- [ ] **R17 Voice and performance update.** Unison, mono, legato, glide,
+  pitch bend, aftertouch, control all and scene morph. Done when mono and
+  legato differ, glide follows the voice mode, control all edits 16 parts
+  and one gesture returns to the saved values (`M18`).
+
+- [ ] **R18 Sequencer update.** Conditions, 16 scales, arp, chord, per step
+  velocity and gate, and four MIDI tracks. Done when each condition has a
+  test, a scale folds notes, arp and chord run from the clock, and a MIDI
+  track sends note and CC (`M1`, `M19`).
+
+- [ ] **R19 Persistence and migration.** Atomic writes for patterns, songs
+  and projects; one backup; recovery on boot; a bad file named on the panel.
+  Pattern, song and project files carry a version and a CRC. The loader
+  accepts the current version and one older, migrates it, and refuses a newer
+  file with `FILE VERSION`. A shared struct change bumps the ABI on both
+  processors. Done when a fixture of every supported version loads, a power
+  cut between writes leaves the old file readable, and a newer file is
+  refused without a crash.
+
+- [ ] **R20 Revamp tests and documents.** Host render tests for every screen,
+  workflow tests for chapters 3, 11, 13 and 14, cost measurements for R13 to
+  R16, and updates to the manual and control map. Done when the counts,
+  budget table and control map all match the code.
 

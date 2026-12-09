@@ -7,6 +7,7 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 - `README.md` what this is and what state it is in
 - `ELECTRIBEOS.md` how it works, and what a block costs
 - `ELECTRIBEOS-CONTROLS.md` every control on the panel and what it does
+- `usermanual.md` the product manual and the design contract for the UI
 - `TODO.md` what is next, in the order it should be done
 
 This file is for whoever, or whatever, is changing the code.
