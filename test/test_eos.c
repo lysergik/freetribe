@@ -1082,6 +1082,9 @@ static uint64_t g_ram_free = 8u * 1024u * 1024u;
 static int g_ram_write_budget = -1;
 static bool g_ram_rename_fails;
 static bool g_ram_remove_fails;
+static bool g_ram_remove_missing_fails;
+static int g_ram_lock_depth;
+static bool g_ram_remove_saw_lock;
 
 /* Which pattern a temporary in the staging slot belongs to, for the listing. */
 static int g_ram_tmp_for = -1;
@@ -1194,7 +1197,17 @@ static int _ram_remove(void *ctx, const char *path) {
 
     (void)ctx;
 
+    if (g_ram_lock_depth > 0) {
+        g_ram_remove_saw_lock = true;
+    }
+
     if (g_ram_remove_fails) {
+        return -1;
+    }
+
+    /* FatFS returns FR_NO_FILE for a missing file. A backend that does the
+     * same must not make erase fail when only the backup is left. */
+    if (g_ram_remove_missing_fails && !g_ram[slot].used) {
         return -1;
     }
 
@@ -1241,6 +1254,22 @@ static int _ram_free_space(void *ctx, uint64_t *bytes) {
     *bytes = g_ram_free;
 
     return 0;
+}
+
+static void _ram_lock(void *ctx) {
+
+    (void)ctx;
+
+    g_ram_lock_depth++;
+}
+
+static void _ram_unlock(void *ctx) {
+
+    (void)ctx;
+
+    if (g_ram_lock_depth > 0) {
+        g_ram_lock_depth--;
+    }
 }
 
 static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
@@ -1295,8 +1324,8 @@ static void test_storage(void) {
         _ram_rename,
         _ram_free_space,
         _ram_list,
-        NULL,
-        NULL,
+        _ram_lock,
+        _ram_unlock,
     };
     /* The shape every backend had before rename existed: it still works,
      * it just cannot save atomically. */
@@ -1304,6 +1333,13 @@ static void test_storage(void) {
         "plain", _ram_open, _ram_read, _ram_write,
         _ram_close, _ram_exists, _ram_remove,
         NULL, NULL, NULL,
+        NULL, NULL,
+    };
+    /* An atomic backend that cannot answer exists: erase must refuse it. */
+    static const t_eos_storage rename_only = {
+        "rename-only", _ram_open, _ram_read, _ram_write,
+        _ram_close, NULL, _ram_remove,
+        _ram_rename, NULL, NULL,
         NULL, NULL,
     };
 
@@ -1490,8 +1526,15 @@ static void test_storage(void) {
         check(_ram_rename(0, "/EOS/PAT_014.eospat", "/EOS/PAT_014.bak") == 0,
               "slot 14 gets a backup", __LINE__);
 
+        g_ram_remove_missing_fails = true;
+        g_ram_lock_depth = 0;
+        g_ram_remove_saw_lock = false;
         check(eos_storage_erase_pattern(&storage, 0, 14) == 0,
               "erase succeeds on an empty slot with a backup", __LINE__);
+        g_ram_remove_missing_fails = false;
+        check(g_ram_remove_saw_lock, "erase holds the storage lock", __LINE__);
+        check(g_ram_lock_depth == 0, "erase releases the storage lock",
+              __LINE__);
         check(!g_ram[_ram_bak_slot(14)].used, "erase takes the backup",
               __LINE__);
 
@@ -1499,6 +1542,37 @@ static void test_storage(void) {
               "recovery after erase", __LINE__);
         check(!eos_storage_has_pattern(&storage, 0, 14),
               "the erased pattern does not come back", __LINE__);
+    }
+
+    /* If the backup cannot be removed, erase must fail before it touches the
+     * live pattern; otherwise the backup would restore the erased pattern. */
+    {
+        check(eos_storage_save_pattern(&storage, 0, 18, &saved) == 0,
+              "slot 18 saves", __LINE__);
+        memcpy(&g_ram[_ram_bak_slot(18)], &g_ram[18], sizeof(g_ram[0]));
+        g_ram[_ram_bak_slot(18)].pos = 0;
+
+        g_ram_lock_depth = 0;
+        g_ram_remove_saw_lock = false;
+        g_ram_remove_fails = true;
+        check(eos_storage_erase_pattern(&storage, 0, 18) ==
+                  EOS_STORAGE_E_IO,
+              "an unremovable backup fails the erase", __LINE__);
+        g_ram_remove_fails = false;
+
+        check(g_ram_remove_saw_lock,
+              "a failed erase held the storage lock", __LINE__);
+        check(g_ram_lock_depth == 0,
+              "a failed erase releases the storage lock", __LINE__);
+        check(eos_storage_has_pattern(&storage, 0, 18),
+              "the live pattern survives that failure", __LINE__);
+        check(g_ram[_ram_bak_slot(18)].used,
+              "and the backup is still there", __LINE__);
+
+        check(eos_storage_erase_pattern(&storage, 0, 18) == 0,
+              "slot 18 erases once the backup can go", __LINE__);
+        check(!g_ram[_ram_bak_slot(18)].used, "slot 18 takes its backup",
+              __LINE__);
     }
 
     /* A temporary left by an interrupted save is not a pattern, and
@@ -1652,6 +1726,16 @@ static void test_storage(void) {
           "plain backend saves", __LINE__);
     check(eos_storage_has_pattern(&plain, 0, 3), "plain backend exists",
           __LINE__);
+    check(eos_storage_erase_pattern(&plain, 0, 3) == 0,
+          "plain backend erases", __LINE__);
+    check(!eos_storage_has_pattern(&plain, 0, 3),
+          "plain backend erase removes the pattern", __LINE__);
+
+    /* An atomic backend that cannot answer exists cannot remove a backup
+     * safely, so erase refuses it rather than claiming success. */
+    check(eos_storage_erase_pattern(&rename_only, 0, 3) ==
+              EOS_STORAGE_E_ARG,
+          "an atomic backend without exists refuses erase", __LINE__);
 
     /* Sample sources live beside the patterns. */
     {
@@ -2622,6 +2706,55 @@ static void test_sample_hostile_positions(void) {
           "a position far outside the loop lands inside it", __LINE__);
 }
 
+/* A loop must wrap at its own end, not at the sample end. A trimmed loop
+ * inside a longer sample used to read one tail frame at the seam, and a far
+ * position below the start used to land below the start. */
+static void test_sample_loop_seam(void) {
+
+    static t_eos_sample_bank bank;
+    static int16_t pcm16[16];
+    static int16_t pcm128[128];
+    uint8_t i;
+    float start;
+    float last;
+    float seam;
+    float one_shot;
+    float tail;
+
+    for (i = 0; i < 16; i++) {
+        pcm16[i] = (int16_t)(i * 100);
+    }
+
+    for (i = 0; i < 128; i++) {
+        pcm128[i] = (int16_t)(i * 100);
+    }
+
+    eos_sample_bank_init(&bank);
+    check(eos_sample_bank_set(&bank, 0, pcm16, 16u, 48000u, 0u, 0u, 1, 60),
+          "the seam sample is stored", __LINE__);
+    check(eos_sample_bank_set(&bank, 1, pcm128, 128u, 48000u, 0u, 0u, 1, 60),
+          "the far position sample is stored", __LINE__);
+
+    start = eos_sample_bank_read_range(&bank, 0, 0, 4.0f, 4u, 12u, true);
+    last = eos_sample_bank_read_range(&bank, 0, 0, 11.0f, 4u, 12u, true);
+    seam = eos_sample_bank_read_range(&bank, 0, 0, 11.5f, 4u, 12u, true);
+    one_shot = eos_sample_bank_read_range(&bank, 0, 0, 11.5f, 4u, 12u, false);
+    tail = eos_sample_bank_read_range(&bank, 0, 0, 12.0f, 4u, 16u, false);
+
+    check(fabsf(seam - ((start + last) * 0.5f)) < 1e-3f,
+          "the loop seam uses the loop start", __LINE__);
+    check(fabsf(seam - one_shot) > 1e-3f,
+          "the loop seam does not use the tail", __LINE__);
+    check(fabsf(one_shot - ((last + tail) * 0.5f)) < 1e-3f,
+          "a one shot still uses the sample tail", __LINE__);
+
+    check(fabsf(eos_sample_bank_read_range(&bank, 1, 0, 0.0f, 100u, 106u,
+                                           true) -
+                eos_sample_bank_read_range(&bank, 1, 0, 102.0f, 100u, 106u,
+                                           true)) < 1e-6f,
+          "a far position below the start lands inside the range", __LINE__);
+}
+
 static void test_sample_range(void) {
 
     static t_eos_sample_bank bank;
@@ -2948,6 +3081,7 @@ int main(void) {
     test_lock_modes();
     test_mod_sources();
     test_mod_scaling();
+    test_sample_loop_seam();
     test_sample_range();
     test_sample_empty_range();
     test_sample_hostile_positions();

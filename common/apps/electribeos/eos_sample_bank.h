@@ -130,9 +130,10 @@ float eos_sample_bank_read_fixed(const t_eos_sample_bank *bank, uint8_t slot,
  * points have always done, and a range with no frames in it - start at or
  * past the end - is refused the same way: every entry point is silent for it
  * rather than one reading below the start and the other returning nothing.
- * Interpolation at the last frame of the range reads the sample's next frame,
- * not the loop's first, when the range ends before the sample does. That is
- * what the float read always did and it is left alone here.
+ * At the last frame of a looped range, the interpolation partner is the
+ * range's first frame, even when the sample continues past the range end. A
+ * one-shot range uses the sample's next frame when one exists, or the current
+ * frame at the end of the sample.
  *
  * A head made from a bank that is rebuilt by a later registry update stops
  * rather than reading the frames the CPU has taken back. That test is the bank's epoch, and it is bank wide: editing

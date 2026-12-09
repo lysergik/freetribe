@@ -69,7 +69,7 @@ the board will say which.
 Done when a scope or the DSP handshake shows the 44,932 bytes arriving and
 the DSP reaches its ready message.
 
-## 2. Close the loop seam
+## 2. Close the loop seam — done
 
 A looped head wraps at `head->frames`, not at `head->end`
 (`common/apps/electribeos/eos_sample_bank.c:246-249`), so a trimmed loop
@@ -82,7 +82,12 @@ Done when a head with a 4..12 loop inside a 16-frame sample reads `start`
 for the second half at the seam, a non-divisible span lands inside
 `[start, end)`, and both have tests.
 
-## 3. Erase a slot that has only a backup
+**Done.** `eos_sample_head_next` wraps the interpolation partner at
+`head->end`, and the below-start remainder lands at `end - rest`.
+`test_sample_loop_seam` covers the 4..12 seam and a 100..106 loop with a
+non-divisible span.
+
+## 3. Erase a slot that has only a backup — done
 
 `eos_storage_erase` removes the pattern first and returns `E_IO` when that
 fails (`cpu/src/apps/electribeos/eos_storage.c:324`). FatFS returns
@@ -93,8 +98,16 @@ backend hides this because it reports success for a missing file
 (`test/test_eos.c:1191-1207`).
 
 Done when erase tolerates a missing pattern and removes or repairs the
-backup, and a test backend that returns a missing-file error proves both
-orders.
+backup, and a test backend that returns a missing-file error proves the
+missing-pattern order while a failed backup remove proves the live-pattern
+order.
+
+**Done.** Erase removes the backup before the pattern, so a failed backup
+removal leaves the live pattern. A missing pattern is tolerated when
+`exists` says it is gone. The call holds the storage lock; an atomic backend
+without `exists` is refused. The RAM backend has a `FR_NO_FILE` mode; the
+storage tests cover backup-only erase, a failed backup removal with the live
+pattern, lock release, and the refusal.
 
 ## 4. Take the float arithmetic down
 
@@ -301,7 +314,7 @@ or the producer waits for room.
 sample bank checks in one file. A failure should point at its area, and two
 changes should not merge in the same file.
 
-Done when the suite is split by concern, the 1034 checks and 167 render
+Done when the suite is split by concern, the 1055 checks and 167 render
 checks are unchanged, and `make -C test` still runs every file.
 
 ## 18. Split the DSP engine by concern

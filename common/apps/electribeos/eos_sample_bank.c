@@ -226,8 +226,13 @@ float eos_sample_head_next(t_eos_sample_head *head) {
             head->pos = head->start +
                         ((head->pos - head->start) % head->span);
         } else if (head->pos < head->start) {
-            head->pos = head->start -
-                        ((head->start - head->pos) % head->span);
+
+            uint64_t rest = (head->start - head->pos) % head->span;
+
+            /* A remainder is the distance past a whole span. Subtract it
+             * from the end, not from the start, so the read lands inside
+             * [start, end) rather than below start. */
+            head->pos = (rest == 0u) ? head->start : (head->end - rest);
         }
     } else {
 
@@ -245,10 +250,16 @@ float eos_sample_head_next(t_eos_sample_head *head) {
     fraction = (int32_t)((head->pos >> 1) & 0x7fffu);
     next = index + 1u;
 
-    if (next >= head->frames) {
-        next = (head->looped != 0u)
-                   ? (uint32_t)(head->start >> EOS_SAMPLE_FRAC_BITS)
-                   : index;
+    if (head->looped != 0u) {
+
+        /* The interpolation partner after the last loop frame is the loop's
+         * first frame. The sample may continue past the loop end, so wrap at
+         * the range end, not at the sample length. */
+        if (next >= (uint32_t)(head->end >> EOS_SAMPLE_FRAC_BITS)) {
+            next = (uint32_t)(head->start >> EOS_SAMPLE_FRAC_BITS);
+        }
+    } else if (next >= head->frames) {
+        next = index;
     }
 
     first = head->pcm[index * head->stride];

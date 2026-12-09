@@ -104,7 +104,7 @@ kernel carries the DSP image inside it.
 **Host tests** need nothing but a C compiler:
 
 ```sh
-make -C test            # 1036 checks: sequencer, editor, formats, storage
+make -C test            # 1055 checks: sequencer, editor, formats, storage
 make -C test dsp        # 167 checks: the sound engine, rendered on the host
 make -C test sanitize   # both suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources

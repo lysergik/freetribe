@@ -322,16 +322,26 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
                               uint8_t slot) {
 
     char path[EOS_STORAGE_PATH_LEN];
+    bool locked = false;
 
     if ((storage == NULL) || (storage->remove == NULL) ||
         (slot >= EOS_STORAGE_PATTERN_SLOTS)) {
         return EOS_STORAGE_E_ARG;
     }
 
+    /* An atomic erase has to know whether a backup exists. A backend that
+     * cannot say would let the backup restore the erased pattern. */
+    if (eos_storage_is_atomic(storage) && (storage->exists == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
     eos_storage_path(path, sizeof(path), slot);
 
-    if (storage->remove(ctx, path) != 0) {
-        return EOS_STORAGE_E_IO;
+    /* Erase is one transaction, like save: a concurrent save must not create
+     * a backup after this checks for one. */
+    if (storage->lock != NULL) {
+        storage->lock(ctx);
+        locked = true;
     }
 
     if (eos_storage_is_atomic(storage)) {
@@ -342,14 +352,33 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
         eos_storage_temp_path(temp, sizeof(temp), slot);
         eos_storage_backup_path(backup, sizeof(backup), slot);
 
-        /* A backup left behind would be restored by the next recovery, and
-         * the pattern the user erased would come back. */
-        (void)storage->remove(ctx, temp);
-
+        /* Remove the backup first. If it cannot go, the live pattern is
+         * still there and the erase has not half happened. A backup left
+         * behind would be restored by the next recovery. */
         if ((storage->exists != NULL) && storage->exists(ctx, backup) &&
             (storage->remove(ctx, backup) != 0)) {
+            if (locked && (storage->unlock != NULL)) {
+                storage->unlock(ctx);
+            }
             return EOS_STORAGE_E_IO;
         }
+
+        /* A temporary is never restored; recovery only removes it. */
+        (void)storage->remove(ctx, temp);
+    }
+
+    /* A slot with only a backup has no pattern file to remove. Treat a
+     * missing pattern as already erased, but keep a real I/O error. */
+    if ((storage->remove(ctx, path) != 0) &&
+        ((storage->exists == NULL) || storage->exists(ctx, path))) {
+        if (locked && (storage->unlock != NULL)) {
+            storage->unlock(ctx);
+        }
+        return EOS_STORAGE_E_IO;
+    }
+
+    if (locked && (storage->unlock != NULL)) {
+        storage->unlock(ctx);
     }
 
     return EOS_STORAGE_OK;

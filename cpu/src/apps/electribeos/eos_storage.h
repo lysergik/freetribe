@@ -129,6 +129,11 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot, t_eos_pattern *pattern);
 bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot);
+/**
+ * Erase a pattern and its backup. The call holds the storage lock for the
+ * whole transaction. An atomic backend must also provide `exists`; erase
+ * refuses one that cannot tell a backup from no file.
+ */
 int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
                               uint8_t slot);
 
