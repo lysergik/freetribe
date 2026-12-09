@@ -77,9 +77,15 @@ static float _sine(float cycles) {
     return g_sine[index] + ((g_sine[index + 1u] - g_sine[index]) * frac);
 }
 
-static float _osc(uint8_t type, float phase, float shape, float fm_phase,
-                  float fm_depth, float fm_ratio, float noise_pitch,
-                  t_voice *voice, uint8_t slot) {
+/**
+ * @brief   The shapes that need nothing but a phase and a shape control.
+ *
+ * FM, noise and Karplus are in `_osc_special`; this function stays small so
+ * a part on an analog or wavetable oscillator pays as little as it did
+ * before the special models grew their controls.
+ */
+static inline __attribute__((always_inline)) float
+_osc_common(uint8_t type, float phase, float shape) {
 
     float value = 0.0f;
     float sine;
@@ -105,20 +111,45 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                 (_sine(3.0f * phase) * shape);
         break;
 
-    case EOS_OSC_FM:
-        /* The phase offset is in cycles, so the radians of a classic FM
-         * index are divided by two pi rather than multiplied back. The
-         * ratio scales the modulator's phase, not its output. */
-        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
-                               0.15915494f));
-        break;
-
     case EOS_OSC_PHASE_DIST:
         /* The phase is bent inside each cycle, so the note keeps its pitch
          * and the waveform gets sharper. Scaling the phase by a factor, as
          * this did, multiplies the frequency instead: half depth played the
          * note a twelfth up. */
         value = _sine(phase + (0.9f * shape * phase * (1.0f - phase)));
+        break;
+
+    case EOS_OSC_SAMPLE:
+        /* Played once per frame from the render loop, so the position
+         * advances once. */
+    default:
+        value = 0.0f;
+        break;
+    }
+
+    return value;
+}
+
+/**
+ * @brief   FM, noise and Karplus, which keep state or take a ratio.
+ *
+ * Keeping these out of `_osc_common` stops their state from staying live
+ * across the call a common oscillator makes three times per voice per frame.
+ */
+static float _osc_special(uint8_t type, float phase, float shape,
+                          float fm_phase, float fm_depth, float fm_ratio,
+                          float noise_pitch, t_voice *voice, uint8_t slot) {
+
+    float value = 0.0f;
+
+    switch (type) {
+
+    case EOS_OSC_FM:
+        /* The phase offset is in cycles, so the radians of a classic FM
+         * index are divided by two pi rather than multiplied back. The
+         * ratio scales the modulator's phase, not its output. */
+        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
+                               0.15915494f));
         break;
 
     case EOS_OSC_NOISE: {
@@ -155,12 +186,6 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         value = voice->noise_lp[slot];
         break;
     }
-
-    case EOS_OSC_SAMPLE:
-        /* Played once per frame from the render loop, so the position
-         * advances once. */
-        value = 0.0f;
-        break;
 
     case EOS_OSC_KARPLUS: {
 
