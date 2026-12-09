@@ -37,6 +37,7 @@
 #include <string.h>
 
 #include "eos_dsp.h"
+#include "eos_dsp_tables.h"
 #include "eos_mod.h"
 #include "eos_pattern.h"
 #include "eos_playhead.h"
@@ -218,7 +219,7 @@ static void _modulate(void) {
         /* Pitch and level are applied per sample from these factors. */
         offset = eos_mod_sum((const t_eos_mod_matrix *)&mods->part[part],
                              sources, EOS_P_OSC1_PITCH);
-        g_mod_pitch[part] = eos_mod_pitch_scale(offset);
+        g_mod_pitch[part] = eos_dsp_pitch_scale(offset);
 
         offset = eos_mod_sum((const t_eos_mod_matrix *)&mods->part[part],
                              sources, EOS_P_AMP_LEVEL);

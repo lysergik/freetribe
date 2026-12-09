@@ -305,12 +305,14 @@ by single stepping it:
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 The table is the series of measurements that got here, each taken on the build
-that made it rather than on today's. The default patch measures about 1,806,400
+that made it rather than on today's. The default patch measures about 1,787,800
 now, and varies by up to about 300 between runs as later code moves around
 in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
-`module_process`, and the render path is unchanged.
+`module_process`, and the render path is unchanged. The control rate tables
+(item 5) then took it to 1,787,763, 1.0% lower again. Both are five run
+medians.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -322,10 +324,18 @@ calls are left, 128 of them the control rate work in `_apply_cutoff`, the
 rest one per voice every eight frames. In that build a voice cost 47,700
 instructions a block, 372 a frame.
 
-The table lookups are the largest single block of instructions left (393,216,
-a fifth of it) because they are inline arithmetic, which on a CPU with no
-FPU is a different kind of expensive: 17.5% of the block is float now,
-against 11% when the block was half as long again.
+In that build the table lookups were the largest single block of
+instructions left (393,216, a fifth of it) because they are inline
+arithmetic, which on a CPU with no FPU is a different kind of expensive:
+17.5% of that block was float, against 11% when the block was half as long
+again.
+
+The control rate tables (item 5) replaced the cutoff `powf`, `sinf` and
+`sqrtf`, the note `powf`, and the control rate pitch scale with table reads,
+filled once in `module_init`. The idle block is 280,026 instructions against
+285,200 before, and its 32 remaining libm calls are the LFO's `sinf`; a
+wrapper trace shows the only `powf` calls are the one-time fill. The tables
+cost about 20 KB of SDRAM.
 
 ### Did they make it faster?
 

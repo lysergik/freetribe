@@ -31,13 +31,13 @@ as before at the default value.
 
 ## Add a filter model
 
-The models share one state variable core in `_filter` (`electribeos.c`),
+The models share one state variable core in `_filter` (`eos_dsp_filter.h`),
 selected by `EOS_P_FILTER_TYPE`:
 
 1. enum in `eos_proto.h`, a name in the UI's list.
 2. `_filter`'s switch: the output tap for the model. Inside the core the
    coefficients come from `eos_dsp_apply_cutoff` (`eos_dsp_params.c`),
-   which is control rate.
+   which reads the control rate tables in `eos_dsp_tables.c`.
 3. If the model needs more state, add it to `t_voice` (`eos_dsp.h`) and
    reset it in `eos_dsp_voice_start` (`eos_dsp_voice.c`).
 4. `test/test_dsp.c`: a render test that pins the model's character (centre

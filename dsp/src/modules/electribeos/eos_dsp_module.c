@@ -38,6 +38,7 @@
 #include "types.h"
 
 #include "eos_dsp.h"
+#include "eos_dsp_tables.h"
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -49,6 +50,7 @@ void module_init(void) {
     memset(g_part, 0, sizeof(g_part));
 
     eos_dsp_osc_init();
+    eos_dsp_tables_init();
 
     g_shared = eos_shared_dsp();
 

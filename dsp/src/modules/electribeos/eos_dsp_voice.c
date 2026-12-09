@@ -36,6 +36,7 @@
 #include <string.h>
 
 #include "eos_dsp.h"
+#include "eos_dsp_tables.h"
 #include "eos_glide.h"
 #include "eos_mod.h"
 
@@ -420,7 +421,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
             eos_mod_amp_gain(eos_mod_sum(mod, sources, EOS_P_AMP_LEVEL));
 
         pitch_scale =
-            eos_mod_pitch_scale(eos_mod_sum(mod, sources, EOS_P_OSC1_PITCH));
+            eos_dsp_pitch_scale(eos_mod_sum(mod, sources, EOS_P_OSC1_PITCH));
 
         voice->inc1 *= pitch_scale;
         voice->inc2 *= pitch_scale;

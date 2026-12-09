@@ -60,7 +60,7 @@ builds the `electribeos-kernel` preset (targets `kernel` and `dsp`).
 
 | path | what |
 | --- | --- |
-| `dsp/src/modules/electribeos/` | the DSP engine: render core, module API, clock, voices, oscillators, parameters, effects |
+| `dsp/src/modules/electribeos/` | the DSP engine: render core, module API, clock, voices, oscillators, parameters, control rate tables, effects |
 | `common/apps/electribeos/eos_*.c` | shared logic: patterns, playhead, live ring, effects, samples, mod matrix |
 | `common/apps/electribeos/eos_proto.h` | the shared block ABI, parameters, limits |
 | `cpu/src/apps/electribeos/` | the ARM side: UI, storage, sample loading |

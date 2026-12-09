@@ -31,10 +31,10 @@
 
 /*----- Includes -----------------------------------------------------*/
 
-#include <math.h>
 #include <stdint.h>
 
 #include "eos_dsp.h"
+#include "eos_dsp_tables.h"
 #include "eos_fx_engine.h"
 
 /*----- Static function prototypes -----------------------------------*/
@@ -48,10 +48,9 @@ static float _param(uint8_t part, uint16_t index);
  */
 void eos_dsp_apply_cutoff(uint8_t part, int32_t cutoff) {
 
-    float resonance = eos_dsp_param_norm(part, EOS_P_RESONANCE);
-    float damp = 1.6f - (resonance * 1.5f);
+    int32_t resonance = (int32_t)g_part[part].param[EOS_P_RESONANCE];
+    float damp;
     float limit;
-    float hz;
 
     if (cutoff < 0) {
         cutoff = 0;
@@ -61,21 +60,23 @@ void eos_dsp_apply_cutoff(uint8_t part, int32_t cutoff) {
         cutoff = EOS_PARAM_MAX;
     }
 
-    hz = 30.0f * powf(1000.0f, (float)cutoff / (float)EOS_PARAM_MAX);
-
-    if (hz > 0.45f * (float)g_sample_rate) {
-        hz = 0.45f * (float)g_sample_rate;
+    if (resonance < 0) {
+        resonance = 0;
     }
 
-    g_part[part].cutoff_g = 2.0f * sinf(3.14159265f * hz /
-                                        (float)g_sample_rate);
-    g_part[part].cutoff_damp = damp;
+    if (resonance > EOS_PARAM_MAX) {
+        resonance = EOS_PARAM_MAX;
+    }
 
-    /* The state variable loop is stable while g * (g + damp) < 2, so the
-     * highest usable coefficient depends on the resonance. Past it the
-     * filter gains energy every sample and the output runs away; solving
-     * g^2 + damp*g - 2 = 0 gives the limit for the current damping. */
-    limit = 0.5f * (sqrtf((damp * damp) + 8.0f) - damp);
+    damp = 1.6f - (1.5f * ((float)resonance / (float)EOS_PARAM_MAX));
+
+    /* The coefficient and the stability limit are in the tables. The loop
+     * is stable while g * (g + damp) < 2, so the highest usable coefficient
+     * depends on the resonance; solving g^2 + damp*g - 2 = 0 gives that
+     * limit for the current damping. */
+    g_part[part].cutoff_g = g_cutoff_g[cutoff];
+    g_part[part].cutoff_damp = damp;
+    limit = g_filter_limit[resonance];
 
     if (g_part[part].cutoff_g > limit) {
         g_part[part].cutoff_g = limit;
@@ -105,8 +106,38 @@ float eos_dsp_note_hz(uint8_t note, int16_t pitch, int16_t detune) {
     float semitones = (float)((int16_t)note - 69) +
                       ((float)pitch / (float)EOS_PARAM_MAX * 48.0f) +
                       ((float)detune / (float)EOS_PARAM_MAX * 2.0f);
+    int32_t octave = (int32_t)(semitones / 12.0f);
+    int32_t index;
+    int32_t octave_index;
+    float frac = semitones - ((float)octave * 12.0f);
+    float scaled;
+    float ratio;
 
-    return 440.0f * powf(2.0f, semitones / 12.0f);
+    if (frac < 0.0f) {
+        frac += 12.0f;
+        octave--;
+    }
+
+    scaled = frac * (1024.0f / 12.0f);
+    index = (int32_t)scaled;
+
+    if (index >= 1024) {
+        index = 1023;
+    }
+
+    frac = scaled - (float)index;
+    ratio = g_note_ratio[index] +
+            ((g_note_ratio[index + 1] - g_note_ratio[index]) * frac);
+
+    octave_index = octave + EOS_OCTAVE_BIAS;
+
+    if (octave_index < 0) {
+        octave_index = 0;
+    } else if (octave_index >= EOS_OCTAVE_TABLE_SIZE) {
+        octave_index = EOS_OCTAVE_TABLE_SIZE - 1;
+    }
+
+    return 440.0f * g_octave_scale[octave_index] * ratio;
 }
 
 /**

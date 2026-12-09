@@ -50,10 +50,9 @@
 #include "eos_dsp.h"
 #include "eos_dsp_filter.h"
 #include "eos_dsp_osc.h"
+#include "eos_dsp_tables.h"
 #include "eos_env.h"
 #include "eos_live.h"
-#include "eos_mod.h"
-#include "eos_sat.h"
 #include "eos_shared.h"
 
 /*----- Static variable definitions ----------------------------------*/
@@ -344,7 +343,7 @@ static void _render(float *left, float *right) {
         if (voice->pdepth != 0) {
 
             if ((g_frame_count & (EOS_PITCH_EG_CHUNK - 1u)) == 0u) {
-                voice->pscale = eos_mod_pitch_scale(
+                voice->pscale = eos_dsp_pitch_scale(
                     (int32_t)((float)voice->pdepth * voice->penv));
             }
 

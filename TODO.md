@@ -131,18 +131,35 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
-## 5. Table the last control rate library calls
+## 5. Table the last control rate library calls — done
 
-128 `powf`-class calls a block remain at idle, in `_apply_cutoff`
-(`30 * 1000^cutoff`) and `_note_hz` (`440 * 2^(n/12)`), plus a `sqrtf` for the
-filter's stability limit. A 1024 entry exponential table with interpolation,
-indexed by cutoff or note, removes them; the sine table already in the engine
-shows the shape of the change.
+128 library calls a block remained at idle. `_apply_cutoff`
+(`30 * 1000^cutoff`), `_note_hz` (`440 * 2^(n/12)`) and the control rate pitch
+scale were the ones this item could remove, plus a `sqrtf` for the filter's
+stability limit. A 1024 entry exponential table with interpolation, indexed
+by cutoff or note, removes them; the sine table already in the engine shows
+the shape of the change.
 
 Done when a `BENCH_VOICES=0` count shows no `powf` in the profile and the
 filter sweep test still tracks the measured cutoff. The `system23` branch's
 `cpu/src/apps/system23/lookup_tables.h` has a 12-TET note table in Q16.16
 fixed point, which covers the `_note_hz` half.
+
+**Done.** `eos_dsp_tables.c` (104 lines) fills `g_cutoff_g`,
+`g_filter_limit`, `g_note_ratio`, `g_octave_scale` and `g_pitch_scale` once
+in `module_init`; `eos_dsp_tables.h` (74) declares them, about 20 KB in all.
+`eos_dsp_apply_cutoff` reads the cutoff and limit tables, `eos_dsp_note_hz`
+interpolates the note table, and the DSP pitch scale is a table read. The
+idle block is 280,026 instructions (median of five, 279,910..280,092)
+against 285,200 (median of five, 285,143..285,311), 5,174 lower, 1.81%. The
+32 voice block is 1,787,763 (median of five, 1,787,745..1,787,893) against
+1,806,278 (median of five, 1,806,260..1,806,526), 18,515 lower, 1.03%. The
+idle profile's libm calls fall from 128 to 32; the 32 that remain are `sinf`
+in `_modulate` for the LFOs, and a wrapper trace shows that every `powf`
+call in the run is the one-time table fill. The 167 render checks,
+including the filter sweep, still pass. The note table's worst relative
+error is 5.09e-8 in a host model of the same arithmetic. Nothing here has
+run on target, and the Blackfin link is not built on this machine.
 
 ## 6. Put it on a board
 
@@ -358,12 +375,12 @@ Done when each concern has its own source file with a stated boundary, the
 render checks are unchanged, and the 32 voice instruction count does not
 increase by more than the run-to-run spread.
 
-**Split done; item open.** The module is now `electribeos.c` (454 lines: the
+**Split done; item open.** The module is now `electribeos.c` (456 lines: the
 per frame render loop, the envelope stages and the playhead),
-`eos_dsp_module.c` (183: the module API and the patch defaults),
-`eos_dsp_clock.c` (229: shared block sync, modulation and parameter locks),
-`eos_dsp_voice.c` (464: allocation, start, release and trigger),
-`eos_dsp_params.c` (163: parameter cache, cutoff and note frequency),
+`eos_dsp_module.c` (185: the module API and the patch defaults),
+`eos_dsp_clock.c` (230: shared block sync, modulation and parameter locks),
+`eos_dsp_voice.c` (465: allocation, start, release and trigger),
+`eos_dsp_params.c` (194: parameter cache, cutoff and note frequency),
 `eos_dsp_fx.c` (85: effect objects and setup) and `eos_dsp_osc.c` (57: the
 sine table). The per sample filter and oscillator shapes have their own
 files too: `eos_dsp_filter.h` (79) and `eos_dsp_osc.h` (210), compiled into
@@ -371,13 +388,16 @@ the render unit because a cross file call per voice per frame changes the
 measured count. The envelope stages are the one concern still without a
 file: they stay in `_render` because moving them to static functions in a
 header added 11,983 instructions at 32 voices with forced inlining (median
-1,818,261 against 1,806,278). The file-boundary condition is therefore not
+1,818,261 against 1,806,278, measured before the control rate tables). The
+file-boundary condition is therefore not
 met, and the item stays open until the envelopes have a file that keeps the
 count. `eos_dsp.h` (238) holds the shared types and state.
 
-The 167 render checks and the 1055 + 61 host checks are unchanged. The 32
-voice block is 1,806,278 instructions, the median of five runs from 1,806,260
-to 1,806,526. The single file built the same way measured 1,810,701, the
+The 167 render checks and the 1055 + 61 host checks are unchanged. At the
+time of the split, before the control rate tables, the 32 voice block was
+1,806,278 instructions, the median of five runs from 1,806,260 to 1,806,526;
+item 5 now measures 1,787,763. The single file built the same way measured
+1,810,701, the
 median of five runs from 1,810,568 to 1,810,818. That is 4,423 lower, 0.24%,
 outside the 266 instruction split spread (the control's is 250) and in the
 fast direction: the control code is no longer inlined into `module_process`. The old gate asked
