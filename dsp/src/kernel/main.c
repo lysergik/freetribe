@@ -104,6 +104,10 @@ int main(void) {
 
 	module_init();
 
+	/* Tell the CPU the engine is live after the module has initialised, so
+	 * the first shared-block write cannot arrive before the DSP can use it. */
+	svc_cpu_ready();
+
 	while (true) {
 
 		if (sport0_frame_received()) {

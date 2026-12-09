@@ -45,7 +45,6 @@
 #include "eos_scene.h"
 #include "eos_shared.h"
 #include "eos_storage_fatfs.h"
-#include "eos_sync.h"
 #include "eos_ui.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -59,7 +58,6 @@ t_eos_pattern g_pattern;
 t_eos_publish g_publish;
 t_eos_ui g_ui;
 t_eos_screen g_screen;
-t_eos_sync g_sync;
 uint8_t g_dirty;
 bool g_playing;
 
@@ -71,12 +69,10 @@ static uint8_t g_scene_from;
 static uint32_t g_fade_start;
 static uint8_t g_fade_active;
 static uint8_t g_gain[EOS_PART_COUNT];
-static int16_t g_synced_part = -1;
 
 /*----- Static function prototypes -----------------------------------*/
 
 static void _publish_all(void);
-static void _dsp_send(void *ctx, uint16_t index, uint16_t value);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -86,11 +82,12 @@ bool app_init(void) {
 
     eos_patch_defaults(&g_pattern);
     eos_publish_init(&g_publish, eos_shared_cpu());
+    eos_publish_params(&g_publish, &g_pattern);
+    eos_publish_playing(&g_publish, false);
     eos_lock_init(&eos_shared_cpu()->locks);
     eos_live_init(&eos_shared_cpu()->live);
     eos_ui_init(&g_ui);
     eos_screen_init(&g_screen);
-    eos_sync_init(&g_sync, _dsp_send, 0);
     eos_chain_start(&g_chain);
     eos_scene_init(&g_scene, g_pattern.scene);
     g_scene_index = 0;
@@ -104,11 +101,6 @@ bool app_init(void) {
     eos_publish_gain(&g_publish, g_gain);
 
     g_dirty = 1;
-
-    /* The engine boots on its own defaults: give it the pattern's. */
-    eos_sync_all(&g_sync, &g_pattern);
-    eos_sync_master(&g_sync, &g_pattern);
-    g_synced_part = 0;
 
     eos_app_panel_attach();
 
@@ -218,18 +210,10 @@ void app_run(void) {
                 (eos_storage_load_pattern(storage, 0, (uint8_t)chained,
                                           &g_pattern) == 0)) {
                 g_dirty = 1;
-                eos_sync_all(&g_sync, &g_pattern);
-                eos_sync_master(&g_sync, &g_pattern);
                 eos_app_sample_import_pattern();
                 eos_publish_seek(&g_publish, 0);
             }
         }
-    }
-
-    /* A part switch hands the engine that part's stored sound. */
-    if ((int16_t)g_ui.part != g_synced_part) {
-        eos_sync_part(&g_sync, &g_pattern, g_ui.part);
-        g_synced_part = (int16_t)g_ui.part;
     }
 
     eos_app_panel_paint();
@@ -259,20 +243,18 @@ static void _publish_all(void) {
     if (g_dirty != 0) {
         eos_publish_pattern(&g_publish, &g_pattern, gate_mask);
         eos_publish_mod(&g_publish, &g_pattern);
+        eos_publish_params(&g_publish, &g_pattern);
         g_dirty = 0;
     }
+
+    /* The DSP follows the transport from the shared block, so PLAY works even
+     * when the SPI command link is busy or absent. */
+    eos_publish_playing(&g_publish, g_playing);
 
     /* SHIFT held in PERFORM arms the fill steps marked in the sequencer. */
     eos_publish_control(&g_publish, gate_mask,
                         (g_ui.layer == EOS_LAYER_PERFORM) && g_ui.shift,
                         g_pattern.bpm, g_ui.modwheel, g_ui.aftertouch);
-}
-
-static void _dsp_send(void *ctx, uint16_t index, uint16_t value) {
-
-    (void)ctx;
-
-    ft_set_module_param(0, index, (int32_t)value);
 }
 
 /*----- End of file --------------------------------------------------*/

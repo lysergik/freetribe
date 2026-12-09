@@ -63,6 +63,11 @@ under the terms of the GNU Affero General Public License as published by
  * well before a queued transfer could fill the in-flight ring. */
 #define DSP_RESPONSE_TIMEOUT_MS 100
 
+/* A DSP that has not announced itself this long after boot is not going to.
+ * Retry the reset and the loader a few times before showing a panic. */
+#define DSP_READY_TIMEOUT_MS 500
+#define DSP_BOOT_ATTEMPTS 3
+
 _Static_assert(configTICK_RATE_HZ == 1000,
                "the DSP timeout reads milliseconds straight from the tick");
 
@@ -97,6 +102,9 @@ static volatile bool g_dsp_ready = false;
 
 static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
+static u8 g_boot_attempts;
+static u32 g_ready_started;
+
 typedef void (*t_module_param_value_callback)(u16 module_id,
                                               u16 param_index,
                                               s32 param_value);
@@ -129,9 +137,10 @@ static t_system_profile_callback p_system_profile_callback;
 
 /*----- Static function prototypes -----------------------------------*/
 
-static void _dsp_boot(void);
+static bool _dsp_boot(void);
 static void _dsp_receive(u8 byte);
 static void _dsp_check_ready(void);
+static void _dsp_poll_rx(void);
 static u32 _now_ms(void);
 
 static void _dsp_response_required(void);
@@ -197,6 +206,7 @@ void svc_dsp_process(void)
 		break;
 
 	case STATE_ASSERT_RESET:
+		g_dsp_ready = false;
 		dev_dsp_reset(true);
 		dev_delay_start(&reset_delay, 2100);
 		state = STATE_RELEASE_RESET;
@@ -214,30 +224,52 @@ void svc_dsp_process(void)
 	case STATE_BOOT:
 		// Wait 1 ms after reset released.
 		if (dev_delay_us(&reset_delay)) {
-			_dsp_boot();
+
+			g_boot_attempts++;
+
+			if (!_dsp_boot()) {
+				state = STATE_ERROR;
+				break;
+			}
+
+			g_ready_started = _now_ms();
+			state = STATE_CHECK_READY;
+		}
+		break;
+
+	case STATE_CHECK_READY:
+		_dsp_check_ready();
+		state = STATE_WAIT_READY;
+		break;
+
+	case STATE_WAIT_READY:
+
+		/* The DSP announces itself on the boot SPI; the CPU has to
+		 * clock the reply in before the ready flag can change. */
+		_dsp_poll_rx();
+
+		if (g_dsp_ready) {
 			state = STATE_RUN;
-			_dsp_signal_ready();
+			break;
+		}
+
+		if ((u32)(_now_ms() - g_ready_started) > DSP_READY_TIMEOUT_MS) {
+
+			if (g_boot_attempts < DSP_BOOT_ATTEMPTS) {
+				state = STATE_ASSERT_RESET;
+			} else {
+				state = STATE_ERROR;
+			}
 		}
 		break;
 
 	case STATE_RUN:
-		
-		// // Handle received bytes.
-		// if (dev_dsp_spi_rx_dequeue(&dsp_byte)) {
-		// 	_dsp_receive(dsp_byte);
-		// }
-		// else if (g_response_guard.pending > 0) {
-
-		// 	/// TODO: Can we use GPIO to signal?
-		// 	//
-		// 	// Poll Blackfin for queued bytes.
-		// 	dev_dsp_spi_poll();
-		// }
+		_dsp_poll_rx();
 		break;
 
 	case STATE_ERROR:
 	default:
-		PANIC(PANIC_UNHANDLED_STATE);
+		PANIC(PANIC_GENERIC);
 		break;
 	}
 }
@@ -333,12 +365,20 @@ void svc_dsp_wait_ready(void)
 
 void _dsp_check_ready(void)
 {
-	const u8 msg_type = MSG_TYPE_SYSTEM;
-	const u8 msg_id = SYSTEM_CHECK_READY;
+	/* The DSP sends SYSTEM_READY after its module is live. Polling is the
+	 * handshake; there is no command to send on the disabled TX path. */
+	_dsp_poll_rx();
+}
 
-	_dsp_response_required();
+static void _dsp_poll_rx(void)
+{
+	u8 dsp_byte;
 
-	_transmit_message(msg_type, msg_id, NULL, 0);
+	dev_dsp_spi_poll();
+
+	while (dev_dsp_spi_rx_dequeue(&dsp_byte)) {
+		_dsp_receive(dsp_byte);
+	}
 }
 
 void _register_module_callback(u8 msg_id, void *callback)
@@ -389,15 +429,11 @@ static void _transmit_message(u8 msg_type, u8 msg_id,
 }
 
 
-static void _dsp_boot(void)
+static bool _dsp_boot(void)
 {
-	/// TODO: Use queue and interrupt?
-	///         SPI hardware ENA max timeout
-	///         is too short for DSP boot.
-	///         Requires polling.
-	//
-	// Transmit LDR to DSP.
-	dev_dsp_spi_boot(bfin_ldr, bfin_ldr_len);
+	/* The boot SPI needs the ENA handshake, which is too slow for the
+	 * hardware's interrupt timeout, so the loader polls it. */
+	return dev_dsp_spi_boot(bfin_ldr, bfin_ldr_len);
 }
 
 /// TODO: Move to protocol separate module.
@@ -419,9 +455,9 @@ static void _dsp_receive(u8 byte)
 
 	case PARSE_START:
 		if (byte == MSG_START) {
+			count = 0;
 			state = PARSE_MSG_TYPE;
 		}
-		/// TODO: Error handling and reset protocol.
 		break;
 
 	case PARSE_MSG_TYPE:
@@ -436,7 +472,13 @@ static void _dsp_receive(u8 byte)
 
 	case PARSE_PAYLOAD_LENGTH:
 		length = byte;
-		state = PARSE_PAYLOAD;
+		if (length == 0) {
+			count = 0;
+			_handle_message(msg_type, msg_id, payload, length);
+			state = PARSE_START;
+		} else {
+			state = PARSE_PAYLOAD;
+		}
 		break;
 
 	case PARSE_PAYLOAD:
@@ -461,29 +503,37 @@ static void _dsp_receive(u8 byte)
 
 static void _handle_message(u8 msg_type, u8 msg_id, u8 *payload,
                             u8 length) {
-	bool success;
+	bool success = false;
+
 	switch (msg_type) {
+
 	case MSG_TYPE_MODULE:
 		success = _handle_module_message(msg_id, payload, length);
+		break;
+
 	case MSG_TYPE_SYSTEM:
 		success = _handle_system_message(msg_id, payload, length);
+		break;
+
 	default:
-		PANIC(PANIC_UNHANDLED_STATE);
-		success = false;
+		break;
 	}
 
-	// @TODO: zorgen zijn voor morgen
-	if (!success) {
-		PANIC(PANIC_GENERIC);
-	}
+	/* A message this build does not know is not a reason to stop the audio
+	 * engine. */
+	(void)success;
 }
 
 static bool _handle_module_message(u8 msg_id, u8 *payload, u8 length)
 {
 	bool success = false;
+
 	switch (msg_id) {
+
 	case MODULE_PARAM_VALUE:
 		success = _handle_module_param_value(payload, length);
+		break;
+
 	default:
 		break;
 	}
@@ -552,7 +602,7 @@ static bool _handle_module_param_value(u8 *payload, u8 length)
 static bool _handle_system_ready(void)
 {
 
-	// g_dsp_ready = true;
+	_dsp_signal_ready();
 
 	return true;
 }

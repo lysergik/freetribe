@@ -46,10 +46,10 @@
  * Bumped whenever the block below changes. The CPU and the DSP are built
  * separately, so a mismatch only shows up at runtime; the host suite pins
  * every size and offset against this number, so changing the layout without
- * bumping it fails the build rather than the hardware. Version 2 added the
- * performance mod wheel and aftertouch.
+ * bumping it fails the build rather than the hardware. Version 3 added the
+ * shared parameter block and the transport request.
  */
-#define EOS_SHARED_VERSION 2u
+#define EOS_SHARED_VERSION 3u
 
 /* Sample PCM lives below the shared control block, in DSP SDRAM. */
 #define EOS_SAMPLE_ARENA_OFFSET 0x01000000u

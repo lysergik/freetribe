@@ -66,7 +66,6 @@ static uint8_t _record_pad(uint8_t pad, uint8_t vel, bool playing);
 static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
-static void _send_param(uint16_t param, uint16_t value);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -288,16 +287,12 @@ static void _button_callback(uint8_t index, bool state) {
     case EOS_BTN_PLAY:
         if (state) {
             g_playing = true;
-            ft_set_module_param(0, EOS_DSP_TRANSPORT_PARAM,
-                                EOS_DSP_TRANSPORT_PLAY);
         }
         return;
 
     case EOS_BTN_STOP:
         if (state) {
             g_playing = false;
-            ft_set_module_param(0, EOS_DSP_TRANSPORT_PARAM,
-                                EOS_DSP_TRANSPORT_STOP);
         }
         return;
 
@@ -386,8 +381,6 @@ static void _button_callback(uint8_t index, bool state) {
 
         if (result == 0) {
             g_dirty = 1;
-            eos_sync_all(&g_sync, &g_pattern);
-            eos_sync_master(&g_sync, &g_pattern);
             eos_app_sample_import_pattern();
         }
 
@@ -403,8 +396,6 @@ static void _button_callback(uint8_t index, bool state) {
 
         /* The panel just edited part or master parameters, so hand them
          * to the DSP instead of waiting for the next part switch. */
-        eos_sync_part(&g_sync, &g_pattern, g_ui.part);
-        eos_sync_master(&g_sync, &g_pattern);
         g_dirty = 1;
     }
 
@@ -534,14 +525,6 @@ static void _knob_callback(uint8_t index, uint8_t value) {
         return;
     }
 
-    if (result.master) {
-        eos_sync_master(&g_sync, &g_pattern);
-    }
-
-    if (result.send) {
-        _send_param(result.param, result.value);
-    }
-
     if (result.dirty) {
         g_dirty = 1;
     }
@@ -557,23 +540,9 @@ static void _encoder_callback(uint8_t index, uint8_t value) {
         return;
     }
 
-    if (result.send) {
-        _send_param(result.param, result.value);
-    }
-
     if (result.dirty) {
         g_dirty = 1;
     }
-}
-
-static void _send_param(uint16_t param, uint16_t value) {
-
-    if (value > EOS_PARAM_MAX) {
-        value = EOS_PARAM_MAX;
-    }
-
-    ft_set_module_param(0, (uint16_t)(((uint16_t)g_ui.part << 8) | param),
-                        (int32_t)value);
 }
 
 /*----- End of file --------------------------------------------------*/

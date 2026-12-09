@@ -75,6 +75,8 @@ void eos_publish_init(t_eos_publish *publish,
     shared->control.aftertouch = 0;
     shared->control.tempo_milli = EOS_TEMPO_DEFAULT_MILLI;
     shared->control.control_seq = 0;
+    shared->control.playing = 0;
+    shared->params.seq = 0;
 }
 
 uint32_t eos_publish_pattern(t_eos_publish *publish,
@@ -198,6 +200,54 @@ void eos_publish_gain(t_eos_publish *publish, const uint8_t *gain) {
 
     EOS_BARRIER();
     out->seq = out->seq + 1u;
+}
+
+void eos_publish_params(t_eos_publish *publish, const t_eos_pattern *pattern) {
+
+    volatile t_eos_param_publish *out;
+    uint8_t part;
+    uint16_t param;
+
+    if ((publish == NULL) || (publish->shared == NULL) || (pattern == NULL)) {
+        return;
+    }
+
+    out = &publish->shared->params;
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        for (param = 0; param < EOS_PART_PARAM_COUNT; param++) {
+
+            uint16_t value = pattern->part[part].p[param];
+
+            out->part[part][param] =
+                (value > EOS_PARAM_MAX) ? EOS_PARAM_MAX : value;
+        }
+    }
+
+    for (param = 0; param < EOS_MASTER_PARAM_COUNT; param++) {
+
+        uint16_t value = pattern->master[param];
+
+        out->master[param] = (value > EOS_PARAM_MAX) ? EOS_PARAM_MAX : value;
+    }
+
+    EOS_BARRIER();
+    out->seq = out->seq + 1u;
+}
+
+void eos_publish_playing(t_eos_publish *publish, bool playing) {
+
+    volatile t_eos_control *control;
+
+    if ((publish == NULL) || (publish->shared == NULL)) {
+        return;
+    }
+
+    control = &publish->shared->control;
+    control->playing = playing ? 1u : 0u;
+
+    EOS_BARRIER();
+    control->control_seq = publish->control_seq++;
 }
 
 void eos_publish_seek(t_eos_publish *publish, uint32_t step) {

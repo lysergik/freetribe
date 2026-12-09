@@ -52,6 +52,7 @@ extern "C" {
 /*----- Extern function prototypes -----------------------------------*/
 
 void svc_cpu_task(void);
+void svc_cpu_ready(void);
 
 #ifdef __cplusplus
 }

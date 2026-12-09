@@ -955,7 +955,9 @@ int main(void) {
         g_shared->mods.part[0].slot[0].source = EOS_SRC_MODWHEEL;
         g_shared->mods.part[0].slot[0].dest = EOS_P_OSC1_PITCH;
         g_shared->mods.part[0].slot[0].depth = EOS_MOD_DEPTH_MAX;
+        g_shared->mods.seq = g_shared->mods.seq + 1u;
         g_shared->control.modwheel = 127;
+        g_shared->control.control_seq = g_shared->control.control_seq + 1u;
         g_written = 0;
         start_transport();
         render(5000);
@@ -1278,11 +1280,17 @@ static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
                         uint8_t count) {
 
     static t_eos_dsp_pattern pattern;
+    static uint32_t control_seq;
+    static uint32_t gain_seq;
+    static uint32_t mod_seq;
     uint8_t part;
     uint8_t step;
 
     module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
     memset((void *)g_shared, 0, sizeof(t_eos_shared));
+
+    g_shared->magic = EOS_ACK_MAGIC;
+    g_shared->version = EOS_SHARED_VERSION;
     memset(&pattern, 0, sizeof(pattern));
 
     pattern.tempo_milli = tempo_milli;
@@ -1312,12 +1320,16 @@ static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
 
     g_shared->control.tempo_milli = tempo_milli;
     g_shared->control.gate_mask = gate_mask;
+    g_shared->control.control_seq = ++control_seq;
 
     /* The CPU publishes the scene levels with the pattern; without them the
      * engine is right to treat every part as turned down. */
     for (part = 0; part < EOS_PART_COUNT; part++) {
         g_shared->gain.gain[part] = EOS_GAIN_UNITY;
     }
+
+    g_shared->gain.seq = ++gain_seq;
+    g_shared->mods.seq = ++mod_seq;
 
     module_init();
 
