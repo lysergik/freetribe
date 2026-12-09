@@ -167,6 +167,26 @@ void eos_dsp_cache_part(uint8_t part) {
     p->c_filter = (uint8_t)p->param[EOS_P_FILTER_TYPE];
     p->c_loop = (uint8_t)((p->param[EOS_P_SAMPLE_LOOP] != 0u) ? 1u : 0u);
 
+    p->c_special = 0;
+
+    if ((p->param[EOS_P_OSC1_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x01u;
+    }
+
+    if ((p->param[EOS_P_OSC2_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x02u;
+    }
+
+    if ((p->param[EOS_P_OSC3_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x04u;
+    }
+
     p->c_shape1 = (float)p->param[EOS_P_OSC1_SHAPE] / (float)EOS_PARAM_MAX;
     p->c_fm1 = (float)p->param[EOS_P_OSC1_FM_DEPTH] / (float)EOS_PARAM_MAX;
     p->c_level1 = (float)p->param[EOS_P_OSC1_LEVEL] / (float)EOS_PARAM_MAX;
@@ -176,14 +196,15 @@ void eos_dsp_cache_part(uint8_t part) {
     p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
 
-    p->c_ratio1 = _fm_ratio(p->param[EOS_P_OSC1_FM_RATIO]);
-    p->c_ratio2 = _fm_ratio(p->param[EOS_P_OSC2_FM_RATIO]);
-    p->c_noise1 = _noise_coef(p->param[EOS_P_OSC1_SHAPE],
-                              p->param[EOS_P_OSC1_PITCH]);
-    p->c_noise2 = _noise_coef(p->param[EOS_P_OSC2_SHAPE],
-                              p->param[EOS_P_OSC2_PITCH]);
-    p->c_noise3 = _noise_coef((uint16_t)(EOS_PARAM_MAX / 2),
-                              p->param[EOS_P_OSC3_PITCH]);
+    p->c_ratio[0] = _fm_ratio(p->param[EOS_P_OSC1_FM_RATIO]);
+    p->c_ratio[1] = _fm_ratio(p->param[EOS_P_OSC2_FM_RATIO]);
+    p->c_ratio[2] = 1.0f;
+    p->c_noise[0] = _noise_coef(p->param[EOS_P_OSC1_SHAPE],
+                                p->param[EOS_P_OSC1_PITCH]);
+    p->c_noise[1] = _noise_coef(p->param[EOS_P_OSC2_SHAPE],
+                                p->param[EOS_P_OSC2_PITCH]);
+    p->c_noise[2] = _noise_coef((uint16_t)(EOS_PARAM_MAX / 2),
+                                p->param[EOS_P_OSC3_PITCH]);
 }
 
 float eos_dsp_param_norm(uint8_t part, uint16_t index) {

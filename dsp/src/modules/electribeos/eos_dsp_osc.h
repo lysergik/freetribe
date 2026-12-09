@@ -24,9 +24,14 @@
  *
  * @brief   The per-sample oscillator shapes, compiled into the render unit.
  *
- * `_osc` runs once per oscillator per voice per frame, so it is kept in the
- * same translation unit as the render loop. The table and its setup are in
- * `eos_dsp_osc.c`; this header only holds the shapes and the Karplus read.
+ * `_osc_common` and `_osc_special` run once per oscillator per voice per
+ * frame, so they stay in the same translation unit as the render loop. The
+ * analog, wavetable and phase distortion shapes are the common path; FM,
+ * noise and Karplus need extra state and live in their own function, so the
+ * common path does not keep their registers live.
+ *
+ * The table and its setup are in `eos_dsp_osc.c`; this header holds the
+ * shapes and the Karplus read.
  */
 
 #ifndef EOS_DSP_OSC_H
@@ -77,9 +82,15 @@ static float _sine(float cycles) {
     return g_sine[index] + ((g_sine[index + 1u] - g_sine[index]) * frac);
 }
 
-static float _osc(uint8_t type, float phase, float shape, float fm_phase,
-                  float fm_depth, float fm_ratio, float noise_coef,
-                  t_voice *voice, uint8_t part) {
+/**
+ * @brief   The shapes that need nothing but a phase and a shape control.
+ *
+ * FM, noise and Karplus are in `_osc_special`; this function stays small so
+ * a part on an analog or wavetable oscillator pays as little as it did
+ * before the special models grew their controls.
+ */
+static inline __attribute__((always_inline)) float
+_osc_common(uint8_t type, float phase, float shape) {
 
     float value = 0.0f;
     float sine;
@@ -105,19 +116,44 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
                 (_sine(3.0f * phase) * shape);
         break;
 
-    case EOS_OSC_FM:
-        /* The phase offset is in cycles, so the radians of a classic FM
-         * index are divided by two pi rather than multiplied back. */
-        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
-                              0.15915494f));
-        break;
-
     case EOS_OSC_PHASE_DIST:
         /* The phase is bent inside each cycle, so the note keeps its pitch
          * and the waveform gets sharper. Scaling the phase by a factor, as
          * this did, multiplies the frequency instead: half depth played the
          * note a twelfth up. */
         value = _sine(phase + (0.9f * shape * phase * (1.0f - phase)));
+        break;
+
+    case EOS_OSC_SAMPLE:
+        /* Played once per frame from the render loop, so the position
+         * advances once. */
+    default:
+        value = 0.0f;
+        break;
+    }
+
+    return value;
+}
+
+/**
+ * @brief   FM, noise and Karplus, which keep state or take a ratio.
+ *
+ * `slot` picks the cached FM ratio and noise colour; the part holds them.
+ */
+static float _osc_special(uint8_t type, float phase, float shape,
+                          float fm_phase, float fm_depth, uint8_t slot,
+                          t_voice *voice, uint8_t part) {
+
+    float value = 0.0f;
+
+    switch (type) {
+
+    case EOS_OSC_FM:
+        /* The phase offset is in cycles, so the radians of a classic FM
+         * index are divided by two pi rather than multiplied back. */
+        value = _sine(phase + ((fm_depth *
+                                _sine(fm_phase * g_part[part].c_ratio[slot])) *
+                               0.15915494f));
         break;
 
     case EOS_OSC_NOISE:
@@ -130,20 +166,18 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         voice->noise ^= voice->noise << 5;
 
         value = ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
-        voice->noise_lp += noise_coef * (value - voice->noise_lp);
+        voice->noise_lp +=
+            g_part[part].c_noise[slot] * (value - voice->noise_lp);
         value = voice->noise_lp;
-        break;
-
-    case EOS_OSC_SAMPLE:
-        /* Played once per frame from the render loop, so the position
-         * advances once. */
-        value = 0.0f;
         break;
 
     case EOS_OSC_KARPLUS: {
 
         uint16_t len;
         uint16_t pos = voice->karplus_pos;
+        float frac;
+        float first;
+        float second;
 
         /* A glide walks the loop length, which moves the pitch, and stops on
          * the target. It only moves while a slide is sounding. */
@@ -165,11 +199,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         }
 
         len = voice->karplus_len;
-        float frac = voice->karplus_frac;
-        float first;
-        float second;
-
-        (void)part;
+        frac = voice->karplus_frac;
 
         /* Karplus-Strong: averaging two neighbouring taps damps the top of
          * the string as the wave travels, so the pluck darkens and settles
@@ -208,7 +238,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         break;
     }
 
-    (void)part;
+    (void)shape;
 
     return value;
 }

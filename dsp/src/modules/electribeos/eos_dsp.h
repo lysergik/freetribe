@@ -138,6 +138,7 @@ typedef struct {
     uint8_t c_osc3;    ///< Oscillator 3 type.
     uint8_t c_filter;  ///< Filter model.
     uint8_t c_loop;    ///< Sampler loops rather than a one shot.
+    uint8_t c_special; ///< Bit per slot: FM, noise or Karplus on that slot.
     float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
     float c_fm1;
     float c_level1;
@@ -146,11 +147,8 @@ typedef struct {
     float c_level2;
     float c_level3;
     float c_pan;
-    float c_ratio1;   ///< FM ratio for oscillator 1, 1.0 at the centre.
-    float c_ratio2;   ///< FM ratio for oscillator 2.
-    float c_noise1;   ///< Noise colour coefficient per oscillator slot.
-    float c_noise2;
-    float c_noise3;
+    float c_ratio[3]; ///< FM ratio per slot, 1.0 at the centre.
+    float c_noise[3]; ///< Noise colour coefficient per slot.
 } t_part;
 
 /*----- Extern variable definitions ----------------------------------*/

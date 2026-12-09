@@ -622,15 +622,17 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   three modes, the noise colour, Karplus pitch and detune, and the Karplus
   slide. All 197 render checks and all 1508 host checks pass.
 
-  The cost rose and is recorded: the default patch is 1,894,602
-  instructions at 32 voices against 1,787,803 before, and 1,049,836 at 14
-  voices against 1,000,490. The ladder and sampler patch is 2,088,030 at 32
-  and 1,136,175 at 14, against 1,085,139 at 14 before. The default patch
-  still fits the 1.07 million cycle block at the 14 voice planning cap, by
-  about 20 thousand instructions; the ladder and sampler patch was already
-  over the block at that cap before this change. The increase is in the
-  render loop, not in a new per sample library call. Nothing here has run
-  on target, and no cross toolchain is on this machine.
+  The cost was recovered: the default patch is 1,787,707 instructions at 32
+  voices against 1,787,803 before, and 1,002,782 at 14 voices against
+  1,000,490. The ladder and sampler patch is 1,907,193 at 32 and 1,056,900
+  at 14, against 1,085,139 at 14 before. Both patches fit the 1.07 million
+  cycle block at the 14 voice planning cap. The first cut of this item cost
+  1,894,602 at 32 voices because the extra arguments and the larger
+  oscillator frame made the render loop keep more values across each call.
+  Splitting the analog, wavetable and phase distortion shapes from FM, noise
+  and Karplus, and inlining the common shape call, is what took the cost
+  back. Nothing here has run on target, and no cross toolchain is on this
+  machine.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only

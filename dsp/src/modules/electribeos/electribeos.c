@@ -278,22 +278,40 @@ static void _render(float *left, float *right) {
         /* The FM ratio scales the modulator phase before the call, and the
          * noise colour is one coefficient per part: neither adds a
          * parameter to a call made three times per voice per frame. */
-        sample += _osc(type1, voice->phase1, g_part[part].c_shape1,
-                       voice->phase2, g_part[part].c_fm1,
-                       g_part[part].c_ratio1, g_part[part].c_noise1,
-                       voice, part) *
-                  g_part[part].c_level1;
+        /* The common shapes take a phase and a shape; the special models
+         * take the extra state they need. A part on an analog oscillator
+         * stays on the short call. */
+        if ((g_part[part].c_special & 0x01u) != 0u) {
+            sample += _osc_special(type1, voice->phase1,
+                                   g_part[part].c_shape1, voice->phase2,
+                                   g_part[part].c_fm1, 0, voice, part) *
+                      g_part[part].c_level1;
+        } else {
+            sample += _osc_common(type1, voice->phase1,
+                                  g_part[part].c_shape1) *
+                      g_part[part].c_level1;
+        }
 
-        sample += _osc(type2, voice->phase2, g_part[part].c_shape2,
-                       voice->phase1, g_part[part].c_fm2,
-                       g_part[part].c_ratio2, g_part[part].c_noise2,
-                       voice, part) *
-                  g_part[part].c_level2;
+        if ((g_part[part].c_special & 0x02u) != 0u) {
+            sample += _osc_special(type2, voice->phase2,
+                                   g_part[part].c_shape2, voice->phase1,
+                                   g_part[part].c_fm2, 1, voice, part) *
+                      g_part[part].c_level2;
+        } else {
+            sample += _osc_common(type2, voice->phase2,
+                                  g_part[part].c_shape2) *
+                      g_part[part].c_level2;
+        }
 
         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
-        sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f,
-                       1.0f, g_part[part].c_noise3, voice, part) *
-                  g_part[part].c_level3;
+        if ((g_part[part].c_special & 0x04u) != 0u) {
+            sample += _osc_special(type3, voice->phase3, 0.5f,
+                                   voice->phase1, 0.0f, 2, voice, part) *
+                      g_part[part].c_level3;
+        } else {
+            sample += _osc_common(type3, voice->phase3, 0.5f) *
+                      g_part[part].c_level3;
+        }
 
         /* The glide factor starts at the previous note's ratio: below 1 for
          * a slide up, above 1 for a slide down, so it has to walk towards 1

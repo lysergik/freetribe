@@ -479,17 +479,15 @@ after it rather than with the loop's first frame.
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
-is 1.07 million cycles. The default patch asks for 1.89 million
-instructions at 32 voices, so it is 1.8 times over budget, and the ladder and
-sampler patch asks for 2.09 million, which is 2.0 times. Both are before the
-floating point: 16.8% of the default block is float on a core with no FPU,
+is 1.07 million cycles. The default patch asks for 1.79 million
+instructions at 32 voices, so it is 1.7 times over budget, and the ladder and
+sampler patch asks for 1.91 million, which is 1.8 times. Both are before the
+floating point: 17.8% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
-At 14 voices, the planning cap, the default patch is 1,049,836 instructions
-and fits the block with about 20 thousand to spare. The ladder and sampler
-patch is 1,136,175 and does not, as it did not before the oscillator controls
-(1,085,139 at the same count). Fourteen is the number to plan against, and
-the next thing that moves
+At 14 voices, the planning cap, the default patch is 1,002,782 instructions
+and the ladder and sampler patch is 1,056,900; both fit the block. Fourteen
+is the number to plan against, and the next thing that moves
 it is the fixed point envelopes rather than either of the two costs that
 used to dominate a patch. That model flatters the engine, because it prices a float
 multiply the same as an integer one: at even five cycles a float operation
