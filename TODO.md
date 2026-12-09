@@ -127,20 +127,33 @@ instructions a frame to 46, and what is left is mostly the call to
 `eos_sample_head_next` and the interpolation itself, not arithmetic worth
 converting.
 
-Done when the instruction count at 32 voices is under the 1.07 million cycle
-budget in the document's model, with the render tests still passing at the
-same pitch and envelope shapes.
+Done when a target measurement shows the fixed point stages pay for
+themselves, with the render tests still passing at the same pitch and
+envelope shapes. The 1.07 million host count is a proxy; no fixed point
+stage has met it.
 
-**Isolated, measured, and blocked on target.** Q31 envelopes and the Q12
-filter state pass the 168 render checks, but neither stage pays on the host
-at 32 voices. Baseline, five runs: 1,787,715..1,788,035, median 1,787,853.
-Filter only (`experiment/item4-filter`): 2,054,207..2,054,277, median
-2,054,228; float 298,018 against 314,210 (item 5 profile). Envelopes only
-(`experiment/item4-envelope`): 1,797,767..1,798,253, median 1,797,946; float
-318,946. The combined variant (`experiment/item4-fixed`) is 2,064,234. Both
-stages raise the host count, so neither lands. At 5 cycles per float
-operation the target break-even is about 16.5 cycles per float operation;
-the target cost is unmeasured. Item 4 is blocked on a target measurement.
+**Isolated and measured.** Q31 envelopes and the Q12 filter state pass the
+168 render checks, but neither stage pays on the host at 32 voices. Five
+runs each:
+
+| Variant | 32 voice runs | Median | Float |
+| --- | --- | --- | --- |
+| Baseline | 1,787,715..1,788,035 | 1,787,853 | 314,210 |
+| Q12 filter only | 2,054,207..2,054,277 | 2,054,228 | 298,018 |
+| Q31 envelopes only | 1,797,767..1,798,253 | 1,797,946 | 318,946 |
+| Combined | 2,064,186..2,064,335 | 2,064,234 | 302,754 |
+
+Float counts are single profiles: baseline at 1,787,897, filter at
+2,054,263, envelopes at 1,798,070, combined at 2,064,316.
+
+The filter is the only target candidate: it removes 16,192 float
+operations, so at 5 cycles per float operation the break-even is about
+16.5 cycles per float operation. The envelopes are rejected: they raise
+both the host count and the float count. The combined variant is not a
+candidate. The closed filter RMS moved to 0.00116 against the 0.00379 test
+bound, so the response is not identical. Item 4 is blocked on a target
+measurement of `experiment/item4-filter`; `experiment/item4-envelope` and
+`experiment/item4-fixed` are kept for reference.
 
 ## 5. Table the last control rate library calls — done
 
