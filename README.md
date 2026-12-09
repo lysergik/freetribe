@@ -104,7 +104,7 @@ kernel carries the DSP image inside it.
 **Host tests** need nothing but a C compiler:
 
 ```sh
-make -C test            # 1034 checks: sequencer, editor, formats, storage
+make -C test            # 1036 checks: sequencer, editor, formats, storage
 make -C test dsp        # 167 checks: the sound engine, rendered on the host
 make -C test sanitize   # both suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
@@ -128,6 +128,8 @@ plucked string to a hundredth of a sample. Everything runs on every push.
   coverage, progress and every bug the tests have caught
 * [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
   every knob, button and layer, and the order they are laid out in
+* [usermanual.md](usermanual.md) - the product manual: every screen, every
+  input, the sound engine, the sequencer, samples and the workflows
 * [TODO.md](TODO.md) - release gates and ordered work
 * [AGENTS.md](AGENTS.md) - the rules and commands for working on the code,
   human or otherwise

@@ -17,6 +17,8 @@ evidence, because nothing in this repository has run on an Electribe 2.
 - [ ] A pattern saves, loads and survives a power cycle on the card.
 - [ ] A WAV imports and plays.
 - [ ] MIDI notes arrive from a controller.
+- [ ] A melody is recorded from the pads and plays back on the selected
+      part.
 
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
@@ -306,6 +308,172 @@ and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
 
 ## 21. Keep the documents true
 
-Every increment ends with `README.md`, `ELECTRIBEOS.md` and
-`ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
-measurement in this repository, and every assumption labelled as one.
+Every increment ends with `README.md`, `ELECTRIBEOS.md`,
+`ELECTRIBEOS-CONTROLS.md` and `usermanual.md` matching the code, every
+number traceable to a measurement in this repository, and every assumption
+labelled as one.
+
+---
+
+## Product gap register from the user manual
+
+`usermanual.md` is the design contract for the whole instrument. Writing it
+exposed these gaps. They are numbered `M1` to `M24`, and the manual uses the
+same numbers. This is the product backlog, not the release order above;
+the manual's first fix order is `M3`, `M1`, `M2`, `M12`, `M11`.
+
+- [ ] **M1 Live record and note entry.** `RECORD` only sets a flag and an
+  LED (`eos_ui.c:817-819`, `electribeos.c:322`). Every step is fixed to note
+  60, velocity 100 and gate 200 (`eos_ui.c:951-963`). Done when
+  `RECORD` + `PLAY` writes pad notes at the nearest step with the pad's
+  velocity, and a step's note can be changed without retyping the pattern.
+
+- [ ] **M2 Step detail, focus and lock feedback.** The model stores note,
+  velocity, gate, probability, ratchet, micro timing and tie
+  (`eos_seq.h:42-63`), but the UI has no screen for them and no visible
+  focus. A knob writes a lock whenever a step is focused, even with
+  `RECORD` off (`eos_ui.c:196-280`). Done when the detail screen edits all
+  eight fields, the focused step is visible, and the display says `LOCK
+  EDIT` while that step takes a lock.
+
+- [ ] **M3 Screen framework.** The paint function has three screens
+  (`electribeos.c:336-383`): the scene name, the scene name editor and the
+  performance controls. Save, load, sample and tap results go to the serial
+  console (`electribeos.c:448`, `:700-720`). Done when there is a status
+  row, a parameter overlay, a dialog stack and panel error messages, with
+  host tests for the exact text.
+
+- [ ] **M4 Part editor entry and page map.** `ENTER` copies the part
+  (`eos_ui.c:785-790`); the editor is reached with `KEYBOARD`. Page 1 in the
+  code does not follow the printed knob labels (`eos_ui.c:64-115`). Done
+  when `ENTER` opens the part, page 1 matches the labels, the display names
+  every knob, `SHIFT` + `PART_PREV` renames it, `SHIFT` + `PART_ERASE`
+  initialises it, and page, rename and init tests exist.
+
+- [ ] **M5 Encoder roles.** `OSC` changes only OSC1 type modulo 8, `FILTER`
+  changes cutoff, `MOD` changes OSC2 detune, and `MAIN` and `INSERT` do
+  nothing (`electribeos.c:568-590`). Encoder LEDs are never set. Done when
+  the five encoders do what section 2.2 says and the moved encoder lights.
+
+- [ ] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
+  are stored but never read; the noise oscillator ignores pitch and shape;
+  Karplus ignores pitch, detune and glide; `WAVE` has no table selection
+  (`electribeos.c:1140-1246`). Done when each control in chapter 5 changes
+  the output, and the cost table still fits the 1.07 million cycle budget.
+
+- [ ] **M7 Filter models.** All seven models are output variants of one
+  state variable core, `DRIVE` and `KEYTRACK` are never read, and only
+  `LPF`, `HPF` and `BPF` have keys (`electribeos.c:1248-1331`). Done when
+  all seven are selectable and drive, keytrack and the ladder and comb
+  characters are measured.
+
+- [ ] **M8 LFO type, depth, sync and retrigger.** LFO1 is always a sine and
+  LFO2 always a triangle; type and depth are ignored (`electribeos.c:554-622`).
+  A second LFO implementation in `eos_engine.c:700-760` is dead. Done when
+  all six shapes, depth, tempo sync, retrigger and fade work, and the dead
+  implementation is removed.
+
+- [ ] **M9 Matrix editor and destinations.** Only cutoff, OSC1 pitch and
+  amp level are applied; `PITCH EG` is never filled into the source array,
+  and there is no editor (`electribeos.c:554-640`). Done when eight slots
+  can be edited, the table in section 8.2 reaches the DSP, and one test per
+  destination shows the change.
+
+- [ ] **M10 Effect split, labels and parameters.** The insert path silently
+  passes time based effects (`eos_fx_engine.c:365-370`); several A, B and C
+  labels do not match the DSP; `MFX SEND` is never read. Done when inserts
+  offer only the six shaping effects, every label in section 9.2 has an
+  effect, the per part send works, and delay times sync to tempo.
+
+- [ ] **M11 Sample manager.** Import is hidden on `SHIFT` + `WRITE`, only
+  OSC1 can play a sample, the registry update stops every sample voice, and
+  loop modes and loop points are incomplete (`electribeos.c:600-760`,
+  `eos_sample_bank.c`). Done when the manager in chapter 13 imports,
+  auditions, trims, assigns and deletes samples, and a missing WAV is a
+  visible error.
+
+- [ ] **M12 Pattern browser and storage commands.** Occupancy is not shown,
+  `WRITE` from `PERFORM` overwrites the last browsed slot (slot 1 at boot),
+  load failure is silent, `erase` has no caller, and slots 250 to 255 can
+  enter a chain (`eos_ui.c:1044-1052`, `electribeos.c:443-478`). Boot does
+  not load a pattern. A corrupt file used to reset the live pattern to
+  defaults; `eos_storage_load_pattern` now parses into a scratch copy and
+  swaps only on success. Done when the browser shows occupancy, every
+  command in section 11.2 works with a confirmation, errors are on the
+  panel, boot loads pattern 1 or the last pattern, the slot range is
+  clamped, and a corrupt load test pins the live pattern.
+
+- [ ] **M13 Scene solo, trim and fade.** Solo and trim are stored but never
+  applied; the fade is fixed at four steps; the manual says 8 scenes while
+  `ELECTRIBEOS-CONTROLS.md` says 16 (`eos_scene.c`, `electribeos.c:175-207`).
+  Done when solo and trim edit and sound, the fade time is adjustable, and
+  every document says 8.
+
+- [ ] **M14 Tempo, swing, metronome and count in.** There is no BPM display
+  or numeric entry, tap accepts 3 seconds while the constant says 2, swing
+  defaults to 50 and delays every odd step, and there is no metronome or
+  count in (`eos_ui.c:38-43`, `eos_seq.c:296-299`). Done when tempo is visible
+  and settable, swing defaults to straight, and the metronome and count in
+  are audible with a measured latency.
+
+- [ ] **M15 MIDI, USB and settings.** There is no MIDI clock, no channel
+  editor, no program change handler, no settings file, and `svc_usb.c` is
+  stubs (`svc_usb.c:69-85`). Done when chapter 14 works and settings survive
+  a power cycle.
+
+- [ ] **M16 Chain ownership and dirty handling.** The chain lives inside
+  each pattern, so loading the next pattern replaces it; a chain load can
+  discard unsaved work; entries 250 to 255 are allowed
+  (`eos_chain.c:60-105`, `eos_ui.c:194-205`). Done when a set owns its
+  chain, a dirty load asks first, and the slot range is clamped.
+
+- [ ] **M17 Touch strip and performance controls.** `XY_PAD_EVENT` is never
+  registered, pad velocity is not shaped, and `CHORD` and `GATE_ARP` have
+  no LED (`electribeos.c:165-168`, `eos_ui.c`). Done when the strip controls
+  mod depth and speed, the velocity curve works, and both buttons show their
+  state.
+
+- [ ] **M18 Voice and audio correctness.** Amp release is always 100 ms,
+  `MONO` and `LEGATO` are identical, glide works only on slide steps, pan
+  centre is -6 dB, the master bus is scaled by 0.25 and hard clipped, and
+  the table defaults differ from the DSP defaults (`electribeos.c:1064-1073`,
+  `eos_param.c`). Done when each behaviour matches the manual and is
+  measured.
+
+- [ ] **M19 Sequencer data limits.** The lock ring holds 64 entries but a
+  step can need 128, negative micro timing is clamped to zero, part length
+  only grows, and probability, ratchet and tie have no input
+  (`eos_lock.c:151-158`, `eos_seq.c:301-318`, `eos_ui.c:959-963`). Done when
+  the limits match section 10, negative micro plays early, and length can
+  shrink.
+
+- [ ] **M20 Dead code and file splits.** `eos_engine.c` is a second
+  sequencer, voice pool and LFO implementation with a song bug; nothing
+  calls it. The DSP engine is 1,643 lines, the ARM app 776 and `test_eos.c`
+  3,985. Done when the duplicate is gone, the suite is split (item 17), the
+  DSP engine is split (item 18), the ARM app is split (item 19), and the
+  check counts and instruction counts hold.
+
+- [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
+  visible unsaved mark, and no auto save; a chord load can discard work
+  without a sign. Done when the status row shows dirty, `SHIFT` + `EXIT`
+  reverts the last edit or the manual says there is no undo, and a power
+  loss loses at most the current pattern.
+
+- [ ] **M22 Self contained pattern and sample export.** A pattern stores
+  sample slot numbers, not samples; `.eosproj` is defined but unused;
+  copying a pattern to another card without the WAVs loses its sound
+  (`eos_patch.h:53`). Done when a collect command copies the referenced
+  WAVs and the card can be moved without surprises.
+
+- [ ] **M23 Host tests for screens and workflows.** The UI tests cover the
+  layer state, not the text, the dialogs or the sample manager. Done when
+  every mockup in the manual has a text test, every workflow in section 16
+  has a host test, and the display renderer is checked against the 18 by 6
+  grid.
+
+- [ ] **M24 Missing instrument models.** The engine type enum has `DRUM`
+  but no drum model, and there is no unison or supersaw option
+  (`eos_patch.h`). Done when a drum part and a unison stack are selectable,
+  or the manual says why they are out of scope for the target budget.
+

@@ -1331,6 +1331,19 @@ static void test_storage(void) {
     check((loaded.pattern[3].steps[5].flags & EOS_STEP_ACTIVE) != 0,
           "step survives", __LINE__);
 
+    /* A corrupt file must leave the live pattern alone, not reset it. */
+    {
+        static t_eos_pattern untouched;
+
+        memcpy(&untouched, &loaded, sizeof(untouched));
+        g_ram[7].data[20] ^= 0xff;
+        check(eos_storage_load_pattern(&storage, 0, 7, &loaded) != 0,
+              "corrupt load refused", __LINE__);
+        check(memcmp(&loaded, &untouched, sizeof(loaded)) == 0,
+              "corrupt load leaves pattern", __LINE__);
+        g_ram[7].data[20] ^= 0xff;
+    }
+
     check(!eos_storage_has_pattern(&storage, 0, 6), "empty slot empty", __LINE__);
     check(eos_storage_load_pattern(&storage, 0, 6, &loaded) < 0,
           "missing slot refused", __LINE__);

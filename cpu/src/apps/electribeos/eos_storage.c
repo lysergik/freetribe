@@ -261,6 +261,9 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
 int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot, t_eos_pattern *pattern) {
 
+    /* Parse into a scratch copy, so a bad file cannot replace the live
+     * pattern with defaults. The filesystem lock serialises loaders. */
+    static t_eos_pattern scratch;
     t_file_stream stream;
     char path[EOS_STORAGE_PATH_LEN];
     int result;
@@ -281,7 +284,7 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
         return EOS_STORAGE_E_OPEN;
     }
 
-    result = eos_patch_read(pattern, _stream_read, &stream);
+    result = eos_patch_read(&scratch, _stream_read, &stream);
 
     if (storage->close(stream.file) != 0) {
         result = EOS_STORAGE_E_CLOSE;
@@ -291,7 +294,13 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
         return EOS_STORAGE_E_IO;
     }
 
-    return result;
+    if (result != 0) {
+        return result;
+    }
+
+    *pattern = scratch;
+
+    return EOS_STORAGE_OK;
 }
 
 bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,

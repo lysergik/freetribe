@@ -183,9 +183,9 @@ asserts, so no sound needs a menu to reach.
 
 ### Mute scenes
 
-Scenes are 16 pre-made gate masks per pattern (`t_eos_scene`).
-`SHIFT` + `PART_MUTE` cycles scene 0..7; each scene stores mute, solo and
-per-part trim. Crossfading between scenes is a 40-byte control write, so
+Scenes are 8 pre-made gate masks per pattern (`t_eos_scene`).
+`BAR_0..3` selects scenes 1..4, `SHIFT` + bar selects 5..8; each scene
+stores mute, solo and per-part trim. Crossfading between scenes is a 40-byte control write, so
 mute edits never disturb the DSP's pattern buffer.
 
 With `PART_MUTE` armed the pads edit the scene, so `ENTER` copies the
