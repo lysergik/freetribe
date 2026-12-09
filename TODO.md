@@ -131,6 +131,15 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
+**First attempt, not kept.** Q31 amp, filter and pitch envelopes and a Q12
+filter state passed all 168 render checks, but the 32 voice host count rose
+from 1,787,807 to 2,045,403 instructions (median of five runs,
+2,045,262..2,045,528) and float instructions fell only from 314,210 to
+298,562. The extra integer branches and conversions cost more on the host
+proxy than the float operations they replace. The code is reverted; the
+target cost is unmeasured. A different fixed point layout, or a target
+measurement, is needed before this can land.
+
 ## 5. Table the last control rate library calls — done
 
 128 library calls a block remained at idle. `_apply_cutoff`
