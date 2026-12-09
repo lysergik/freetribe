@@ -247,7 +247,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1403 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1508 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -633,8 +633,10 @@ Verified on host:
   dialog stack, a held button, the toast timeout, the parameter and utility
   pages, and a 128 by 64 hash for each screen plus the dialog and toast; 65
   panel checks cover the layer mapping, the stack walk, held keys and the
-  modal dialog. The pattern browser occupancy, utility values and sample
-  header are placeholders
+  modal dialog; 105 action checks run the real part, master, lock, step-detail
+  and performance knob routes, the three encoders and their exact overlays,
+  every save and load result, and every sample import result. The pattern
+  browser occupancy, utility values and sample header are placeholders
 * modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
   knob 2 to aftertouch; the values are clamped, published in the control
   block and read back as `Mod Whl` and `Aftertch` matrix sources. The key
@@ -697,6 +699,7 @@ linking or behaviour:
 * `cpu/src/apps/electribeos/electribeos.c` — boot sequence, run loop and publishing
 * `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display
 * `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena
+* `cpu/src/apps/electribeos/eos_panel_actions.c` — knob, storage and sample routes, host-tested
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
 scene and mute edits all go through `eos_ui`, and the app lights the pads

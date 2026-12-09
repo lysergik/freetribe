@@ -502,9 +502,12 @@ checks for the primitives, the stack, the status row, the knob overlay, a
 dialog stack, the toast timeout, every parameter and utility page, the note
 labels, and a 128 by 64 hash for each of the nine screen kinds plus the
 dialog and toast. `test_panel.c` adds 65 checks for the layer mapping, the
-stack walk, held keys, the modal dialog and clearing a dialog stack. The host
-suite is 1342 checks (1055 + 287), the render checks are still 168, and the
-full suite passes.
+stack walk, held keys, the modal dialog and clearing a dialog stack.
+`test_actions.c` adds 105 checks for the real panel routes: the part, master,
+lock, step-detail and performance knob paths, the three encoders and their
+exact overlays, every save and load result, and every sample import result.
+The host suite is 1447 checks (1055 + 392), the render checks are still 168,
+and the full suite passes.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
@@ -581,8 +584,9 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   stack refuses another prompt and PERFORM clears the stack.
   Save and load failures, and sample import failures, open a dialog with
   exact text; success and tap use a toast. `test_screen.c` adds status,
-  overlay, stack and error checks, and `test_panel.c` clears a stacked
-  dialog. Nothing here has run on the panel.
+  overlay, stack and error checks, `test_panel.c` clears a stacked dialog,
+  and `test_actions.c` runs the real knob, storage and sample routes.
+  Nothing here has run on the panel.
 
 - [ ] **M4 Part editor entry and page map.** `ENTER` copies the part
   (`eos_ui.c:785-790`); the editor is reached with `KEYBOARD`. Page 1 in the
