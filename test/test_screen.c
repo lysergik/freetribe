@@ -1,0 +1,244 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    test_screen.c
+ *
+ * @brief   The pixel layer, the screen stack and the 128 by 64 drawings.
+ */
+
+/*----- Includes -----------------------------------------------------*/
+
+#include "test_host.h"
+
+#include "eos_gfx.h"
+#include "eos_screen.h"
+
+/*----- Static variable definitions ----------------------------------*/
+
+static t_eos_gfx g_gfx;
+static t_eos_pattern g_pattern;
+static t_eos_ui g_ui;
+static t_eos_screen g_screen;
+static t_eos_screen_status g_status;
+
+static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
+    0xd068863au, 0xc6735acau, 0x22e427a6u, 0x04a038dfu,
+    0xa20938a7u, 0xdd85a882u, 0x1b81818cu, 0x41f16239u};
+
+static const uint32_t g_dialog_hash = 0xfa9039c7u;
+static const uint32_t g_toast_hash = 0xb3098cc9u;
+
+/*----- Static function prototypes -----------------------------------*/
+
+static uint32_t _hash(const t_eos_gfx *gfx);
+static void _setup(void);
+static void _draw(uint8_t kind);
+
+/*----- Extern function implementations ------------------------------*/
+
+void run_screen(void) {
+
+    uint8_t kind;
+
+    _setup();
+
+    /* Pixels clip, and a clear sets every bit. */
+    eos_gfx_clear(&g_gfx, false);
+    check(!eos_gfx_get(&g_gfx, 0, 0), "a clear buffer is dark", __LINE__);
+    eos_gfx_pixel(&g_gfx, 0, 0, true);
+    check(eos_gfx_get(&g_gfx, 0, 0), "a pixel is set", __LINE__);
+    eos_gfx_pixel(&g_gfx, -1, 0, true);
+    eos_gfx_pixel(&g_gfx, EOS_GFX_WIDTH, 0, true);
+    eos_gfx_pixel(&g_gfx, 0, EOS_GFX_HEIGHT, true);
+    check(!eos_gfx_get(&g_gfx, 0, 1), "outside pixels are clipped", __LINE__);
+    eos_gfx_clear(&g_gfx, true);
+    check(eos_gfx_get(&g_gfx, 127, 63), "a lit clear fills the panel",
+          __LINE__);
+    eos_gfx_pixel(&g_gfx, 127, 63, false);
+    check(!eos_gfx_get(&g_gfx, 127, 63), "the last pixel clears", __LINE__);
+
+    /* Shapes. */
+    eos_gfx_clear(&g_gfx, false);
+    eos_gfx_line(&g_gfx, 0, 0, 10, 0, true);
+    check(eos_gfx_get(&g_gfx, 5, 0), "a line draws its middle", __LINE__);
+    eos_gfx_box(&g_gfx, 2, 2, 5, 4, true);
+    check(eos_gfx_get(&g_gfx, 2, 2), "a box draws a corner", __LINE__);
+    check(eos_gfx_get(&g_gfx, 6, 5), "a box draws the far corner", __LINE__);
+    check(!eos_gfx_get(&g_gfx, 4, 4), "a box leaves its middle dark",
+          __LINE__);
+    eos_gfx_fill(&g_gfx, 3, 3, 2, 2, true);
+    check(eos_gfx_get(&g_gfx, 4, 4), "a fill covers its area", __LINE__);
+    eos_gfx_invert(&g_gfx, 3, 3, 2, 2);
+    check(!eos_gfx_get(&g_gfx, 4, 4), "an invert flips the area", __LINE__);
+
+    /* Bitmaps and text. */
+    {
+        static const uint8_t icon[8] = {0x81, 0x42, 0x24, 0x18,
+                                        0x18, 0x24, 0x42, 0x81};
+
+        eos_gfx_clear(&g_gfx, false);
+        eos_gfx_bitmap(&g_gfx, 10, 10, icon, 8, 8);
+        check(eos_gfx_get(&g_gfx, 10, 10), "a bitmap draws its first bit",
+              __LINE__);
+        check(eos_gfx_get(&g_gfx, 17, 10), "a bitmap draws its last bit",
+              __LINE__);
+        check(!eos_gfx_get(&g_gfx, 12, 10), "a bitmap keeps a zero bit dark",
+              __LINE__);
+    }
+
+    eos_gfx_clear(&g_gfx, false);
+    eos_gfx_text(&g_gfx, 0, 0, "A", 1);
+    check(eos_gfx_get(&g_gfx, 1, 0), "the A starts at its top middle",
+          __LINE__);
+    check(eos_gfx_get(&g_gfx, 0, 4), "the A has its left foot", __LINE__);
+    check(eos_gfx_text_width("AB", 1) == 8, "two letters are eight pixels",
+          __LINE__);
+    check(eos_gfx_text_width("AB", 2) == 14, "two large letters are fourteen",
+          __LINE__);
+
+    eos_gfx_clear(&g_gfx, true);
+    eos_gfx_text_inv(&g_gfx, 0, 0, "A", 1);
+    check(!eos_gfx_get(&g_gfx, 1, 0), "inverted text is dark on a lit bar",
+          __LINE__);
+
+    /* The stack backs out one level at a time. */
+    eos_screen_init(&g_screen);
+    check(g_screen.kind == EOS_SCREEN_HOME, "the shell starts at home",
+          __LINE__);
+    eos_screen_open(&g_screen, EOS_SCREEN_PARAM);
+    check(g_screen.kind == EOS_SCREEN_PARAM, "a screen opens", __LINE__);
+    check(eos_screen_back(&g_screen), "back leaves the screen", __LINE__);
+    check(g_screen.kind == EOS_SCREEN_HOME, "back returns home", __LINE__);
+    check(!eos_screen_back(&g_screen), "home has nowhere to back out to",
+          __LINE__);
+
+    /* A dialog takes ENTER or EXIT, and a held button acts once. */
+    eos_screen_open(&g_screen, EOS_SCREEN_PARAM);
+    eos_screen_dialog(&g_screen, "OVERWRITE PATTERN", "SLOT A05 IS USED");
+    check(g_screen.dialog_open, "a dialog opens", __LINE__);
+    check(eos_screen_button(&g_screen, EOS_BTN_EXIT, true),
+          "EXIT reaches the dialog", __LINE__);
+    check(!g_screen.dialog_open, "EXIT closes the dialog", __LINE__);
+    check(!eos_screen_button(&g_screen, EOS_BTN_EXIT, true),
+          "a held EXIT does not act twice", __LINE__);
+    check(g_screen.kind == EOS_SCREEN_PARAM,
+          "the held EXIT did not back out", __LINE__);
+    check(!eos_screen_button(&g_screen, EOS_BTN_EXIT, false),
+          "releasing a button is not an action", __LINE__);
+    check(eos_screen_button(&g_screen, EOS_BTN_EXIT, true),
+          "a fresh EXIT backs out", __LINE__);
+    check(g_screen.kind == EOS_SCREEN_HOME, "the fresh EXIT returned home",
+          __LINE__);
+
+    eos_screen_dialog(&g_screen, "CLEAR PATTERN", "ENTER YES EXIT NO");
+    check(eos_screen_button(&g_screen, EOS_BTN_ENTER, true),
+          "ENTER answers the dialog", __LINE__);
+    check(!g_screen.dialog_open, "the answer closes the dialog", __LINE__);
+    check(!eos_screen_button(&g_screen, EOS_BTN_ENTER, false),
+          "releasing ENTER is not an action", __LINE__);
+
+    /* Every screen draws, and each drawing has a stable 128 by 64 hash. */
+    for (kind = 0; kind < EOS_SCREEN_COUNT; kind++) {
+        _draw(kind);
+        check(_hash(&g_gfx) == g_hashes[kind],
+              "the screen matches its 128 by 64 reference", __LINE__);
+    }
+
+    /* The dialog and toast sit over the screen. */
+    _draw(EOS_SCREEN_HOME);
+    eos_screen_dialog(&g_screen, "OVERWRITE PATTERN", "SLOT A05 IS USED");
+    eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
+    check(_hash(&g_gfx) == g_dialog_hash,
+          "the dialog matches its 128 by 64 reference", __LINE__);
+    check(eos_gfx_get(&g_gfx, 8, 12), "the dialog has a border", __LINE__);
+    check(eos_gfx_get(&g_gfx, 9, 13), "the dialog title bar is inverted",
+          __LINE__);
+    eos_screen_toast(&g_screen, "SAVED");
+    eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
+    check(_hash(&g_gfx) == g_toast_hash,
+          "the toast matches its 128 by 64 reference", __LINE__);
+    check(eos_gfx_get(&g_gfx, 8, 48), "the toast has a bar", __LINE__);
+
+    /* The data the engine uses reaches the drawing. */
+    _draw(EOS_SCREEN_HOME);
+    check(eos_gfx_get(&g_gfx, 127, 0), "the home header is drawn", __LINE__);
+    check(eos_gfx_get(&g_gfx, 127, 63), "the home footer is drawn", __LINE__);
+}
+
+/*----- Static function implementations ------------------------------*/
+
+static uint32_t _hash(const t_eos_gfx *gfx) {
+
+    uint32_t hash = 2166136261u;
+    uint16_t i;
+
+    for (i = 0; i < sizeof(gfx->bits); i++) {
+        hash ^= ((const uint8_t *)gfx->bits)[i];
+        hash *= 16777619u;
+    }
+
+    return hash;
+}
+
+static void _setup(void) {
+
+    eos_patch_defaults(&g_pattern);
+    eos_ui_init(&g_ui);
+    eos_screen_init(&g_screen);
+
+    g_ui.part = 0;
+    g_ui.page = 0;
+    g_ui.scene = 0;
+    g_ui.part_page = EOS_PAGE_SOUND;
+    g_ui.browse_page = 0;
+    g_ui.browse_slot = 0;
+
+    strcpy(g_pattern.part[0].name, "KICK");
+    strcpy(g_pattern.name, "KICK LOOP");
+    g_pattern.bpm = 120;
+    g_pattern.swing = 0;
+    g_pattern.pattern[0].length = 16;
+    g_pattern.pattern[0].steps[0].flags = EOS_STEP_ACTIVE;
+    g_pattern.pattern[0].steps[0].note = 60;
+    g_pattern.pattern[0].steps[0].vel = 100;
+    g_pattern.pattern[0].steps[0].gate = 50;
+    g_pattern.pattern[0].steps[0].prob = EOS_PROB_ALWAYS;
+    g_pattern.pattern[0].steps[0].ratchet = 1;
+    g_pattern.chain_length = 2;
+    g_pattern.chain[0].pattern = 0;
+    g_pattern.chain[0].bars = 4;
+    g_pattern.chain[1].pattern = 4;
+    g_pattern.chain[1].bars = 2;
+
+    g_status.bpm = 120;
+    g_status.bar = 0;
+    g_status.playing = true;
+    g_status.recording = false;
+}
+
+static void _draw(uint8_t kind) {
+
+    g_screen.kind = kind;
+    eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
+}
+
+/*----- End of file --------------------------------------------------*/

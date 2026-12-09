@@ -32,6 +32,7 @@
 /*----- Includes -----------------------------------------------------*/
 
 #include <stdint.h>
+#include <string.h>
 
 #include "svc_display.h"
 #include "svc_panel.h"
@@ -39,6 +40,8 @@
 
 #include "eos_app.h"
 #include "eos_display.h"
+#include "eos_gfx.h"
+#include "eos_screen.h"
 #include "eos_live.h"
 #include "eos_patch.h"
 #include "eos_publish.h"
@@ -50,6 +53,8 @@
 
 static void _paint_leds(void);
 static void _paint_display(void);
+static void _paint_text_display(void);
+static void _flush_gfx(void);
 static void _display_pixel(uint16_t x, uint16_t y, bool lit);
 static void _button_callback(uint8_t index, bool state);
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
@@ -75,6 +80,10 @@ void eos_app_panel_paint(void) {
 }
 
 /*----- Static function implementations ------------------------------*/
+
+static t_eos_gfx g_gfx;
+static t_eos_gfx g_gfx_shown;
+static bool g_gfx_valid;
 
 static void _paint_leds(void) {
 
@@ -121,6 +130,43 @@ static void _paint_leds(void) {
  */
 static void _paint_display(void) {
 
+    t_eos_screen_status status;
+    const volatile t_eos_playhead_state *playhead;
+
+    if (g_ui.name_edit || g_ui.perform_mod) {
+        g_gfx_valid = false;
+        eos_display_init(_display_pixel);
+        _paint_text_display();
+        return;
+    }
+
+    switch (g_ui.layer) {
+    case EOS_LAYER_PART:
+        g_screen.kind = EOS_SCREEN_PARAM;
+        break;
+    case EOS_LAYER_SEQUENCER:
+        g_screen.kind = EOS_SCREEN_STEPS;
+        break;
+    case EOS_LAYER_PATTERN:
+        g_screen.kind = EOS_SCREEN_PATTERN;
+        break;
+    default:
+        g_screen.kind = EOS_SCREEN_HOME;
+        break;
+    }
+
+    playhead = eos_publish_playhead(&g_publish);
+    status.bpm = g_pattern.bpm;
+    status.bar = (playhead != 0) ? (uint8_t)(playhead->step / 16u) : 0u;
+    status.playing = g_playing;
+    status.recording = g_ui.recording;
+
+    eos_screen_draw(&g_screen, &g_pattern, &g_ui, &status, &g_gfx);
+    _flush_gfx();
+}
+
+static void _paint_text_display(void) {
+
     char line[EOS_DISPLAY_LINE_LEN];
 
     if (g_ui.scene >= EOS_SCENE_COUNT) {
@@ -163,6 +209,30 @@ static void _paint_display(void) {
     eos_display_show(3, "");
     eos_display_show(4, "");
     eos_display_show(5, "");
+}
+
+/** Send only the pixels that changed since the last shell paint. */
+static void _flush_gfx(void) {
+
+    uint8_t y;
+    uint8_t x;
+
+    for (y = 0; y < EOS_GFX_HEIGHT; y++) {
+        for (x = 0; x < EOS_GFX_WIDTH; x++) {
+
+            bool lit = eos_gfx_get(&g_gfx, (int16_t)x, (int16_t)y);
+
+            if (g_gfx_valid &&
+                (lit == eos_gfx_get(&g_gfx_shown, (int16_t)x, (int16_t)y))) {
+                continue;
+            }
+
+            _display_pixel(x, y, lit);
+        }
+    }
+
+    memcpy(&g_gfx_shown, &g_gfx, sizeof(g_gfx_shown));
+    g_gfx_valid = true;
 }
 
 /**

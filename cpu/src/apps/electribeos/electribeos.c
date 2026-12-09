@@ -58,6 +58,7 @@
 t_eos_pattern g_pattern;
 t_eos_publish g_publish;
 t_eos_ui g_ui;
+t_eos_screen g_screen;
 t_eos_sync g_sync;
 uint8_t g_dirty;
 bool g_playing;
@@ -88,6 +89,7 @@ bool app_init(void) {
     eos_lock_init(&eos_shared_cpu()->locks);
     eos_live_init(&eos_shared_cpu()->live);
     eos_ui_init(&g_ui);
+    eos_screen_init(&g_screen);
     eos_sync_init(&g_sync, _dsp_send, 0);
     eos_chain_start(&g_chain);
     eos_scene_init(&g_scene, g_pattern.scene);

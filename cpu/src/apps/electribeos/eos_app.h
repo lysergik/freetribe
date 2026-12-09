@@ -43,6 +43,7 @@
 
 #include "eos_patch.h"
 #include "eos_publish.h"
+#include "eos_screen.h"
 #include "eos_sync.h"
 #include "eos_ui.h"
 
@@ -56,6 +57,9 @@ extern t_eos_publish g_publish;
 
 /** The panel and sequencer layer state. */
 extern t_eos_ui g_ui;
+
+/** The visible screen and its focus stack. */
+extern t_eos_screen g_screen;
 
 /** The part and master parameter sender. */
 extern t_eos_sync g_sync;

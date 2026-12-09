@@ -422,7 +422,7 @@ inlining (median 1,818,261 against 1,806,278, measured before the control
 rate tables). The macros expand in `_render` and keep the count. They
 depend on `_render`'s `eos_env_voice_done` label and its `part` and
 `pitch_scale` locals; the header states the contract. The 168 render
-checks and the 1055 + 61 host checks pass. The 32 voice block is 1,787,866
+checks and the host checks pass. The 32 voice block is 1,787,866
 instructions, the median of a second five run set from 1,787,649 to
 1,787,956; that is 13 above the 1,787,853 baseline and inside the roughly
 300 instruction spread. The first set measured 1,787,802, so the exact
@@ -465,7 +465,7 @@ and the cost table in `ELECTRIBEOS.md` has measured numbers for both. It is
 blocked by the scope guard until the current insert and master effects are
 correct, and its reverb source is only a commented sketch.
 
-## 21. Build the visual UI shell
+## 21. Build the visual UI shell — shell done, live wiring open
 
 The manual now defines a real instrument screen: a header, a body and a
 footer; a 3 by 5 font at 1x; a part grid; eight parameter cells; a step
@@ -488,6 +488,20 @@ Done when the screens in chapter 3 render from the same data the engine
 uses, host tests compare every screen against a 128 by 64 reference, and a
 held button cannot leave a stale dialog. Nothing here is verified on the
 panel yet.
+
+**Shell done; live wiring open.** `eos_gfx.c` draws pixels, lines, boxes,
+fills, inversions, bitmaps and 1x/2x text into the 1 KiB buffer.
+`eos_screen.c` owns one focus stack and draws the home, parameter, step,
+pattern, song, sample, system, boot and dialog screens from the live pattern
+and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
+the name and performance overlays keep the old text path. `test_screen.c`
+adds 50 checks for the primitives, the stack, a held button and a 128 by 64
+hash for each of the eight screen kinds plus the dialog and toast. The host
+suite is 1105 checks (1055 + 50), the render checks are still 168, and the
+full suite passes. The
+pattern browser occupancy, the six utility pages' values and the sample
+header are placeholders; the shell is not wired to storage or the sample
+bank. Nothing has run on the panel.
 
 ## 22. Keep the documents true
 

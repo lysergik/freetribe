@@ -41,7 +41,7 @@ never sends you into a menu for something a knob can reach.
 | Path | Contents |
 | --- | --- |
 | `common/apps/electribeos/` | Shared, hardware free: pattern format, playhead, effect algorithms |
-| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher, 3x5 text display |
+| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher, 3x5 text display and visual shell |
 | `dsp/src/modules/electribeos/` | Playhead driven sound engine |
 | `test/` | Host tests for everything portable |
 
@@ -247,7 +247,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1116 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1166 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -620,6 +620,14 @@ Verified on host:
 * display text: `SCENE n`, the name with its cursor, `CHARS PAGE n` and the
   `TOUCH CTL ON` header with its two knob lines are built by host-testable
   functions and checked as exact strings
+* visual shell: `eos_gfx` draws pixels, lines, boxes, fills, bitmaps and
+  1x/2x text into the 1 KiB buffer; `eos_screen` owns one focus stack and
+  draws the home, parameter, step, pattern, song, sample, system, boot and
+  dialog screens from the live pattern and UI state. The panel paints it for
+  PERFORM, PART, SEQ and PATTERN; the name and performance overlays keep the
+  old text path. 50 host checks cover the primitives, the stack, a held
+  button and a 128 by 64 hash for each screen plus the dialog and toast. The pattern browser
+  occupancy, utility values and sample header are placeholders
 * modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
   knob 2 to aftertouch; the values are clamped, published in the control
   block and read back as `Mod Whl` and `Aftertch` matrix sources. The key

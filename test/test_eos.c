@@ -41,6 +41,7 @@ void run_proto(void);
 void run_seq(void);
 void run_engine(void);
 void run_ui(void);
+void run_screen(void);
 void run_storage(void);
 void run_sample(void);
 
@@ -52,6 +53,7 @@ int main(void) {
     run_seq();
     run_engine();
     run_ui();
+    run_screen();
     run_storage();
     run_sample();
 

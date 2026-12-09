@@ -265,7 +265,10 @@ your finger.
 
 ## 3. The visual interface
 
-**TARGET**
+**WIRED**
+
+The shell, the font and the screen drawings exist. The live data wiring and
+the panel navigation are not complete.
 
 The screen is a 128 by 64 pixel instrument panel, not a text console. The
 grammar follows the Elektron machines (Digitone, Digitakt and Syntakt),
