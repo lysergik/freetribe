@@ -80,9 +80,11 @@ void eos_panel_follow_layer(t_eos_screen *screen, uint8_t layer) {
 
     if (layer == EOS_LAYER_PERFORM) {
 
-        if (screen->dialog_open) {
-            (void)eos_screen_back(screen);
+        while (screen->dialog_depth > 0u) {
+            (void)eos_screen_dialog_answer(screen, false);
         }
+
+        screen->dialog_open = false;
 
         while (screen->depth > 1u) {
             if (!eos_screen_back(screen)) {

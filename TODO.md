@@ -494,15 +494,20 @@ fills, inversions, bitmaps and 1x/2x text into the 1 KiB buffer.
 `eos_screen.c` owns one focus stack and draws the home, parameter, step,
 pattern, song, sample, system, boot and dialog screens from the live pattern
 and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
-the name and performance overlays keep the old text path. Layer keys push
+the name and performance overlays show the same status row. Every screen has
+the fixed status row, a knob overlay and a dialog stack. Layer keys push
 their screen, `EXIT` pops the stack and moves the layer with it, and a scene
-clear asks in a dialog before it changes the scene. `test_screen.c` adds 71
-checks for the primitives, the stack, a held button, the toast timeout, every
-parameter and utility page, the note labels, and a 128 by 64 hash for each of
-the nine screen kinds plus the dialog and toast. `test_panel.c` adds 64 checks
-for the layer mapping, the stack walk, held keys and the modal dialog. The
-host suite is 1321 checks (1055 + 266), the render checks are still 168, and
-the full suite passes.
+clear asks in a dialog before it changes the scene. `test_screen.c` adds 91
+checks for the primitives, the stack, the status row, the knob overlay, a
+dialog stack, the toast timeout, every parameter and utility page, the note
+labels, and a 128 by 64 hash for each of the nine screen kinds plus the
+dialog and toast. `test_panel.c` adds 65 checks for the layer mapping, the
+stack walk, held keys, the modal dialog and clearing a dialog stack.
+`test_actions.c` adds 105 checks for the real panel routes: the part, master,
+lock, step-detail and performance knob paths, the three encoders and their
+exact overlays, every save and load result, and every sample import result.
+The host suite is 1447 checks (1055 + 392), the render checks are still 168,
+and the full suite passes.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
@@ -563,13 +568,25 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   `EXIT` cannot drop the layer to PERFORMANCE while the detail stays
   visible. Nothing here has run on the panel.
 
-- [ ] **M3 Screen framework.** The paint function has three screens
+- [x] **M3 Screen framework.** The paint function has three screens
   (`eos_app_panel.c:122-166`): the scene name, the scene name editor and the
   performance controls. Save, load, sample and tap results go to the serial
   console (`eos_app_panel.c:249`, `eos_app_sample.c:141-218`). Done when
   there is a status
   row, a parameter overlay, a dialog stack and panel error messages, with
   host tests for the exact text.
+
+  **Done, host-tested.** Every shell screen draws the fixed
+  `S1 P01 120 PLAY B1` status row above its title; the name and performance
+  text overlays use the same status line. A knob turn shows a 1.5 second
+  overlay with `P<page>` and the parameter name, the full value, a ten-cell
+  bar and the range. Dialogs stack up to four; the newest is visible, a full
+  stack refuses another prompt and PERFORM clears the stack.
+  Save and load failures, and sample import failures, open a dialog with
+  exact text; success and tap use a toast. `test_screen.c` adds status,
+  overlay, stack and error checks, `test_panel.c` clears a stacked dialog,
+  and `test_actions.c` runs the real knob, storage and sample routes.
+  Nothing here has run on the panel.
 
 - [ ] **M4 Part editor entry and page map.** `ENTER` copies the part
   (`eos_ui.c:785-790`); the editor is reached with `KEYBOARD`. Page 1 in the
@@ -603,7 +620,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
   `test_dsp.c` adds 29 checks, 168 to 197, for the ratio, the phase, the
   three modes, the noise colour, Karplus pitch and detune, and the Karplus
-  slide. All 197 render checks and all 1382 host checks pass.
+  slide. All 197 render checks and all 1508 host checks pass.
 
   The cost rose and is recorded: the default patch is 1,894,602
   instructions at 32 voices against 1,787,803 before, and 1,049,836 at 14

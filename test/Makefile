@@ -25,6 +25,7 @@ SOURCES := test_eos.c \
            test_ui.c \
            test_screen.c \
            test_panel.c \
+           test_actions.c \
            test_record.c \
            test_step.c \
            test_proto.c \
@@ -42,6 +43,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_gfx.c \
            $(APP_DIR)/eos_screen.c \
            $(APP_DIR)/eos_panel_nav.c \
+           $(APP_DIR)/eos_panel_actions.c \
            $(APP_DIR)/eos_sync.c \
            $(APP_DIR)/eos_chain.c \
            $(APP_DIR)/eos_patch.c \

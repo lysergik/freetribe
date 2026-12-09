@@ -41,12 +41,12 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xd068863au, 0xc6735acau, 0x6ec04886u, 0x22888ef4u,
-    0xa20938a7u, 0xdd85a882u, 0x1b81818cu, 0x41f16239u,
-    0xe73f71d0u};
+    0xd430b9fau, 0xf4790092u, 0x39010709u, 0xa40bc8c3u,
+    0xa240730cu, 0xf4842291u, 0xe6bc9f3bu, 0x41f16239u,
+    0x147f5193u};
 
-static const uint32_t g_dialog_hash = 0xfa9039c7u;
-static const uint32_t g_toast_hash = 0xb3098cc9u;
+static const uint32_t g_dialog_hash = 0xef93b93eu;
+static const uint32_t g_toast_hash = 0x234808d5u;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -59,6 +59,9 @@ static void _draw(uint8_t kind);
 void run_screen(void) {
 
     char note[8];
+    char line[33];
+    t_eos_screen_status status;
+    uint32_t overlay_hash;
     uint8_t kind;
 
     _setup();
@@ -72,6 +75,23 @@ void run_screen(void) {
     check(strcmp(note, "G10") == 0, "note 127 is G10", __LINE__);
     eos_screen_note_name(128, note);
     check(strcmp(note, "OFF") == 0, "a missing note is OFF", __LINE__);
+
+    /* The status row is fixed and shows the manual's five fields. */
+    memset(&status, 0, sizeof(status));
+    status.bpm = 120;
+    status.playing = true;
+    eos_screen_status_line(&status, line, sizeof(line));
+    check(strcmp(line, "S1 P01 120 PLAY B1") == 0,
+          "the status row has the manual text", __LINE__);
+    status.bpm = 99;
+    status.scene = 7;
+    status.part = 15;
+    status.bar = 7;
+    status.playing = false;
+    status.recording = true;
+    eos_screen_status_line(&status, line, sizeof(line));
+    check(strcmp(line, "S8 P16 099 REC B8") == 0,
+          "the status row follows scene, part and record", __LINE__);
 
     /* Pixels clip, and a clear sets every bit. */
     eos_gfx_clear(&g_gfx, false);
@@ -143,6 +163,41 @@ void run_screen(void) {
     check(!eos_screen_back(&g_screen), "home has nowhere to back out to",
           __LINE__);
 
+    /* Dialogs stack, and a full stack refuses another prompt. */
+    eos_screen_dialog(&g_screen, "ONE", "1");
+    eos_screen_dialog(&g_screen, "TWO", "2");
+    eos_screen_dialog(&g_screen, "THREE", "3");
+    eos_screen_dialog(&g_screen, "FOUR", "4");
+    eos_screen_dialog(&g_screen, "FIVE", "5");
+    check(g_screen.dialog_depth == EOS_SCREEN_DIALOG_MAX,
+          "the dialog stack stops at its limit", __LINE__);
+    check(strcmp(g_screen.dialog_title[EOS_SCREEN_DIALOG_MAX - 1], "FOUR") ==
+              0,
+          "the full stack keeps its top", __LINE__);
+
+    while (g_screen.dialog_depth > 0u) {
+        (void)eos_screen_dialog_answer(&g_screen, false);
+    }
+
+    /* Dialogs stack, and the newest one is the visible prompt. */
+    eos_screen_dialog(&g_screen, "FIRST PROMPT", "ONE");
+    eos_screen_dialog(&g_screen, "SECOND PROMPT", "TWO");
+    check(g_screen.dialog_depth == 2, "dialogs stack", __LINE__);
+    check(strcmp(g_screen.dialog_title[1], "SECOND PROMPT") == 0,
+          "the newest dialog is on top", __LINE__);
+    _draw(EOS_SCREEN_HOME);
+    check(strcmp(g_screen.dialog_title[g_screen.dialog_depth - 1],
+                 "SECOND PROMPT") == 0,
+          "the top dialog is visible", __LINE__);
+    check(!eos_screen_dialog_answer(&g_screen, false),
+          "EXIT answers no", __LINE__);
+    check((g_screen.dialog_depth == 1) && g_screen.dialog_open,
+          "the older dialog returns", __LINE__);
+    check(eos_screen_dialog_answer(&g_screen, true),
+          "ENTER answers yes", __LINE__);
+    check(!g_screen.dialog_open, "the last answer closes the stack",
+          __LINE__);
+
     /* A dialog takes ENTER or EXIT, and a held button acts once. */
     eos_screen_open(&g_screen, EOS_SCREEN_PARAM);
     eos_screen_dialog(&g_screen, "OVERWRITE PATTERN", "SLOT A05 IS USED");
@@ -206,6 +261,24 @@ void run_screen(void) {
         g_screen.step = 0;
     }
 
+    /* A knob overlay names the target and clears on its timer. */
+    eos_screen_overlay(&g_screen, "P2 OSC1 SHAPE", 511, 1023);
+    check(g_screen.overlay, "the knob overlay opens", __LINE__);
+    check(strcmp(g_screen.overlay_title, "P2 OSC1 SHAPE") == 0,
+          "the overlay names the target", __LINE__);
+    check(g_screen.overlay_value == 511, "the overlay keeps the value",
+          __LINE__);
+    _draw(EOS_SCREEN_HOME);
+    overlay_hash = _hash(&g_gfx);
+    eos_screen_overlay(&g_screen, "P2 OSC1 SHAPE", 1023, 1023);
+    check(g_screen.overlay_value == 1023,
+          "the overlay keeps the top value", __LINE__);
+    _draw(EOS_SCREEN_HOME);
+    check(_hash(&g_gfx) != overlay_hash,
+          "the top value changes the overlay", __LINE__);
+    eos_screen_tick(&g_screen, 1500u);
+    check(!g_screen.overlay, "the knob overlay times out", __LINE__);
+
     /* The dialog and toast sit over the screen. */
     _draw(EOS_SCREEN_HOME);
     eos_screen_dialog(&g_screen, "OVERWRITE PATTERN", "SLOT A05 IS USED");
@@ -222,6 +295,18 @@ void run_screen(void) {
     check(eos_gfx_get(&g_gfx, 8, 48), "the toast has a bar", __LINE__);
     eos_screen_tick(&g_screen, 1500u);
     check(!g_screen.toast, "the toast expires", __LINE__);
+    eos_screen_toast(&g_screen, "SAVE FAILED");
+    check(strcmp(g_screen.toast_text, "SAVE FAILED") == 0,
+          "a panel error has exact text", __LINE__);
+    eos_screen_toast(&g_screen, NULL);
+    eos_screen_dialog(&g_screen, "SAVE FAILED", "SLOT UNCHANGED");
+    check(strcmp(g_screen.dialog_title[g_screen.dialog_depth - 1],
+                 "SAVE FAILED") == 0,
+          "a save error names the failure", __LINE__);
+    check(strcmp(g_screen.dialog_body[g_screen.dialog_depth - 1],
+                 "SLOT UNCHANGED") == 0,
+          "a save error says the slot is unchanged", __LINE__);
+    (void)eos_screen_dialog_answer(&g_screen, true);
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
     check(_hash(&g_gfx) == g_dialog_hash,
           "the expired toast leaves the dialog", __LINE__);
@@ -306,6 +391,8 @@ static void _setup(void) {
     g_pattern.chain[1].bars = 2;
 
     g_status.bpm = 120;
+    g_status.scene = 0;
+    g_status.part = 0;
     g_status.bar = 0;
     g_status.playing = true;
     g_status.recording = false;

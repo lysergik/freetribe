@@ -42,6 +42,7 @@
 #include "dev_dsp_ipc.h"
 
 #include "eos_app.h"
+#include "eos_panel_actions.h"
 #include "eos_patch.h"
 #include "eos_sample_arena.h"
 #include "eos_sample_bank.h"
@@ -138,6 +139,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_NO_CARD);
             ft_print("sample: no card");
         }
         return;
@@ -149,6 +151,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (file == 0) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_NO_FILE);
             ft_printf("sample: no %s", path);
         }
         return;
@@ -159,6 +162,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     if (eos_wav_parse(_file_read, file, &info) != 0) {
         storage->close(file);
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_BAD_WAV);
             ft_print("sample: bad wav");
         }
         return;
@@ -178,6 +182,8 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (offset == 0) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen,
+                                     EOS_PANEL_SAMPLE_NO_MEMORY);
             ft_print("sample: arena full");
         }
         return;
@@ -187,6 +193,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (file == 0) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_READ);
             ft_print("sample: reopen failed");
         }
         return;
@@ -200,6 +207,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (uploaded <= 0) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_IMPORT);
             ft_printf("sample: import %d", uploaded);
         }
         return;
@@ -208,6 +216,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
                              &header, offset)) {
         if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_REGISTER);
             ft_print("sample: register failed");
         }
         return;
@@ -215,6 +224,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (!quiet) {
 
+        eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_OK);
         ft_printf("sample %d: %d bytes", (int)slot, uploaded);
     }
 }

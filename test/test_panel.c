@@ -195,10 +195,13 @@ void run_panel(void) {
     check(screen.depth == 1u, "the step detail is not pushed again",
           __LINE__);
 
-    /* PERFORM closes a dialog that was left open. */
+    /* PERFORM closes a stack of dialogs that was left open. */
     eos_screen_dialog(&screen, "CLEAR SCENE", "ENTER YES EXIT NO");
+    eos_screen_dialog(&screen, "SECOND", "TWO");
     eos_panel_follow_layer(&screen, EOS_LAYER_PERFORM);
     check(!screen.dialog_open, "performance closes the dialog", __LINE__);
+    check(screen.dialog_depth == 0u, "performance clears the dialog stack",
+          __LINE__);
 
     /* A root can be replaced without growing the stack. */
     eos_screen_open(&screen, EOS_SCREEN_PARAM);

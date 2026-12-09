@@ -112,7 +112,7 @@ Anything outside the font is blank.
 The screen mockups use `+`, `-`, `|` and `/` as drawing characters for boxes
 and waveforms. They are pixels, not font glyphs.
 
-Screens use a fixed status row and five content rows:
+Screens use a fixed status row, a title row and seven body rows:
 
 ```
 S1 P01 120 PLAY B1
@@ -126,8 +126,8 @@ S1 P01 120 PLAY B1
 | `PLAY` | `STOP`, `PLAY` or `REC` |
 | `B1` | Bar 1 to 8 of the current step page |
 
-The status row is **TARGET**. Today the panel only prints `SCENE n` and the
-scene name. `M3`.
+The status row is **WIRED**. The shell and the name and performance overlays
+show it. `M3`.
 
 ### 2.2 The five encoders
 
@@ -279,7 +279,9 @@ value and what the knobs do.
 
 The display is **32 columns by 10 rows** of the 3 by 5 font at 1x. Each cell
 is 4 by 6 pixels: 32 x 4 = 128 and 10 x 6 = 60, with four pixels left at the
-bottom. The header is row 1, the body is rows 2 to 9, the footer is row 10.
+bottom. The status row is row 1, the screen title is row 2, the body is rows
+3 to 9 and the footer is row 10. The mockups below leave the fixed status
+row out; they start at the title.
 
 ```
 A01 KICK LOOP      120 BPM PLAY>
@@ -295,8 +297,8 @@ PAD SEL TRIG PAGE 1/6 ENTER ED
 ```
 
 Every mockup in this chapter is a 32 by 10 cell map. One character is one
-font cell, not a pixel. The header and footer are drawn inverted on the
-panel; they are plain text here.
+font cell, not a pixel. The status row, title row and footer are drawn
+inverted on the panel; they are plain text here.
 
 ### 3.2 Type and graphics
 
@@ -1686,8 +1688,8 @@ Every error is a dialog, not a serial line. The dialog is in section 3.10.
 | `NO SAMPLE MEMORY` | Arena is full | Delete a sample |
 | `PROJECT MISSING` | The boot project is absent | Load another or make a new one |
 
-A failed save keeps the old file and says `SLOT 001 UNCHANGED`. A failed
-load says `KEPT PATTERN 001`. `M3`, `M12`.
+A failed save keeps the old file and says `SLOT UNCHANGED`. A failed load
+says `KEPT PATTERN`. `M3`, `M12`.
 
 ### 15.4 What a pattern contains
 
@@ -1946,7 +1948,7 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Scene model, copy, name | Built, host tested |
 | Sample import from WAV | Wired, one hidden path |
 | Panel layer state machine | Built, host tested |
-| Display | Built, but only three screens |
+| Display | Built, nine screens and the shell overlays |
 | Part editor | Wired, no visible parameter pages |
 | Note entry and record | Missing |
 | Sample manager | Missing |
@@ -1965,7 +1967,7 @@ Each gap is tracked in `TODO.md` under the same number.
 | --- | --- |
 | `M1` | Live record and step note entry |
 | `M2` | Step detail, focus and lock feedback |
-| `M3` | Screen framework: status row, overlays, dialogs |
+| `M3` | Screen framework: status row, overlays, dialogs (wired) |
 | `M4` | Part editor entry, page map and labels |
 | `M5` | Encoder roles and encoder LEDs |
 | `M6` | Oscillator controls and models |
