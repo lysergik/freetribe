@@ -109,6 +109,7 @@ layer — it is the second function of the control under your finger.
 | Control | Action |
 | --- | --- |
 | Pads | Play the selected part chromatically from C3, held until release |
+| `RECORD` + pad while playing | Write the nearest step with the pad note and velocity |
 | `PART_PREV`/`PART_NEXT` | Choose the part being played |
 | Knobs, encoders | Same targets as PERFORMANCE, so a sound can be shaped while playing |
 
@@ -120,6 +121,7 @@ step, so a pad sounds on the next audio frame.
 | Control | Action |
 | --- | --- |
 | Pads | Toggle steps 1..16 of the page; held pad + `PART_ERASE` clears locks |
+| `RECORD` + pad | While stopped, write the pad note and velocity on the focused step; while playing, write the nearest step |
 | `BAR_0..3` | Step page 1..4 (steps 1..64) |
 | `SHIFT` + `BAR_0..3` | Step pages 5..8 (steps 65..128) |
 | `SHIFT` + pad | Select part (pads stop being steps for that press) |

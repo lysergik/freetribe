@@ -501,7 +501,7 @@ checks for the primitives, the stack, a held button, the toast timeout, every
 parameter and utility page, and a 128 by 64 hash for each of the eight screen
 kinds plus the dialog and toast. `test_panel.c` adds 61 checks for the layer
 mapping, the stack walk, held keys and the modal dialog. The host suite is
-1180 checks (1055 + 125), the render checks are still 168, and the full suite
+1230 checks (1055 + 175), the render checks are still 168, and the full suite
 passes.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
@@ -524,11 +524,22 @@ same numbers. This is the product backlog, not the release order above;
 the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 `R10` and `R11`.
 
-- [ ] **M1 Live record and note entry.** `RECORD` only sets a flag and an
+- [x] **M1 Live record and note entry.** `RECORD` only sets a flag and an
   LED (`eos_ui.c:817-819`, `eos_app_panel.c:108`). Every step is fixed to note
   60, velocity 100 and gate 200 (`eos_ui.c:951-963`). Done when
   `RECORD` + `PLAY` writes pad notes at the nearest step with the pad's
   velocity, and a step's note can be changed without retyping the pattern.
+
+  **Done, host-tested.** `eos_ui_record` is one decision: it takes the layer,
+  transport, focus and playhead position, and writes the step. It rounds to
+  the nearer step from the frames left, follows the part length and play
+  mode, and wraps at the end. `eos_ui_write_step` writes note and velocity,
+  unmutes the step, gives a fresh step safe gate, probability and ratchet
+  values, and keeps its locks. `KEYBOARD` records the nearest step while
+  `PLAY` runs; `SEQUENCER` with the transport stopped writes the focused
+  step, so a wrong note is changed without retyping the pattern. The pads
+  give sixteen chromatic notes; the detail screen will widen the range
+  (`M2`). `test_record.c` adds 50 checks. Nothing here has run on the panel.
 
 - [ ] **M2 Step detail, focus and lock feedback.** The model stores note,
   velocity, gate, probability, ratchet, micro timing and tie

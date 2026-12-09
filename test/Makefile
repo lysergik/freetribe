@@ -25,6 +25,7 @@ SOURCES := test_eos.c \
            test_ui.c \
            test_screen.c \
            test_panel.c \
+           test_record.c \
            test_proto.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \

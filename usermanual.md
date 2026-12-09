@@ -1088,8 +1088,8 @@ The step detail uses the grid in section 3.5; the lower rows become eight cells.
 
 A pad press sets the note and auditions it. `ENTER` keeps the step and
 returns to the step screen. `EXIT` returns without changing the note.
-Today every active step is fixed to note 60, velocity 100 and gate 200,
-and there is no detail screen. `M1`, `M2`.
+Live record and step note entry work (`M1`); the detail screen is still
+missing (`M2`).
 
 ### 10.3 Live record
 
@@ -1100,11 +1100,15 @@ and there is no detail screen. `M1`, `M2`.
    pad's velocity.
 5. Press `STOP` when done. The pattern keeps the last take.
 
-A note starts at the step it lands on. A note held across a step boundary
-sets a tie on the first step. To remove a wrong note, focus the step and
-press `PART_ERASE`. It clears the note, its locks and its flags. `M1`.
+A note starts at the step it lands on. A held note does not set a tie yet.
+To remove a wrong note, focus the step and press `PART_ERASE`. It clears
+the note, its locks and its flags. `M1`.
 
-Record is not implemented today: it only lights the LED. `M1`.
+In `KEYBOARD`, a pad while `PLAY` runs writes the nearest step. In
+`SEQUENCER` with the transport stopped, a pad writes the focused step:
+focus the step first, then press the pad with the note. The write keeps the
+step's gate, probability, ratchet and locks. The pads give sixteen chromatic
+notes; the step detail will widen the range (`M2`). `M1`.
 
 ### 10.4 Parameter locks
 

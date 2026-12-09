@@ -44,6 +44,7 @@ void run_engine(void);
 void run_ui(void);
 void run_screen(void);
 void run_panel(void);
+void run_record(void);
 void run_storage(void);
 void run_sample(void);
 
@@ -57,6 +58,7 @@ int main(void) {
     run_ui();
     run_screen();
     run_panel();
+    run_record();
     run_storage();
     run_sample();
 

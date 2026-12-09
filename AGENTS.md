@@ -20,11 +20,11 @@ This file is for whoever, or whatever, is changing the code.
     ./build.sh --install   # apt packages and the Blackfin toolchain first
 
 The host suites are the fast loop and they need nothing but a C compiler:
-1241 checks over the engine's logic, the kernel queue, the file formats and the screen shell,
+1291 checks over the engine's logic, the kernel queue, the file formats and the screen shell,
 and 168 over what it renders, plus ASan and UBSan builds, plus a syntax-only
 pass over the target sources. Run them before you believe anything:
 
-    make -C test            # 1241 checks
+    make -C test            # 1291 checks
     make -C test dsp        # 168 render checks
     make -C test sanitize   # all three suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only

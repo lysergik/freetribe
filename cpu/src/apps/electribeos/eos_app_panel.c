@@ -60,6 +60,8 @@ static void _flush_gfx(void);
 static void _display_pixel(uint16_t x, uint16_t y, bool lit);
 static void _button_callback(uint8_t index, bool state);
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
+static uint8_t _record_pad(uint8_t pad, uint8_t vel, bool playing);
+static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
 static void _send_param(uint16_t param, uint16_t value);
@@ -400,6 +402,38 @@ static void _button_callback(uint8_t index, bool state) {
     eos_panel_follow_layer(&g_screen, g_ui.layer);
 }
 
+static uint8_t _record_pad(uint8_t pad, uint8_t vel, bool playing) {
+
+    const volatile t_eos_playhead_state *playhead;
+    uint32_t global_step = 0;
+    uint32_t frames_to_next = 0;
+    uint32_t frames_per_step = 0;
+
+    if (playing) {
+
+        playhead = eos_publish_playhead(&g_publish);
+
+        if ((playhead == 0) || (!playhead->playing)) {
+            return 0xffu;
+        }
+
+        global_step = playhead->step;
+        frames_to_next = playhead->frames_to_next;
+        frames_per_step = playhead->frames_per_step;
+    }
+
+    return eos_ui_record(&g_ui, &g_pattern, g_ui.layer, pad, vel, playing,
+                         global_step, frames_to_next, frames_per_step);
+}
+
+static void _record_result(uint8_t step) {
+
+    if (step != 0xffu) {
+        g_screen.step = step;
+        g_dirty = 1;
+    }
+}
+
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
 
     /* KEYBOARD plays; every other layer edits. */
@@ -414,11 +448,22 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
         }
 
         if (on) {
+            _record_result(_record_pad(pad, vel, true));
             eos_live_note_on(live, g_ui.part, note, (vel == 0) ? 100 : vel);
         } else {
             eos_live_note_off(live, g_ui.part, note);
         }
 
+        return;
+    }
+
+    /* RECORD turns the sequencer pads into step note entry. */
+    if ((g_ui.layer == EOS_LAYER_SEQUENCER) && g_ui.recording &&
+        (!g_ui.shift)) {
+
+        if (state) {
+            _record_result(_record_pad(pad, vel, g_playing));
+        }
         return;
     }
 

@@ -26,6 +26,7 @@
 
 #include <string.h>
 
+#include "eos_playhead.h"
 #include "eos_scene.h"
 #include "eos_seq.h"
 #include "eos_storage.h"
@@ -39,6 +40,7 @@
 #define EOS_TAP_MAX_SPAN 4u         ///< Intervals averaged per run.
 #define EOS_TAP_MIN_BPM 20u
 #define EOS_TAP_MAX_BPM 300u
+#define EOS_RECORD_NONE 0xffu
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -982,6 +984,139 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
     }
 
     return false;
+}
+
+uint8_t eos_ui_record_step_index(const t_eos_ui *ui,
+                                 const t_eos_pattern *pattern,
+                                 uint32_t global_step,
+                                 uint32_t frames_to_next,
+                                 uint32_t frames_per_step) {
+
+    const t_eos_part_pattern *part;
+    uint32_t target = global_step;
+    uint8_t length;
+    uint8_t mode;
+
+    if ((ui == NULL) || (pattern == NULL) || (ui->part >= EOS_PART_COUNT)) {
+        return 0;
+    }
+
+    part = &pattern->pattern[ui->part];
+    length = (part->length == 0u) ? 16u : part->length;
+
+    if (length > EOS_MAX_STEPS) {
+        length = EOS_MAX_STEPS;
+    }
+
+    mode = part->play_mode;
+
+    if (mode >= EOS_PLAY_MODE_COUNT) {
+        mode = EOS_PLAY_FORWARD;
+    }
+
+    /* The second half of a step is nearer to the next one. */
+    if ((frames_per_step > 0u) &&
+        (frames_to_next < (frames_per_step / 2u))) {
+        target++;
+    }
+
+    return eos_playhead_step_index(target, length, mode, ui->part);
+}
+
+bool eos_ui_write_step(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
+                       uint8_t note, uint8_t vel) {
+
+    t_eos_step *target;
+
+    if ((ui == NULL) || (pattern == NULL) || (ui->part >= EOS_PART_COUNT) ||
+        (step >= EOS_MAX_STEPS)) {
+        return false;
+    }
+
+    if (note > 127u) {
+        note = 127u;
+    }
+
+    if (vel == 0u) {
+        vel = 1u;
+    } else if (vel > 127u) {
+        vel = 127u;
+    }
+
+    target = &pattern->pattern[ui->part].steps[step];
+    target->note = note;
+    target->vel = vel;
+    target->flags |= EOS_STEP_ACTIVE;
+    target->flags &= (uint8_t)~EOS_STEP_MUTED;
+
+    if (target->gate == 0u) {
+        target->gate = 200u;
+    }
+
+    if (target->prob == 0u) {
+        target->prob = EOS_PROB_ALWAYS;
+    }
+
+    if (target->ratchet == 0u) {
+        target->ratchet = 1u;
+    }
+
+    if (pattern->pattern[ui->part].length < (uint8_t)(step + 1u)) {
+        pattern->pattern[ui->part].length = (uint8_t)(step + 1u);
+    }
+
+    return true;
+}
+
+uint8_t eos_ui_record(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t layer,
+                      uint8_t pad, uint8_t vel, bool playing,
+                      uint32_t global_step, uint32_t frames_to_next,
+                      uint32_t frames_per_step) {
+
+    uint8_t step;
+
+    if ((ui == NULL) || (pattern == NULL) || (!ui->recording) ||
+        (pad >= EOS_PAD_COUNT)) {
+        return EOS_RECORD_NONE;
+    }
+
+    if (layer == EOS_LAYER_PART) {
+
+        if (!playing) {
+            return EOS_RECORD_NONE;
+        }
+
+        step = eos_ui_record_step_index(ui, pattern, global_step,
+                                        frames_to_next, frames_per_step);
+    } else if (layer == EOS_LAYER_SEQUENCER) {
+
+        if (playing) {
+            step = eos_ui_record_step_index(ui, pattern, global_step,
+                                            frames_to_next, frames_per_step);
+        } else {
+            step = ui->lock_focus ? ui->lock_step : eos_ui_step_of(ui, pad);
+        }
+    } else {
+        return EOS_RECORD_NONE;
+    }
+
+    /* A pad that reports no velocity still records an audible note. */
+    if (vel == 0u) {
+        vel = 100u;
+    }
+
+    if (!eos_ui_write_step(ui, pattern, step, eos_ui_note_of(pad), vel)) {
+        return EOS_RECORD_NONE;
+    }
+
+    /* A stopped sequencer step becomes the lock focus; live record does not
+     * move the user's focus. */
+    if ((layer == EOS_LAYER_SEQUENCER) && (!playing)) {
+        ui->lock_focus = true;
+        ui->lock_step = step;
+    }
+
+    return step;
 }
 
 bool eos_ui_key(t_eos_ui *ui, uint8_t pad, bool state, uint8_t *note,

@@ -265,6 +265,42 @@ bool eos_ui_lock_paste(t_eos_ui *ui, t_eos_pattern *pattern);
 bool eos_ui_key(t_eos_ui *ui, uint8_t pad, bool state, uint8_t *note,
                 bool *on);
 
+/**
+ * @brief   Step a pad note lands on: the nearest step to the playhead.
+ *
+ * The playhead publishes the frames left in the current step. A press in
+ * the first half writes the current step; a press in the second half writes
+ * the next step. The result follows the part length and play mode.
+ */
+uint8_t eos_ui_record_step_index(const t_eos_ui *ui,
+                                 const t_eos_pattern *pattern,
+                                 uint32_t global_step,
+                                 uint32_t frames_to_next,
+                                 uint32_t frames_per_step);
+
+/**
+ * @brief   Write a pad note and velocity on one step.
+ *
+ * The step is unmuted, gets safe defaults for gate, probability and
+ * ratchet, and keeps its locks.
+ */
+bool eos_ui_write_step(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
+                       uint8_t note, uint8_t vel);
+
+/**
+ * @brief   Record one pad press and return the step it wrote.
+ *
+ * KEYBOARD records only while the transport runs, at the nearest step.
+ * SEQUENCER records the focused step while stopped, or the nearest step
+ * while playing. The note is the pad's chromatic note and the velocity is
+ * the pad velocity. Returns 0xff when nothing was written, or when RECORD
+ * is off or the layer does not record.
+ */
+uint8_t eos_ui_record(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t layer,
+                      uint8_t pad, uint8_t vel, bool playing,
+                      uint32_t global_step, uint32_t frames_to_next,
+                      uint32_t frames_per_step);
+
 void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
                          t_eos_ui_leds *leds);
 
