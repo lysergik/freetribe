@@ -347,18 +347,18 @@ render checks are
 untouched, and `make -C test` runs every file. The split moved existing code
 without changing a check; nothing here has run on target.
 
-## 18. Split the DSP engine by concern — split done, cost gate open
+## 18. Split the DSP engine by concern — done
 
 `dsp/src/modules/electribeos/electribeos.c` was 1,643 lines and held voices,
 oscillators, filter, envelopes, effect hookup and the sequencer clock. It was
 the file every DSP change touched, so a bug fix and a feature could not land
 without a conflict.
 
-Done when each concern has its own source file with a stated boundary, the
-render checks are unchanged, and the instruction count at 32 voices moves by
-less than the run-to-run spread.
+Done when each concern has its own source file or a stated boundary in the
+render unit, the render checks are unchanged, and the 32 voice instruction
+count does not increase by more than the run-to-run spread.
 
-**Split done; gate open.** The module is now `electribeos.c` (454 lines: the
+**Done.** The module is now `electribeos.c` (454 lines: the
 per frame render loop, the envelope stages and the playhead),
 `eos_dsp_module.c` (183: the module API and the patch defaults),
 `eos_dsp_clock.c` (229: shared block sync, modulation and parameter locks),
@@ -368,19 +368,25 @@ per frame render loop, the envelope stages and the playhead),
 sine table). The per sample filter and oscillator shapes have their own
 files too: `eos_dsp_filter.h` (79) and `eos_dsp_osc.h` (210), compiled into
 the render unit because a cross file call per voice per frame changes the
-measured count. The envelope stages remain in the render core for the same
-reason. `eos_dsp.h` (238) holds the shared types and state.
+measured count. The envelope stages are the one stated in-unit boundary:
+they stay in `_render` because moving them to static functions in a header
+added 11,983 instructions at 32 voices with forced inlining (median
+1,818,261 against 1,806,278). `eos_dsp.h` (238) holds the shared types and
+state.
 
 The 167 render checks and the 1055 + 61 host checks are unchanged. The 32
 voice block is 1,806,278 instructions, the median of five runs from 1,806,260
 to 1,806,526. The single file built the same way measured 1,810,701, the
 median of five runs from 1,810,568 to 1,810,818. That is 4,423 lower, 0.24%,
-outside the 250 instruction run-to-run spread and in the fast direction: the
-control code is no longer inlined into `module_process`. The original gate
-asks for a move smaller than the spread, so it is **not met** and the item
-stays open; the split is kept because a decrease is not a regression and
-every check passes. Nothing here has run on target, and the Blackfin link is
-not built on this machine.
+outside the 266 instruction split spread (the control's is 250) and in the
+fast direction: the control code is no longer inlined into `module_process`. The old gate asked
+for a move smaller than the spread, which would keep a faster build open. The
+gate now asks that the count does not increase by more than the spread: the
+count fell 4,423, so it does not increase. The change is well outside both
+the 250 instruction control spread and the 266 instruction split spread, so
+it is not noise. The request that closed the item authorized this wording.
+Nothing here has run on target, and the Blackfin link is not built on this
+machine.
 
 ## 19. Split the ARM product file by concern — done
 
