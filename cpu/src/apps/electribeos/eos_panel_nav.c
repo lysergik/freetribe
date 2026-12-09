@@ -159,6 +159,29 @@ bool eos_panel_button(t_eos_screen *screen, t_eos_ui *ui, uint8_t button,
         return true;
     }
 
+    /* ENTER opens the focused step and closes the detail again. */
+    if ((button == EOS_BTN_ENTER) && (screen->kind == EOS_SCREEN_STEP)) {
+
+        screen->held_button = button;
+
+        if (eos_screen_back(screen)) {
+            ui->layer = eos_panel_layer_for_kind(screen->kind);
+        }
+
+        return true;
+    }
+
+    if ((button == EOS_BTN_ENTER) && (screen->kind == EOS_SCREEN_STEPS) &&
+        (ui->layer == EOS_LAYER_SEQUENCER) && (!ui->shift) &&
+        ui->lock_focus && (ui->lock_step < EOS_MAX_STEPS)) {
+
+        screen->held_button = button;
+        screen->step = ui->lock_step;
+        screen->focus = 0;
+        eos_screen_open(screen, EOS_SCREEN_STEP);
+        return true;
+    }
+
     if ((button == EOS_BTN_EXIT) && (screen->depth > 1u)) {
 
         if (eos_screen_button(screen, button, true)) {
@@ -173,6 +196,47 @@ bool eos_panel_button(t_eos_screen *screen, t_eos_ui *ui, uint8_t button,
     }
 
     return false;
+}
+
+bool eos_panel_step_edit(t_eos_screen *screen, t_eos_ui *ui,
+                         t_eos_pattern *pattern, uint8_t index,
+                         uint8_t value) {
+
+    if ((screen == NULL) || (ui == NULL) || (pattern == NULL) ||
+        (screen->kind != EOS_SCREEN_STEP) || (index >= 8u)) {
+        return false;
+    }
+
+    screen->focus = index;
+    return eos_ui_step_edit(ui, pattern, screen->step, index, value);
+}
+
+bool eos_panel_step_pad(t_eos_screen *screen, t_eos_ui *ui,
+                        t_eos_pattern *pattern, uint8_t pad, uint8_t vel,
+                        bool state, uint8_t *note, bool *on) {
+
+    if ((screen == NULL) || (ui == NULL) || (pattern == NULL) ||
+        (note == NULL) || (on == NULL) ||
+        (screen->kind != EOS_SCREEN_STEP)) {
+        return false;
+    }
+
+    if (!eos_ui_key(ui, pad, state, note, on)) {
+        return false;
+    }
+
+    if (state && (*on)) {
+
+        if (!eos_ui_write_step(ui, pattern, screen->step, *note,
+                               (vel == 0u) ? 100u : vel)) {
+            return false;
+        }
+
+        ui->lock_focus = true;
+        ui->lock_step = screen->step;
+    }
+
+    return true;
 }
 
 /*----- End of file --------------------------------------------------*/

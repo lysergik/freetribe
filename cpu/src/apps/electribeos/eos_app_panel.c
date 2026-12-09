@@ -279,23 +279,6 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
-    if (state && (index == EOS_BTN_ENTER)) {
-
-        if (g_screen.kind == EOS_SCREEN_STEP) {
-            (void)eos_screen_back(&g_screen);
-            return;
-        }
-
-        if ((g_screen.kind == EOS_SCREEN_STEPS) &&
-            (g_ui.layer == EOS_LAYER_SEQUENCER) && (!g_ui.shift) &&
-            g_ui.lock_focus) {
-            g_screen.step = g_ui.lock_step;
-            g_screen.focus = 0;
-            eos_screen_open(&g_screen, EOS_SCREEN_STEP);
-            return;
-        }
-    }
-
     switch (index) {
 
     case EOS_BTN_PLAY:
@@ -457,22 +440,16 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
     if (g_screen.kind == EOS_SCREEN_STEP) {
 
         volatile t_eos_live_ring *live = &eos_shared_cpu()->live;
-        uint8_t note;
-        bool on;
+        uint8_t note = 0;
+        bool on = false;
 
-        if (!eos_ui_key(&g_ui, pad, state, &note, &on)) {
+        if (!eos_panel_step_pad(&g_screen, &g_ui, &g_pattern, pad, vel, state,
+                                &note, &on)) {
             return;
         }
 
         if (on) {
-
-            if (eos_ui_write_step(&g_ui, &g_pattern, g_screen.step, note,
-                                  (vel == 0) ? 100 : vel)) {
-                g_ui.lock_focus = true;
-                g_ui.lock_step = g_screen.step;
-                g_dirty = 1;
-            }
-
+            g_dirty = 1;
             eos_live_note_on(live, g_ui.part, note, (vel == 0) ? 100 : vel);
         } else {
             eos_live_note_off(live, g_ui.part, note);
@@ -536,13 +513,8 @@ static void _knob_callback(uint8_t index, uint8_t value) {
 
     if (g_screen.kind == EOS_SCREEN_STEP) {
 
-        if (index < 8u) {
-            g_screen.focus = index;
-
-            if (eos_ui_step_edit(&g_ui, &g_pattern, g_screen.step, index,
-                                 value)) {
-                g_dirty = 1;
-            }
+        if (eos_panel_step_edit(&g_screen, &g_ui, &g_pattern, index, value)) {
+            g_dirty = 1;
         }
         return;
     }

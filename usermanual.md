@@ -375,7 +375,7 @@ A01 KICK SEQ 1-16 PART 01 120
 01# 02. 03# 04. 05# 06. 07# 08.
 09# 10. 11# 12. 13# 14. 15# 16.
              ^ playhead
-STEP 05 NOTE C3 VEL 100 GATE 50
+STEP 05 NOTE C5 VEL 100 GATE 50
 PROB 100 RAT 1 MICRO 0 LOCKS 2
 
 
@@ -1040,7 +1040,7 @@ The step grid is in section 3.5.
 | --- | --- |
 | `SEQ 1-16` | The visible page, steps 1 to 16 |
 | `STEP 05` | The focused step |
-| `NOTE C3` | Note for the focused step |
+| `NOTE C5` | Note for the focused step |
 | `VEL 100` | Velocity |
 | `GATE 50` | Gate length, 0 to 255 |
 | `TIE OFF` | The step holds into the next one |
@@ -1088,9 +1088,9 @@ The step detail uses the grid in section 3.5; the lower rows become eight cells.
 
 A pad press sets the note and auditions it. `ENTER` keeps the step and
 returns to the step screen. `EXIT` returns to the step screen. Knobs 1..8
-edit the eight fields; note value 0 is `OFF`, and the rest of the range is
-C0 to G10. The detail and step grid show the focused step and its lock
-count. `M2`.
+edit the eight fields; knob value 0 is `OFF`, and knob values 1 to 255
+cover C0 to G10. The detail and step grid show the focused step and its
+lock count. `M2`.
 
 ### 10.3 Live record
 
@@ -1826,7 +1826,7 @@ The collect command is target work. `M22`, `R8`, `R9`.
 
 | Control | Action |
 | --- | --- |
-| Pads | Play the part from C3 |
+| Pads | Play the part from C4 |
 | Knobs | Current page parameters |
 | `TRIGGER` | Next page |
 | `SHIFT` + `TRIGGER` | Previous page |

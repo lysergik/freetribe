@@ -99,8 +99,9 @@ layer — it is the second function of the control under your finger.
 | `IFX_ON` | Bypass the insert effect, press again to restore it |
 | Knobs (sequencer) | Write a parameter lock on the focused step |
 | `PART_ERASE` (sequencer) | Clear the focused step's locks |
-| `ENTER` (sequencer) | Copy the focused step's locks |
-| `SHIFT` + `ENTER` (sequencer) | Paste the copied locks onto the focused step |
+| `ENTER` (sequencer) | Open the focused step's detail |
+| `MFX_HOLD` (sequencer) | Copy the focused step's locks |
+| `SHIFT` + `MFX_HOLD` (sequencer) | Paste the copied locks onto the focused step |
 | `STEP_JUMP` | Jump to the next bar on the DSP's boundary |
 | Touch strip | X = mod depth, Y = mod speed of the selected part |
 
@@ -108,7 +109,7 @@ layer — it is the second function of the control under your finger.
 
 | Control | Action |
 | --- | --- |
-| Pads | Play the selected part chromatically from C3, held until release |
+| Pads | Play the selected part chromatically from C4, held until release |
 | `RECORD` + pad while playing | Write the nearest step with the pad note and velocity |
 | `PART_PREV`/`PART_NEXT` | Choose the part being played |
 | Knobs, encoders | Same targets as PERFORMANCE, so a sound can be shaped while playing |

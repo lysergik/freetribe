@@ -41,9 +41,9 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xd068863au, 0xc6735acau, 0x22e427a6u, 0x22888ef4u,
+    0xd068863au, 0xc6735acau, 0x6ec04886u, 0x22888ef4u,
     0xa20938a7u, 0xdd85a882u, 0x1b81818cu, 0x41f16239u,
-    0x3e4c51ecu};
+    0xe73f71d0u};
 
 static const uint32_t g_dialog_hash = 0xfa9039c7u;
 static const uint32_t g_toast_hash = 0xb3098cc9u;
@@ -58,9 +58,20 @@ static void _draw(uint8_t kind);
 
 void run_screen(void) {
 
+    char note[8];
     uint8_t kind;
 
     _setup();
+
+    /* Note labels follow the manual: note 0 is C0 and 127 is G10. */
+    eos_screen_note_name(0, note);
+    check(strcmp(note, "C0") == 0, "note 0 is C0", __LINE__);
+    eos_screen_note_name(60, note);
+    check(strcmp(note, "C5") == 0, "note 60 is C5", __LINE__);
+    eos_screen_note_name(127, note);
+    check(strcmp(note, "G10") == 0, "note 127 is G10", __LINE__);
+    eos_screen_note_name(128, note);
+    check(strcmp(note, "OFF") == 0, "a missing note is OFF", __LINE__);
 
     /* Pixels clip, and a clear sets every bit. */
     eos_gfx_clear(&g_gfx, false);

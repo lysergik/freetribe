@@ -168,7 +168,7 @@ uint8_t eos_ui_slot_of(const t_eos_ui *ui) {
 }
 
 /**
- * @brief   Chromatic note for a pad: C3 upwards, sixteen pads to a page.
+ * @brief   Chromatic note for a pad: C4 upwards, sixteen pads to a page.
  */
 uint8_t eos_ui_note_of(uint8_t pad) {
 
@@ -664,6 +664,17 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         return false;
 
     case EOS_BTN_MFX_HOLD:
+
+        /* On a focused sequencer step the key copies the step's locks. */
+        if ((ui->layer == EOS_LAYER_SEQUENCER) && ui->lock_focus) {
+            if (ui->shift) {
+                return eos_ui_lock_paste(ui, pattern);
+            }
+
+            (void)eos_ui_lock_copy(ui, pattern);
+            return false;
+        }
+
         ui->master_edit = !ui->master_edit;
         return false;
 
@@ -760,12 +771,6 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         if ((ui->layer == EOS_LAYER_PATTERN) && ui->shift && (pattern != 0)) {
             pattern->chain_active = pattern->chain_active ? 0 : 1;
             return true;
-        }
-
-        /* In the sequencer ENTER copies the step's locks, SHIFT pastes. */
-        if (ui->layer == EOS_LAYER_SEQUENCER) {
-            return ui->shift ? eos_ui_lock_paste(ui, pattern)
-                             : eos_ui_lock_copy(ui, pattern);
         }
 
         /* With the mute layer armed the pads edit the scene, so ENTER copies

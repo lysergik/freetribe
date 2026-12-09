@@ -149,9 +149,9 @@ static void test_live(void) {
           "bad part refused", __LINE__);
     check(!eos_live_note_on(&ring, 0, 200, 1), "bad note refused", __LINE__);
 
-    /* Pads are chromatic from C3. */
-    check(eos_ui_note_of(0) == 48, "pad 1 is C3", __LINE__);
-    check(eos_ui_note_of(15) == 63, "pad 16 is D#4", __LINE__);
+    /* Pads are chromatic from C4. */
+    check(eos_ui_note_of(0) == 48, "pad 1 is C4", __LINE__);
+    check(eos_ui_note_of(15) == 63, "pad 16 is D#5", __LINE__);
 
     /* Keys without latch: press sounds, release stops. */
     {

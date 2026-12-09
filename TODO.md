@@ -496,13 +496,13 @@ pattern, song, sample, system, boot and dialog screens from the live pattern
 and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
 the name and performance overlays keep the old text path. Layer keys push
 their screen, `EXIT` pops the stack and moves the layer with it, and a scene
-clear asks in a dialog before it changes the scene. `test_screen.c` adds 67
+clear asks in a dialog before it changes the scene. `test_screen.c` adds 71
 checks for the primitives, the stack, a held button, the toast timeout, every
-parameter and utility page, and a 128 by 64 hash for each of the nine screen
-kinds plus the dialog and toast. `test_panel.c` adds 64 checks for the layer
-mapping, the stack walk, held keys and the modal dialog. The host suite is
-1285 checks (1055 + 230), the render checks are still 168, and the full suite
-passes.
+parameter and utility page, the note labels, and a 128 by 64 hash for each of
+the nine screen kinds plus the dialog and toast. `test_panel.c` adds 64 checks
+for the layer mapping, the stack walk, held keys and the modal dialog. The
+host suite is 1321 checks (1055 + 266), the render checks are still 168, and
+the full suite passes.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
@@ -555,10 +555,13 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   gate, probability, ratchet, micro timing, tie and fill. Pads set the note
   and audition it. The step grid highlights the focused step and shows
   `LOCK EDIT`; the detail header shows the lock count. `test_step.c` adds
-  48 checks and `test_screen.c` adds 3 detail checks. The step detail is
-  mapped to the sequencer layer, so `EXIT` cannot drop the layer to
-  PERFORMANCE while the detail stays visible. Nothing here has run on the
-  panel.
+  80 checks, including the open, edit, pad-note and return route, and
+  `test_screen.c` adds 4 note-label and 3 detail checks. Note labels now
+  run from C0 to G10 as the manual says; pads start at C4. `MFX_HOLD`
+  copies the focused step's locks, matching the manual, since `ENTER` now
+  opens the detail. The step detail is mapped to the sequencer layer, so
+  `EXIT` cannot drop the layer to PERFORMANCE while the detail stays
+  visible. Nothing here has run on the panel.
 
 - [ ] **M3 Screen framework.** The paint function has three screens
   (`eos_app_panel.c:122-166`): the scene name, the scene name editor and the

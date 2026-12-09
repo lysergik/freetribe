@@ -68,6 +68,22 @@ void eos_panel_follow_layer(t_eos_screen *screen, uint8_t layer);
 bool eos_panel_button(t_eos_screen *screen, t_eos_ui *ui, uint8_t button,
                       bool state, bool *answered, bool *yes);
 
+/** Edit one of the eight step detail fields; focus its column. */
+bool eos_panel_step_edit(t_eos_screen *screen, t_eos_ui *ui,
+                         t_eos_pattern *pattern, uint8_t index,
+                         uint8_t value);
+
+/**
+ * @brief   Give a pad to the step detail as a note.
+ *
+ * A press writes the note to the detail step and focuses it. A release only
+ * reports the note, so the caller can stop the audition. Returns false when
+ * the pad is not a note key.
+ */
+bool eos_panel_step_pad(t_eos_screen *screen, t_eos_ui *ui,
+                        t_eos_pattern *pattern, uint8_t pad, uint8_t vel,
+                        bool state, uint8_t *note, bool *on);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_PANEL_NAV_H */

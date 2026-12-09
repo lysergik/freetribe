@@ -57,7 +57,6 @@ static void _append_num(char *line, uint8_t *pos, uint16_t value,
 static void _part_name(const t_eos_pattern *pattern, uint8_t part, char *out,
                        uint8_t cap);
 static void _short_name(const char *src, char *out);
-static void _note_name(uint8_t note, char *out);
 static const char *_transport(const t_eos_screen_status *status);
 static void _header(t_eos_gfx *gfx, const char *line);
 static void _footer(t_eos_gfx *gfx, const char *line);
@@ -434,10 +433,14 @@ static void _short_name(const char *src, char *out) {
     out[i] = '\0';
 }
 
-static void _note_name(uint8_t note, char *out) {
+void eos_screen_note_name(uint8_t note, char *out) {
 
     uint8_t octave;
     uint8_t pos = 0;
+
+    if (out == NULL) {
+        return;
+    }
 
     if (note >= 128u) {
         _copy_text(out, 5, "OFF");
@@ -448,11 +451,12 @@ static void _note_name(uint8_t note, char *out) {
     octave = (uint8_t)(note / 12u);
     pos = (uint8_t)strlen(out);
 
-    if (octave >= 2u) {
-        out[pos++] = (char)('0' + ((octave - 2u) % 10u));
+    /* The manual names note 0 C0, so 120 is C10 and 127 is G10. */
+    if (octave >= 10u) {
+        out[pos++] = '1';
+        out[pos++] = '0';
     } else {
-        out[pos++] = '-';
-        out[pos++] = (char)('0' + (2u - octave));
+        out[pos++] = (char)('0' + octave);
     }
 
     out[pos] = '\0';
@@ -735,7 +739,7 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
     }
 
-    _note_name(step->note, note);
+    eos_screen_note_name(step->note, note);
     pos = 0;
     _append(line, &pos, "STEP ");
     _append_num(line, &pos, (uint16_t)(screen->step + 1u), 2);
@@ -773,7 +777,7 @@ static void _step_value(const t_eos_step *step, uint8_t field, char *value) {
     switch (field) {
 
     case 0:
-        _note_name(step->note, value);
+        eos_screen_note_name(step->note, value);
         return;
 
     case 1:

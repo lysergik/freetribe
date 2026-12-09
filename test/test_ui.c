@@ -550,16 +550,16 @@ static void test_ui(void) {
     check(pattern.pattern[0].steps[2].locks[0].value == 512,
           "lock value updated", __LINE__);
 
-    /* ENTER copies the focused step's locks, SHIFT + ENTER pastes them. */
-    check(eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
-          "enter copies the locks", __LINE__);
+    /* MFX_HOLD copies the focused step's locks; SHIFT + MFX_HOLD pastes. */
+    check(!eos_ui_button(&ui, &pattern, EOS_BTN_MFX_HOLD, true),
+          "copying locks changes nothing", __LINE__);
     check(ui.lock_clip_count == 1, "clipboard holds one lock", __LINE__);
 
     eos_ui_pad(&ui, &pattern, 6, true);
     check(ui.lock_step == 6, "another step focused", __LINE__);
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
-    check(eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true),
-          "shift enter pastes", __LINE__);
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_MFX_HOLD, true),
+          "shift mfx hold pastes", __LINE__);
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
 
     check(pattern.pattern[0].steps[6].lock_count == 1, "pasted one lock",

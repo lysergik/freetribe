@@ -100,6 +100,9 @@ bool eos_screen_dialog_answer(t_eos_screen *screen, bool yes);
 void eos_screen_toast(t_eos_screen *screen, const char *text);
 void eos_screen_tick(t_eos_screen *screen, uint16_t ms);
 
+/** Write C0..G10 for note 0..127, or OFF above that. */
+void eos_screen_note_name(uint8_t note, char *out);
+
 /** Handle one button edge; a held button acts once. */
 bool eos_screen_button(t_eos_screen *screen, uint8_t button, bool pressed);
 
