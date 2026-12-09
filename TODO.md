@@ -131,14 +131,14 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
-**First attempt, not kept.** Q31 amp, filter and pitch envelopes and a Q12
-filter state passed all 168 render checks, but the 32 voice host count rose
-from 1,787,807 to 2,045,403 instructions (median of five runs,
-2,045,262..2,045,528) and float instructions fell only from 314,210 to
-298,562. The extra integer branches and conversions cost more on the host
-proxy than the float operations they replace. The code is reverted; the
-target cost is unmeasured. A different fixed point layout, or a target
-measurement, is needed before this can land.
+**First attempt, not kept.** Q31 envelopes and a Q12 filter state passed all
+168 render checks, but the five fixed 32 voice runs were 2,045,262..2,045,528
+(median 2,045,325) against the item 5 median 1,787,807; float instructions
+fell from 314,210 (profile at 1,787,897) to 298,562 (profile at 2,045,403).
+At the document's 5 cycles per float operation the 15,648 fewer float ops
+save about 78k target cycles, while the 257k extra instructions cost more;
+break-even is about 16.5 cycles per float op. The host gate rejects it and
+the target cost is unmeasured.
 
 ## 5. Table the last control rate library calls — done
 
