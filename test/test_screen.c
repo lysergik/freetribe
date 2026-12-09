@@ -177,6 +177,39 @@ void run_screen(void) {
     check(_hash(&g_gfx) == g_toast_hash,
           "the toast matches its 128 by 64 reference", __LINE__);
     check(eos_gfx_get(&g_gfx, 8, 48), "the toast has a bar", __LINE__);
+    eos_screen_tick(&g_screen, 1500u);
+    check(!g_screen.toast, "the toast expires", __LINE__);
+    eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
+    check(_hash(&g_gfx) == g_dialog_hash,
+          "the expired toast leaves the dialog", __LINE__);
+
+    /* Every parameter and utility page draws a different screen. */
+    {
+        uint32_t previous = 0;
+        uint8_t page;
+
+        g_screen.dialog_open = false;
+        g_screen.toast = false;
+
+        for (page = 0; page < EOS_PART_PAGES; page++) {
+            g_ui.part_page = page;
+            _draw(EOS_SCREEN_PARAM);
+            check(_hash(&g_gfx) != previous,
+                  "each parameter page draws a new screen", __LINE__);
+            previous = _hash(&g_gfx);
+        }
+
+        for (page = 0; page < 6u; page++) {
+            g_screen.system_page = page;
+            _draw(EOS_SCREEN_SYSTEM);
+            check(_hash(&g_gfx) != previous,
+                  "each utility page draws a new screen", __LINE__);
+            previous = _hash(&g_gfx);
+        }
+
+        g_ui.part_page = EOS_PAGE_SOUND;
+        g_screen.system_page = 0;
+    }
 
     /* The data the engine uses reaches the drawing. */
     _draw(EOS_SCREEN_HOME);

@@ -179,12 +179,28 @@ void eos_screen_toast(t_eos_screen *screen, const char *text) {
 
     if (text == NULL) {
         screen->toast = false;
+        screen->toast_ms = 0;
         screen->toast_text[0] = '\0';
         return;
     }
 
     _copy_text(screen->toast_text, sizeof(screen->toast_text), text);
     screen->toast = true;
+    screen->toast_ms = 1500u;
+}
+
+void eos_screen_tick(t_eos_screen *screen, uint16_t ms) {
+
+    if ((screen == NULL) || (!screen->toast)) {
+        return;
+    }
+
+    if (ms >= screen->toast_ms) {
+        screen->toast = false;
+        screen->toast_ms = 0;
+    } else {
+        screen->toast_ms = (uint16_t)(screen->toast_ms - ms);
+    }
 }
 
 bool eos_screen_button(t_eos_screen *screen, uint8_t button, bool pressed) {
@@ -244,10 +260,6 @@ bool eos_screen_button(t_eos_screen *screen, uint8_t button, bool pressed) {
         }
         return true;
 
-    case EOS_BTN_TRIGGER:
-        screen->page = (uint8_t)((screen->page + 1u) % EOS_PAGE_COUNT);
-        return true;
-
     default:
         return false;
     }
@@ -300,7 +312,7 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
         break;
     }
 
-    if (screen->toast) {
+    if (screen->toast && (screen->toast_ms > 0u)) {
         _draw_toast(gfx, screen);
     }
 

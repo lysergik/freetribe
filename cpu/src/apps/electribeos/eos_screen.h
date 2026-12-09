@@ -71,10 +71,7 @@ typedef struct {
     uint8_t kind;
     uint8_t stack[EOS_SCREEN_STACK_MAX];
     uint8_t depth;
-    uint8_t part;
-    uint8_t page;
     uint8_t step;
-    uint8_t bank;
     uint8_t slot;
     uint8_t song;
     uint8_t entry;
@@ -84,6 +81,7 @@ typedef struct {
     char dialog_title[EOS_SCREEN_TITLE_LEN];
     char dialog_body[EOS_SCREEN_BODY_LEN];
     bool toast;
+    uint16_t toast_ms;
     char toast_text[EOS_SCREEN_TOAST_LEN];
     uint8_t held_button;
 } t_eos_screen;
@@ -98,6 +96,7 @@ void eos_screen_dialog(t_eos_screen *screen, const char *title,
                        const char *body);
 bool eos_screen_dialog_answer(t_eos_screen *screen, bool yes);
 void eos_screen_toast(t_eos_screen *screen, const char *text);
+void eos_screen_tick(t_eos_screen *screen, uint16_t ms);
 
 /** Handle one button edge; a held button acts once. */
 bool eos_screen_button(t_eos_screen *screen, uint8_t button, bool pressed);

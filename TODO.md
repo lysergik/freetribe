@@ -495,10 +495,11 @@ fills, inversions, bitmaps and 1x/2x text into the 1 KiB buffer.
 pattern, song, sample, system, boot and dialog screens from the live pattern
 and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
 the name and performance overlays keep the old text path. `test_screen.c`
-adds 50 checks for the primitives, the stack, a held button and a 128 by 64
-hash for each of the eight screen kinds plus the dialog and toast. The host
-suite is 1105 checks (1055 + 50), the render checks are still 168, and the
-full suite passes. The
+adds 64 checks for the primitives, the stack, a held button, the toast
+timeout, every parameter and utility page, and a 128 by 64 hash for each of
+the eight screen kinds plus the dialog and toast. The host suite is 1119
+checks (1055 + 64), the render checks are still 168, and the full suite
+passes. The
 pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.

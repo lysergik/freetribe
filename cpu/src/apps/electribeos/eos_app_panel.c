@@ -161,6 +161,7 @@ static void _paint_display(void) {
     status.playing = g_playing;
     status.recording = g_ui.recording;
 
+    eos_screen_tick(&g_screen, 16u);
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &status, &g_gfx);
     _flush_gfx();
 }
