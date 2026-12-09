@@ -138,7 +138,9 @@ fell from 314,210 (profile at 1,787,897) to 298,562 (profile at 2,045,403).
 At the document's 5 cycles per float operation the 15,648 fewer float ops
 save about 78k target cycles, while the 257k extra instructions cost more;
 break-even is about 16.5 cycles per float op. The host gate rejects it and
-the target cost is unmeasured.
+the target cost is unmeasured. A recreated variant is on
+`experiment/item4-fixed`: 168 checks pass, 2,064,234 median, for target
+measurement, not merge.
 
 ## 5. Table the last control rate library calls — done
 
