@@ -1,0 +1,546 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    test_engine.c
+ *
+ * @brief   Voice, effect and modulation checks: FX, mod matrix, filter
+ *          envelope, glide and scenes.
+ *
+ * Moved out of test_eos.c unchanged when the suite was split by concern.
+ */
+
+#include "test_host.h"
+
+
+/*----- Voice, effect and modulation logic ----------------------------*/
+
+
+static void test_fx(void) {
+
+    static t_eos_master_fx master;
+    static t_eos_insert_fx insert;
+    float l;
+    float r;
+    float peak;
+    float early;
+    uint32_t i;
+
+    /* A zero mix is a wire, whatever the effect. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_DELAY, 0.0f, 0.2f, 0.5f, 0.5f);
+    l = 0.25f;
+    r = -0.25f;
+    eos_fx_master_process(&master, &l, &r);
+    check((l == 0.25f) && (r == -0.25f), "fx dry wire", __LINE__);
+
+    /* Delay: quiet before the tap, audible after it, then decaying. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_DELAY, 1.0f, 0.0f, 0.4f, 1.0f);
+    l = 1.0f;
+    r = 1.0f;
+    eos_fx_master_process(&master, &l, &r);
+    peak = 0.0f;
+    for (i = 0; i < 1000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(l) > peak) {
+            peak = fabsf(l);
+        }
+    }
+    check(peak < 1.0e-6f, "delay silent before tap", __LINE__);
+
+    for (i = 0; i < 6000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(l) > peak) {
+            peak = fabsf(l);
+        }
+    }
+    check(peak > 0.05f, "delay echo arrives", __LINE__);
+    check(peak <= 1.0f, "delay echo bounded", __LINE__);
+
+    /* Pingpong moves the impulse to the other side. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_PINGPONG, 1.0f, 0.0f, 0.5f, 1.0f);
+    l = 1.0f;
+    r = 0.0f;
+    eos_fx_master_process(&master, &l, &r);
+    peak = 0.0f;
+    for (i = 0; i < 8000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if (fabsf(r) > peak) {
+            peak = fabsf(r);
+        }
+    }
+    check(peak > 0.02f, "pingpong crosses channels", __LINE__);
+
+    /* Reverb produces a tail that decays. */
+    eos_fx_master_init(&master, 48000);
+    eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.8f, 0.3f, 0.5f);
+    l = 1.0f;
+    r = 1.0f;
+    eos_fx_master_process(&master, &l, &r);
+    early = 0.0f;
+    peak = 0.0f;
+    for (i = 0; i < 48000; i++) {
+        l = 0.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        if ((i > 1000u) && (fabsf(l) > early)) {
+            early = fabsf(l);
+        }
+        if ((i > 40000u) && (fabsf(l) > peak)) {
+            peak = fabsf(l);
+        }
+    }
+    check(early > 1.0e-5f, "reverb has a tail", __LINE__);
+    check(peak < early, "reverb tail decays", __LINE__);
+
+    /* Inserts stay bounded and actually change the signal. */
+    eos_fx_insert_init(&insert, 48000);
+    eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 0.5f, 0.5f);
+    l = eos_fx_insert_process(&insert, 10.0f);
+    check(fabsf(l) <= 1.0f, "overdrive bounded", __LINE__);
+    check(l > 0.0f, "overdrive keeps polarity", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 0.137f);
+    check(fabsf(l - 0.137f) > 1.0e-4f, "bitcrush quantises", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 1.0f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 3.7f);
+    check((l <= 1.0f) && (l >= -1.0f), "fold bounded", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_RING_MOD, 1.0f, 0.6f, 0.0f, 0.0f);
+    l = eos_fx_insert_process(&insert, 0.5f);
+    check(fabsf(l) <= 0.5f, "ring mod bounded", __LINE__);
+
+    /* Time based effects stay off the per voice path. */
+    eos_fx_insert_set(&insert, EOS_FX_DELAY, 1.0f, 0.3f, 0.5f, 0.5f);
+    l = eos_fx_insert_process(&insert, 0.25f);
+    check(l == 0.25f, "insert passes time based fx", __LINE__);
+
+    /* Every type must survive a sweep without going non-finite. */
+    for (i = 0; i < EOS_FX_COUNT; i++) {
+
+        float value;
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, (uint8_t)i, 1.0f, 0.5f, 0.5f, 0.5f);
+        l = 0.5f;
+        r = -0.5f;
+
+        for (float step = 0.0f; step < 2000.0f; step += 1.0f) {
+            eos_fx_master_process(&master, &l, &r);
+            l = 0.5f;
+            r = -0.5f;
+        }
+
+        value = fabsf(l) + fabsf(r);
+        check(value < 100.0f, "master fx stable", __LINE__);
+    }
+}
+
+
+static void test_modulation(void) {
+
+    static t_eos_pattern pattern;
+    static t_eos_shared shared;
+    t_eos_mod_matrix matrix;
+    t_eos_publish publish;
+    int16_t sources[EOS_SRC_COUNT];
+
+    /* Performance controls as sources: 0..127 in, 0..1024 out. */
+    check(eos_mod_wheel_source(0) == 0, "a resting control is zero",
+          __LINE__);
+    check(eos_mod_wheel_source(127) == 1024, "a full control is 1024",
+          __LINE__);
+    check(eos_mod_wheel_source(64) == 516, "half is half", __LINE__);
+    check(eos_mod_wheel_source(200) == 1024, "an over range value clamps",
+          __LINE__);
+
+    /* A mod wheel slot opens the filter and nothing at rest. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_MODWHEEL, EOS_P_CUTOFF, 1024),
+          "a mod wheel slot is accepted", __LINE__);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) == 0,
+          "a wheel at rest changes nothing", __LINE__);
+    sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(127);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "a raised wheel opens the filter", __LINE__);
+
+    /* Aftertouch goes through its own source. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_AFTERTOUCH, EOS_P_CUTOFF,
+                           1024),
+          "an aftertouch slot is accepted", __LINE__);
+    sources[EOS_SRC_AFTERTOUCH] = eos_mod_wheel_source(100);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "aftertouch opens the filter", __LINE__);
+    sources[EOS_SRC_MODWHEEL] = eos_mod_wheel_source(127);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) ==
+              eos_mod_offset(EOS_P_CUTOFF, eos_mod_wheel_source(100), 1024),
+          "the wheel does not leak into aftertouch", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_MODWHEEL), "Mod Whl") == 0,
+          "the wheel is named", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_AFTERTOUCH), "Aftertch") == 0,
+          "aftertouch is named", __LINE__);
+
+    /* Step value routed to cutoff sweeps the part across its pattern. */
+    eos_mod_init(&matrix);
+    memset(sources, 0, sizeof(sources));
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_STEP_VALUE, EOS_P_CUTOFF,
+                           1024),
+          "a step value slot is accepted", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(0, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) < 0,
+          "the first step closes the filter", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(15, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "the last step opens it", __LINE__);
+    sources[EOS_SRC_STEP_VALUE] = eos_mod_step_value_source(8, 16);
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) == 0,
+          "the middle step leaves the cutoff alone", __LINE__);
+
+    /* A slot only sums into its own destination. */
+    eos_mod_init(&matrix);
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024),
+          "slot set", __LINE__);
+
+    memset(sources, 0, sizeof(sources));
+    sources[EOS_SRC_LFO1] = 1024;
+
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) > 0,
+          "lfo opens the filter", __LINE__);
+    check(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL) == 0,
+          "other destinations untouched", __LINE__);
+
+    sources[EOS_SRC_LFO1] = -1024;
+    check(eos_mod_sum(&matrix, sources, EOS_P_CUTOFF) < 0,
+          "negative lfo closes it", __LINE__);
+
+    /* Depth scales the offset, and a disabled slot does nothing. */
+    sources[EOS_SRC_LFO1] = 1024;
+    check(eos_mod_set_slot(&matrix, 0, EOS_SRC_LFO1, EOS_P_CUTOFF, 512),
+          "depth changed", __LINE__);
+
+    {
+        int32_t full;
+        int32_t half;
+
+        eos_mod_set_slot(&matrix, 1, EOS_SRC_LFO1, EOS_P_CUTOFF, 1024);
+        full = eos_mod_sum(&matrix, sources, EOS_P_CUTOFF);
+        eos_mod_set_slot(&matrix, 1, EOS_SRC_NONE, 0, 0);
+        half = eos_mod_sum(&matrix, sources, EOS_P_CUTOFF);
+
+        check(half < full, "less depth is less offset", __LINE__);
+        check(half > 0, "half depth still moves", __LINE__);
+    }
+
+    /* The matrices reach the DSP through the shared block. */
+    memset(&shared, 0, sizeof(shared));
+    eos_patch_defaults(&pattern);
+    eos_mod_set_slot(&pattern.part[3].mod, 0, EOS_SRC_LFO2, EOS_P_CUTOFF,
+                     800);
+
+    eos_publish_init(&publish, &shared);
+    eos_publish_mod(&publish, &pattern);
+
+    check(shared.mods.seq == 1, "mod publish bumps the sequence", __LINE__);
+    check(shared.mods.part[3].slot[0].source == EOS_SRC_LFO2,
+          "source published", __LINE__);
+    check(shared.mods.part[3].slot[0].dest == EOS_P_CUTOFF,
+          "destination published", __LINE__);
+    check(shared.mods.part[3].slot[0].depth == 800, "depth published", __LINE__);
+
+    eos_publish_mod(&publish, &pattern);
+    check(shared.mods.seq == 2, "mod publish increments", __LINE__);
+}
+
+static void test_mod_sources(void) {
+
+    static t_eos_mod_matrix matrix;
+    int16_t sources[EOS_SRC_COUNT];
+
+    /* Step random is stable for a step and part, and in range. */
+    {
+        int16_t a = eos_mod_step_random_source(7, 2, 0);
+        int16_t b = eos_mod_step_random_source(7, 2, 0);
+        int16_t c = eos_mod_step_random_source(8, 2, 0);
+
+        check(a == b, "the same step gives the same value", __LINE__);
+        check(a != c, "the next step gives another value", __LINE__);
+        check(a >= -EOS_MOD_VALUE_MAX && a <= EOS_MOD_VALUE_MAX,
+              "step random stays in range", __LINE__);
+    }
+
+    check(eos_mod_env_source(0.0f) == 0, "a closed envelope is zero",
+          __LINE__);
+    check(eos_mod_env_source(1.0f) == EOS_MOD_VALUE_MAX,
+          "a full envelope is full source", __LINE__);
+    check(eos_mod_env_source(2.0f) == EOS_MOD_VALUE_MAX,
+          "envelope source clamps", __LINE__);
+
+    check(eos_mod_velocity_source(0) == 0, "zero velocity is silent source",
+          __LINE__);
+    check(eos_mod_velocity_source(127) == EOS_MOD_VALUE_MAX,
+          "full velocity is full source", __LINE__);
+    check(eos_mod_velocity_source(200) == EOS_MOD_VALUE_MAX,
+          "velocity clamps", __LINE__);
+    check(eos_mod_velocity_source(64) > 400 &&
+              eos_mod_velocity_source(64) < 600,
+          "half velocity is about half", __LINE__);
+
+    check(eos_mod_keytrack_source(60) == 0, "C4 is the key track centre",
+          __LINE__);
+    check(eos_mod_keytrack_source(72) > 0, "higher notes track up", __LINE__);
+    check(eos_mod_keytrack_source(48) < 0, "lower notes track down", __LINE__);
+    check(eos_mod_keytrack_source(127) == EOS_MOD_VALUE_MAX,
+          "key track clamps at the top", __LINE__);
+
+    /* Step value: the part's place in its pattern, one slice per step. */
+    check(eos_mod_step_value_source(0, 16) == -EOS_MOD_VALUE_MAX,
+          "the first step is the bottom of the range", __LINE__);
+    check(eos_mod_step_value_source(15, 16) == 896,
+          "the last of sixteen steps is high", __LINE__);
+    check(eos_mod_step_value_source(8, 16) == 0,
+          "half way through is the middle", __LINE__);
+    check(eos_mod_step_value_source(64, 128) == 0,
+          "half way through a long pattern is the middle", __LINE__);
+    check(eos_mod_step_value_source(0, 1) == -EOS_MOD_VALUE_MAX,
+          "a one step pattern sits at the bottom", __LINE__);
+    check(eos_mod_step_value_source(9, 1) == -EOS_MOD_VALUE_MAX,
+          "a step past a one step pattern clamps", __LINE__);
+    check(eos_mod_step_value_source(40, 16) ==
+              eos_mod_step_value_source(15, 16),
+          "a step past the length clamps to the last", __LINE__);
+    check(eos_mod_step_value_source(3, 0) == -EOS_MOD_VALUE_MAX,
+          "a zero length counts as one step", __LINE__);
+    check(strcmp(eos_mod_source_name(EOS_SRC_STEP_VALUE), "Step Val") == 0,
+          "step value is named", __LINE__);
+
+    /* A velocity slot on the level makes a soft note quieter than a hard one. */
+    eos_mod_init(&matrix);
+    eos_mod_set_slot(&matrix, 0, EOS_SRC_VELOCITY, EOS_P_AMP_LEVEL, 1024);
+
+    memset(sources, 0, sizeof(sources));
+    sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(40);
+
+    check(eos_mod_amp_gain(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL)) >
+              1.0f,
+          "soft note still gains", __LINE__);
+
+    sources[EOS_SRC_VELOCITY] = eos_mod_velocity_source(127);
+    check(eos_mod_amp_gain(eos_mod_sum(&matrix, sources, EOS_P_AMP_LEVEL)) >
+              1.5f,
+          "hard note gains more", __LINE__);
+}
+
+static void test_mod_scaling(void) {
+
+    float scale;
+    float gain;
+
+    check(eos_mod_pitch_scale(0) == 1.0f, "zero pitch offset is unity",
+          __LINE__);
+
+    scale = eos_mod_pitch_scale(EOS_PARAM_MAX);
+    check(scale > 1.0f, "positive pitch offset rises", __LINE__);
+    check(scale <= 4.0f, "pitch scale is clamped", __LINE__);
+
+    scale = eos_mod_pitch_scale(-EOS_PARAM_MAX);
+    check(scale < 1.0f, "negative pitch offset falls", __LINE__);
+    check(scale >= 0.25f, "downward clamp", __LINE__);
+
+    /* A quarter of the range is 12 semitones, one octave. */
+    scale = eos_mod_pitch_scale(EOS_PARAM_MAX / 4);
+    check(scale > 1.9f && scale < 2.1f, "a quarter is one octave", __LINE__);
+
+    check(eos_mod_amp_gain(0) == 1.0f, "zero amp offset is unity", __LINE__);
+    check(eos_mod_amp_gain(EOS_PARAM_MAX) == 2.0f, "full amp offset doubles",
+          __LINE__);
+    check(eos_mod_amp_gain(-EOS_PARAM_MAX) == 0.0f, "full negative silences",
+          __LINE__);
+    gain = eos_mod_amp_gain(-EOS_PARAM_MAX / 2);
+    check(gain > 0.4f && gain < 0.6f, "half negative is half gain", __LINE__);
+}
+
+
+static void test_filter_env(void) {
+
+    float gain;
+
+    check(eos_env_filter_gain(0.5f, 0.5f, 0.0f) == 0.5f,
+          "no envelope leaves the cutoff alone", __LINE__);
+
+    /* Full depth is four octaves, so half depth at the end is two octaves
+     * down: a quarter of the coefficient whatever the base. */
+    /* Full depth is four octaves, so a quarter of it is one octave. */
+    gain = eos_env_filter_gain(0.5f, 0.25f, 1.0f);
+    check(fabsf(gain - 1.0f) < 0.001f, "a quarter depth opens an octave",
+          __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, 0.5f, 1.0f);
+    check(gain > 0.5f, "a positive amount opens the filter", __LINE__);
+    check(gain <= 1.4f, "the coefficient stays stable", __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, -0.5f, 1.0f);
+    check(gain < 0.5f, "a negative amount closes it", __LINE__);
+    check((gain > 0.0f) && (gain < 0.5f),
+          "the coefficient never collapses", __LINE__);
+
+    /* The sweep is even in octaves, so halfway through the attack it is two
+     * octaves down, a quarter of the coefficient, and the same at every
+     * point of the envelope that is halfway done. */
+    check(eos_env_filter_gain(0.5f, -1.0f, 0.5f) == 0.125f,
+          "halfway through the attack is two octaves down", __LINE__);
+    check(eos_env_filter_gain(0.25f, -1.0f, 0.5f) == 0.0625f,
+          "the sweep is the same in octaves whatever the base", __LINE__);
+
+    gain = eos_env_filter_gain(0.5f, -1.0f, 1.0f);
+    check(fabsf(gain - 0.03125f) < 0.001f,
+          "full depth is four octaves down", __LINE__);
+
+    /* The envelope is clamped, so an overshoot cannot drive the filter. */
+    check(eos_env_filter_gain(0.5f, 1.0f, 5.0f) ==
+              eos_env_filter_gain(0.5f, 1.0f, 1.0f),
+          "envelope clamps at one", __LINE__);
+}
+
+static void test_glide(void) {
+
+    float ratio;
+
+    ratio = eos_glide_ratio(60, 60);
+    check(ratio > 0.999f && ratio < 1.001f, "same note does not glide",
+          __LINE__);
+
+    ratio = eos_glide_ratio(60, 72);
+    check(ratio > 0.49f && ratio < 0.51f, "an octave up starts half speed",
+          __LINE__);
+
+    ratio = eos_glide_ratio(72, 60);
+    check(ratio > 1.99f && ratio < 2.01f, "an octave down starts double",
+          __LINE__);
+
+    ratio = eos_glide_ratio(0, 127);
+    check(ratio >= 0.0625f, "huge rises clamp", __LINE__);
+
+    check(eos_glide_increment(0) == 1.0f, "zero frames snaps", __LINE__);
+    check(eos_glide_increment(100) > 0.009f &&
+              eos_glide_increment(100) < 0.011f,
+          "a hundred frames lands in a hundred steps", __LINE__);
+}
+
+static void test_scene_fade(void) {
+
+    static t_eos_shared shared;
+    static t_eos_pattern pattern;
+    t_eos_publish publish;
+    uint8_t gain[EOS_PART_COUNT];
+    uint8_t part;
+
+    check(eos_scene_mix_gain(255, 0, 0) == 255, "fade starts at from",
+          __LINE__);
+    check(eos_scene_mix_gain(255, 0, 255) == 0, "fade ends at to", __LINE__);
+    check(eos_scene_mix_gain(0, 255, 128) == 128, "fade is linear", __LINE__);
+    check(eos_scene_mix_gain(255, 255, 100) == 255, "levels hold", __LINE__);
+
+    /* The levels reach the DSP through the shared block. */
+    memset(&shared, 0, sizeof(shared));
+    memset(&pattern, 0, sizeof(pattern));
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+        gain[part] = (part == 4) ? 90u : EOS_GAIN_UNITY;
+    }
+
+    eos_publish_init(&publish, &shared);
+    eos_publish_gain(&publish, gain);
+
+    check(shared.gain.seq == 1, "gain publish bumps the sequence", __LINE__);
+    check(shared.gain.gain[4] == 90, "gain published", __LINE__);
+    check(shared.gain.gain[3] == EOS_GAIN_UNITY, "other parts unchanged",
+          __LINE__);
+}
+
+
+static void test_scenes(void) {
+
+    static t_eos_scene scenes[EOS_SCENE_COUNT];
+    t_eos_scene_ctx ctx;
+    uint8_t i;
+
+    for (i = 0; i < EOS_SCENE_COUNT; i++) {
+        eos_scene_defaults(&scenes[i], i);
+    }
+
+    eos_scene_init(&ctx, scenes);
+
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+    CHECK(eos_scene_gate_mask(&ctx) == 0xffff);
+
+    scenes[1].mute = 0x0008;
+    eos_scene_select(&ctx, 1, 1000);
+
+    CHECK(eos_scene_fading(&ctx) == true);
+    CHECK(eos_scene_gate_mask(&ctx) == 0xfff7);
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+
+    eos_scene_tick(&ctx, 500);
+    CHECK(eos_scene_gain(&ctx, 3) == 127);
+
+    eos_scene_tick(&ctx, 500);
+    CHECK(eos_scene_fading(&ctx) == false);
+    CHECK(eos_scene_gain(&ctx, 3) == 0);
+
+    /* Solo overrides mute. */
+    eos_scene_clear(&scenes[1]);
+    eos_scene_toggle_solo(&scenes[1], 2);
+    CHECK(eos_scene_part_audible(&scenes[1], 2) == true);
+    CHECK(eos_scene_part_audible(&scenes[1], 3) == false);
+
+    eos_scene_select(&ctx, 0, 0);
+    CHECK(eos_scene_fading(&ctx) == false);
+    CHECK(eos_scene_gain(&ctx, 3) == 255);
+}
+
+
+void run_engine(void) {
+
+    test_fx();
+    test_modulation();
+    test_mod_sources();
+    test_mod_scaling();
+    test_filter_env();
+    test_glide();
+    test_scene_fade();
+    test_scenes();
+}
+
+
+/*----- End of file --------------------------------------------------*/

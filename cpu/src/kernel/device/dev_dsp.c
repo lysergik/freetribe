@@ -150,7 +150,7 @@ void dev_dsp_spi_poll(void)
 	// per_spi2_rx_blocking(SPI1, buffer, length);
 }
 
-void dev_dsp_spi_boot(u8 *buffer, u32 length)
+void dev_dsp_spi_boot(const u8 *buffer, u32 length)
 {
 	per_spi2_tx_blocking(SPI1, buffer, length);
 

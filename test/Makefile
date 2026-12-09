@@ -17,6 +17,13 @@ SHARED_DIR := ../common/apps/electribeos
 APP_DIR := ../cpu/src/apps/electribeos
 
 SOURCES := test_eos.c \
+           test_host.c \
+           test_seq.c \
+           test_engine.c \
+           test_sample.c \
+           test_storage.c \
+           test_ui.c \
+           test_proto.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
            $(SHARED_DIR)/eos_live.c \
@@ -45,12 +52,13 @@ SOURCES := test_eos.c \
 
 all: test dsp
 
-test: test_eos
+test: test_eos test_uevent
 	./test_eos
+	./test_uevent
 
 # The DSP engine, run on the host against the shared block mapped at the
 # address it uses on target. It makes sound, so the checks are about samples.
-DSP_MODULE := ../dsp/src/modules/electribeos/electribeos.c
+DSP_MODULE := $(wildcard ../dsp/src/modules/electribeos/*.c)
 
 DSP_LIBS := $(SHARED_DIR)/eos_playhead.c \
             $(SHARED_DIR)/eos_fx_engine.c \
@@ -142,7 +150,9 @@ KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/user/usr_main.c \
                   ../cpu/src/api/freetribe.c \
                   ../cpu/src/apps/electribeos/eos_storage_fatfs.c \
-                  ../cpu/src/apps/electribeos/electribeos.c
+                  ../cpu/src/apps/electribeos/electribeos.c \
+                  ../cpu/src/apps/electribeos/eos_app_panel.c \
+                  ../cpu/src/apps/electribeos/eos_app_sample.c
 
 kernel_syntax:
 	@for f in $(KERNEL_SOURCES); do \
@@ -167,20 +177,34 @@ test_eos_san: LDFLAGS += -fsanitize=address,undefined
 test_eos_san: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
+test_uevent_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_uevent_san: LDFLAGS += -fsanitize=address,undefined
+test_uevent_san: test_uevent.c ../cpu/src/kernel/knl_tasks.c
+	$(CC) $(CFLAGS) -DDEBUG $(KERNEL_INCLUDES) -o $@ test_uevent.c \
+	    ../cpu/src/kernel/knl_tasks.c $(LDFLAGS)
+
 test_dsp_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 test_dsp_san: LDFLAGS += -fsanitize=address,undefined
 test_dsp_san: test_dsp.c $(DSP_MODULE) $(DSP_LIBS)
 	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ test_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
 
-sanitize: test_eos_san test_dsp_san
+sanitize: test_eos_san test_dsp_san test_uevent_san
 	./test_eos_san
 	./test_dsp_san
+	./test_uevent_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
 
+# The kernel's user event queue, with the FreeRTOS calls replaced by a small
+# fake. It proves the drop count and the pump limit, not the scheduler.
+test_uevent: test_uevent.c ../cpu/src/kernel/knl_tasks.c
+	$(CC) $(CFLAGS) -DDEBUG $(KERNEL_INCLUDES) -o $@ test_uevent.c \
+	    ../cpu/src/kernel/knl_tasks.c
+
 clean:
-	rm -f test_eos test_eos_san test_dsp test_dsp_san bench_dsp bench_pcs icount
+	rm -f test_eos test_eos_san test_dsp test_dsp_san test_uevent \
+	      test_uevent_san bench_dsp bench_pcs icount
 
 # What the engine costs. The benchmark times a 128 frame block at a chosen
 # load; icount single steps one block and counts instructions, because this

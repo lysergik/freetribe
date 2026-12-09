@@ -7,7 +7,7 @@ ends with the check that says it worked.
 
     make -C test clean test dsp sanitize syntax
 
-1055 host checks, 167 render checks, both again under ASan and UBSan, then the
+1116 host checks, 167 render checks, all again under ASan and UBSan, then the
 target sources compiled for warnings only. `./build.sh host` runs the first;
 the cross compilations need `./build.sh --install` first.
 
@@ -15,13 +15,15 @@ the cross compilations need `./build.sh --install` first.
 
 1. `common/apps/electribeos/eos_proto.h`: the enum, and the default in
    `eos_param.c`'s table.
-2. `dsp/src/modules/electribeos/electribeos.c`: if the voice loop needs it,
-   add a `c_` field to `t_part` and read it in `_cache_part`; read the cached
-   field in the loop, never `_param` per sample.
-3. `_update_coefficients` if it changes filter or amp coefficients.
+2. `dsp/src/modules/electribeos/eos_dsp_params.c`: if the voice loop needs
+   it, add a `c_` field to `t_part` in `eos_dsp.h` and read it in
+   `_cache_part`; read the cached field in `electribeos.c`, never `_param`
+   per sample.
+3. `eos_dsp_update_coefficients` in the same file if it changes filter or
+   amp coefficients.
 4. `cpu/src/apps/electribeos/`: the knob, page and label.
-5. `test/test_param.c` for the default and range, `test/test_dsp.c` for what
-   it does to the audio.
+5. A default and range check in the host suite, and `test/test_dsp.c` for
+   what it does to the audio.
 6. `ELECTRIBEOS-CONTROLS.md`, and `ELECTRIBEOS.md` if it has a cost.
 
 Check: `make -C test clean test dsp`, and a fresh block should sound the same
@@ -29,14 +31,15 @@ as before at the default value.
 
 ## Add a filter model
 
-The models share one state variable core in `_filter`, selected by
-`EOS_P_FILTER_TYPE`:
+The models share one state variable core in `_filter` (`electribeos.c`),
+selected by `EOS_P_FILTER_TYPE`:
 
 1. enum in `eos_proto.h`, a name in the UI's list.
 2. `_filter`'s switch: the output tap for the model. Inside the core the
-   coefficients come from `_apply_cutoff`, which is control rate.
-3. If the model needs more state, add it to `t_voice` and reset it in
-   `_voice_start`.
+   coefficients come from `eos_dsp_apply_cutoff` (`eos_dsp_params.c`),
+   which is control rate.
+3. If the model needs more state, add it to `t_voice` (`eos_dsp.h`) and
+   reset it in `eos_dsp_voice_start` (`eos_dsp_voice.c`).
 4. `test/test_dsp.c`: a render test that pins the model's character (centre
    frequency, resonance peak, or that it stays finite at full resonance).
 
@@ -68,7 +71,7 @@ effects behind one process function.
 2. A state struct in the effect's slot table, reset on type change.
 3. `_process` case, using the three knobs as normalised values.
 4. Name in the UI's effect list; `ELECTRIBEOS-CONTROLS.md`.
-5. `test/test_fx.c`: dry/wet at 0 and 1, and that the tail decays.
+5. `test/test_engine.c`: dry/wet at 0 and 1, and that the tail decays.
 
 Check: the bench's per-part insert FX are on, so a new effect's cost shows up
 in `bench_dsp` immediately.

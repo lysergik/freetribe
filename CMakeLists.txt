@@ -181,7 +181,7 @@ set(bootloader_sources
   "${CPU_SRC_ROOT}/kernel/device/dev_sdcard.c"
   "${CPU_SRC_ROOT}/kernel/service/svc_fatfs.c"
   "${CPU_SRC_ROOT}/kernel/service/svc_panel.c"
-  "${CPU_SRC_ROOT}/kernel/service/svc_delay.c"
+  "${CPU_SRC_ROOT}/kernel/device/dev_delay.c"
   "${CPU_SRC_ROOT}/kernel/system/fatal_error.S"
   "${CPU_SRC_ROOT}/kernel/system/fatal_error.c"
   "${CPU_SRC_ROOT}/kernel/system/exceptionhandler.S"

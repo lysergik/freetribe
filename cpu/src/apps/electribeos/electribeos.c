@@ -22,35 +22,29 @@
 /**
  * @file    electribeos.c
  *
- * @brief   CPU application: panel to pattern, pattern to shared memory.
+ * @brief   CPU application: boot sequence, run loop and publishing.
  *
- * The interaction model lives in eos_ui; this file only translates panel
- * events into UI calls, publishes what changed, and lights the panel.
+ * The interaction model lives in eos_ui. The panel callbacks in
+ * `eos_app_panel.c` translate events into UI calls, and `eos_app_sample.c`
+ * loads card WAVs into the arena. This file owns the live state, starts the
+ * services, pumps the loop and publishes what changed to the shared block.
  */
 
 /*----- Includes -----------------------------------------------------*/
 
 #include <stdint.h>
-#include <string.h>
 
-#include "svc_display.h"
-#include "svc_panel.h"
 #include "freetribe.h"
 
-#include "dev_dsp_ipc.h"
-
+#include "eos_app.h"
 #include "eos_chain.h"
-#include "eos_display.h"
-#include "eos_live.h"
 #include "eos_lock.h"
-#include "eos_param.h"
+#include "eos_live.h"
 #include "eos_patch.h"
 #include "eos_publish.h"
-#include "eos_sample_arena.h"
-#include "eos_sample_bank.h"
+#include "eos_scene.h"
 #include "eos_shared.h"
 #include "eos_storage_fatfs.h"
-#include "eos_wav.h"
 #include "eos_sync.h"
 #include "eos_ui.h"
 
@@ -60,10 +54,14 @@
 
 /*----- Static variable definitions ----------------------------------*/
 
-static t_eos_pattern g_pattern;
-static t_eos_publish g_publish;
-static t_eos_ui g_ui;
-static t_eos_sync g_sync;
+/* The panel and sample files read and write these through eos_app.h. */
+t_eos_pattern g_pattern;
+t_eos_publish g_publish;
+t_eos_ui g_ui;
+t_eos_sync g_sync;
+uint8_t g_dirty;
+bool g_playing;
+
 static t_eos_chain_run g_chain;
 static uint32_t g_gate_step;
 static t_eos_scene_ctx g_scene;
@@ -72,28 +70,11 @@ static uint8_t g_scene_from;
 static uint32_t g_fade_start;
 static uint8_t g_fade_active;
 static uint8_t g_gain[EOS_PART_COUNT];
-
-static uint8_t g_dirty;
-static bool g_playing;
 static int16_t g_synced_part = -1;
 
 /*----- Static function prototypes -----------------------------------*/
 
 static void _publish_all(void);
-static void _paint_leds(void);
-static void _paint_display(void);
-static void _display_pixel(uint16_t x, uint16_t y, bool lit);
-static void _button_callback(uint8_t index, bool state);
-static void _trigger_callback(uint8_t pad, uint8_t vel, bool state);
-static void _knob_callback(uint8_t index, uint8_t value);
-static void _encoder_callback(uint8_t index, uint8_t value);
-static void _send_param(uint16_t param, uint16_t value);
-static bool _ipc_send(void *ctx, uint32_t address, const uint32_t *words,
-                      uint16_t count);
-static int _file_read(void *ctx, uint8_t *data, uint32_t length);
-static void _import_sample(void);
-static void _import_sample_slot(uint8_t slot, bool quiet);
-static void _import_pattern_samples(void);
 static void _dsp_send(void *ctx, uint16_t index, uint16_t value);
 
 /*----- Extern function implementations ------------------------------*/
@@ -127,18 +108,13 @@ bool app_init(void) {
     eos_sync_master(&g_sync, &g_pattern);
     g_synced_part = 0;
 
-    ft_register_panel_callback(BUTTON_EVENT, _button_callback);
-    ft_register_panel_callback(TRIGGER_EVENT, _trigger_callback);
-    ft_register_panel_callback(KNOB_EVENT, _knob_callback);
-    ft_register_panel_callback(ENCODER_EVENT, _encoder_callback);
-
-    eos_display_init(_display_pixel);
+    eos_app_panel_attach();
 
     _publish_all();
-    _paint_leds();
+    eos_app_panel_paint();
 
     /* A pattern saved with sampler parts gets its samples back on boot. */
-    _import_pattern_samples();
+    eos_app_sample_import_pattern();
 
     ft_print("ElectribeOS ready. DSP owns the clock.");
 
@@ -242,7 +218,7 @@ void app_run(void) {
                 g_dirty = 1;
                 eos_sync_all(&g_sync, &g_pattern);
                 eos_sync_master(&g_sync, &g_pattern);
-                _import_pattern_samples();
+                eos_app_sample_import_pattern();
                 eos_publish_seek(&g_publish, 0);
             }
         }
@@ -254,7 +230,7 @@ void app_run(void) {
         g_synced_part = (int16_t)g_ui.part;
     }
 
-    _paint_leds();
+    eos_app_panel_paint();
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -290,487 +266,11 @@ static void _publish_all(void) {
                         g_pattern.bpm, g_ui.modwheel, g_ui.aftertouch);
 }
 
-static void _paint_leds(void) {
-
-    t_eos_ui_leds leds;
-    uint8_t pad;
-    uint8_t bar;
-
-    eos_ui_refresh_leds(&g_ui, &g_pattern, &leds);
-
-    ft_set_led(LED_SEQUENCER, g_ui.layer == EOS_LAYER_SEQUENCER);
-    ft_set_led(LED_KEYBOARD, g_ui.layer == EOS_LAYER_PART);
-    ft_set_led(LED_PATTERN_SET, g_ui.layer == EOS_LAYER_PATTERN);
-
-    for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
-        ft_set_led((t_led_index)(LED_PAD_0_RED + (pad * 2)),
-                   leds.pad_red[pad]);
-        ft_set_led((t_led_index)(LED_PAD_0_BLUE + (pad * 2)),
-                   leds.pad_blue[pad]);
-    }
-
-    for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
-        ft_set_led((t_led_index)(LED_BAR_0_RED + bar), leds.bar_red[bar]);
-    }
-
-    ft_set_led(LED_BAR_0_BLUE, leds.bar_blue[0]);
-    ft_set_led(LED_BAR_1_BLUE, leds.bar_blue[1]);
-    ft_set_led(LED_BAR_2_BLUE, leds.bar_blue[2]);
-    ft_set_led(LED_BAR_3_BLUE, leds.bar_blue[3]);
-
-    ft_set_led(LED_PLAY, g_playing);
-    ft_set_led(LED_REC, g_ui.recording);
-    ft_set_led(LED_PART_MUTE, g_ui.mute_armed);
-    ft_set_led(LED_TOUCH_SCALE, leds.touch_led);
-
-    _paint_display();
-}
-
-/**
- * @brief   Draw the scene number and its name on the panel.
- *
- * While the name editor is open the second line is what has been typed so
- * far plus a cursor, and the rest of the panel is the key legend, because
- * the pads type letters rather than play.
- */
-static void _paint_display(void) {
-
-    char line[EOS_DISPLAY_LINE_LEN];
-
-    if (g_ui.scene >= EOS_SCENE_COUNT) {
-        return;
-    }
-
-    eos_display_scene_title(line, g_ui.scene);
-    eos_display_show(0, line);
-
-    eos_display_scene_name(line, g_pattern.scene[g_ui.scene].name,
-                           g_ui.name_edit);
-    eos_display_show(1, line);
-
-    if (g_ui.name_edit) {
-
-        eos_display_chars_title(line, g_ui.name_page);
-        eos_display_show(2, line);
-        eos_display_show(3, "BARS PICK PAGE");
-        eos_display_show(4, "ENTER OK EXIT NO");
-        eos_display_show(5, "ERASE DELETES");
-        return;
-    }
-
-    /* Armed performance controls say which knobs they took, and where the
-     * wheel and aftertouch are, so nothing goes quiet. */
-    if (g_ui.perform_mod) {
-
-        eos_display_perf_title(line);
-        eos_display_show(2, line);
-        eos_display_perf_line(line, 0, g_ui.modwheel);
-        eos_display_show(3, line);
-        eos_display_perf_line(line, 1, g_ui.aftertouch);
-        eos_display_show(4, line);
-        eos_display_show(5, "EXIT LEAVES");
-        return;
-    }
-
-    /* The editor legend goes away with the editor. */
-    eos_display_show(2, "");
-    eos_display_show(3, "");
-    eos_display_show(4, "");
-    eos_display_show(5, "");
-}
-
-/**
- * @brief   Where a display pixel goes: the panel, lit or dark.
- *
- * The display service sends the bit as it is stored in the LCD, where a set
- * bit is a dark pixel, so `lit` is inverted here. The demo app does the same.
- */
-static void _display_pixel(uint16_t x, uint16_t y, bool lit) {
-
-    svc_display_put_pixel(x, y, !lit);
-}
-
-static void _button_callback(uint8_t index, bool state) {
-
-    switch (index) {
-
-    case EOS_BTN_PLAY:
-        if (state) {
-            g_playing = true;
-            ft_set_module_param(0, EOS_DSP_TRANSPORT_PARAM,
-                                EOS_DSP_TRANSPORT_PLAY);
-        }
-        return;
-
-    case EOS_BTN_STOP:
-        if (state) {
-            g_playing = false;
-            ft_set_module_param(0, EOS_DSP_TRANSPORT_PARAM,
-                                EOS_DSP_TRANSPORT_STOP);
-        }
-        return;
-
-    case EOS_BTN_TAP: {
-
-        uint16_t bpm;
-
-        if (!state) {
-            return;
-        }
-
-        /* clock_get() counts half milliseconds. */
-        bpm = eos_ui_tap_tempo(&g_ui, clock_get() / 2u);
-
-        if (bpm != 0u) {
-            g_pattern.bpm = bpm;
-            g_dirty = 1;
-            ft_printf("tap %d bpm", (int)bpm);
-        }
-        return;
-    }
-
-    case EOS_BTN_STEP_JUMP: {
-
-        const volatile t_eos_playhead_state *state =
-            eos_publish_playhead(&g_publish);
-
-        if (state != 0) {
-            eos_publish_seek(&g_publish, ((state->step / 16u) + 1u) * 16u);
-        }
-        return;
-    }
-
-    case EOS_BTN_WRITE: {
-
-        const t_eos_storage *storage = eos_storage_fatfs();
-        uint8_t slot = eos_ui_slot_of(&g_ui);
-        int result;
-
-        if (!state) {
-            return;
-        }
-
-        /* SHIFT + WRITE imports the part's WAV instead of saving a pattern. */
-        if (g_ui.shift) {
-            _import_sample();
-            return;
-        }
-
-        result = (storage != 0)
-                     ? eos_storage_save_pattern(storage, 0, slot, &g_pattern)
-                     : -1;
-
-        ft_printf("save %d slot %d", result, (int)slot + 1);
-        return;
-    }
-
-    case EOS_BTN_ENTER: {
-
-        const t_eos_storage *storage = eos_storage_fatfs();
-
-        if ((!state) || (storage == 0) || (g_ui.layer != EOS_LAYER_PATTERN)) {
-            return;
-        }
-
-        if (eos_storage_load_pattern(storage, 0, eos_ui_slot_of(&g_ui),
-                                     &g_pattern) == 0) {
-            g_dirty = 1;
-            eos_sync_all(&g_sync, &g_pattern);
-            eos_sync_master(&g_sync, &g_pattern);
-            _import_pattern_samples();
-        }
-        return;
-    }
-
-    default:
-        break;
-    }
-
-    if (eos_ui_button(&g_ui, &g_pattern, index, state)) {
-
-        /* The panel just edited part or master parameters, so hand them
-         * to the DSP instead of waiting for the next part switch. */
-        eos_sync_part(&g_sync, &g_pattern, g_ui.part);
-        eos_sync_master(&g_sync, &g_pattern);
-        g_dirty = 1;
-    }
-}
-
-static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
-
-    /* KEYBOARD plays; every other layer edits. */
-    if (g_ui.layer == EOS_LAYER_PART) {
-
-        volatile t_eos_live_ring *live = &eos_shared_cpu()->live;
-        uint8_t note;
-        bool on;
-
-        if (!eos_ui_key(&g_ui, pad, state, &note, &on)) {
-            return;
-        }
-
-        if (on) {
-            eos_live_note_on(live, g_ui.part, note, (vel == 0) ? 100 : vel);
-        } else {
-            eos_live_note_off(live, g_ui.part, note);
-        }
-
-        return;
-    }
-
-    if (eos_ui_pad(&g_ui, &g_pattern, pad, state)) {
-        g_dirty = 1;
-    }
-}
-
-/**
- * @brief   The eleven knobs write the selected part's parameter.
- *
- * Values arrive as 0..255 and are scaled to the engine's 10 bit range. The
- * patch keeps a copy so a published pattern and the file agree with what
- * the DSP is playing.
- */
-static void _knob_callback(uint8_t index, uint8_t value) {
-
-    uint16_t param = eos_ui_knob_param_for(g_ui.part_page, index);
-    uint16_t scaled;
-
-    /* The first two knobs are the performance controls while that mode is
-     * on, and the next publish hands them to the DSP. */
-    if (eos_ui_perform_knob(&g_ui, index, value)) {
-        return;
-    }
-
-    if (param == 0xffffu) {
-        return;
-    }
-
-    scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
-
-    /* With MFX_HOLD lit the knobs edit the master, then the sequencer's
-     * focused step, and only then the part itself. */
-    if (eos_ui_master_knob(&g_ui, &g_pattern, index, scaled)) {
-        eos_sync_master(&g_sync, &g_pattern);
-        g_dirty = 1;
-        return;
-    }
-
-    if (eos_ui_lock_knob(&g_ui, &g_pattern, index, scaled)) {
-        g_dirty = 1;
-        return;
-    }
-
-    eos_patch_set(&g_pattern.part[g_ui.part], param, scaled);
-    _send_param(param, scaled);
-    g_dirty = 1;
-}
-
-static void _encoder_callback(uint8_t index, uint8_t value) {
-
-    uint16_t scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
-    uint16_t param;
-
-    switch (index) {
-
-    case 0x01: /* OSC */
-        param = EOS_P_OSC1_TYPE;
-        scaled = (uint16_t)(value % EOS_OSC_COUNT);
-        break;
-
-    case 0x02: /* FILTER */
-        param = EOS_P_CUTOFF;
-        break;
-
-    case 0x03: /* MOD */
-        param = EOS_P_OSC2_DETUNE;
-        break;
-
-    default:
-        return;
-    }
-
-    eos_patch_set(&g_pattern.part[g_ui.part], param, scaled);
-    _send_param(param, scaled);
-    g_dirty = 1;
-}
-
-static bool _ipc_send(void *ctx, uint32_t address, const uint32_t *words,
-                      uint16_t count) {
-
-    (void)ctx;
-
-    return dev_dsp_ipc_transfer(address, words, count, 0, 0) == IPC_SUCCESS;
-}
-
-static int _file_read(void *ctx, uint8_t *data, uint32_t length) {
-
-    const t_eos_storage *storage = eos_storage_fatfs();
-
-    if ((storage == 0) || (storage->read == 0)) {
-        return -1;
-    }
-
-    return storage->read((t_eos_file *)ctx, data, length);
-}
-
-/**
- * @brief   Load one WAV from the card into a sample slot.
- *
- * The card holds source WAVs next to the patterns (`/EOS/SMP_nnn.wav`).
- * The header is read once to size the arena allocation, then the file is
- * streamed straight into DSP memory and the registry entry is published.
- *
- * `quiet` keeps a boot or pattern load from filling the console with the
- * slots a pattern names but never stored on the card.
- */
-static void _import_sample_slot(uint8_t slot, bool quiet) {
-
-    const t_eos_storage *storage = eos_storage_fatfs();
-    volatile t_eos_shared *shared = eos_shared_cpu();
-    t_eos_wav_info info;
-    t_eos_sample_header header;
-    t_eos_file *file;
-    char path[EOS_STORAGE_PATH_LEN];
-    uint32_t bytes;
-    uint32_t offset;
-    int uploaded;
-
-    if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
-        if (!quiet) {
-            ft_print("sample: no card");
-        }
-        return;
-    }
-
-    eos_storage_sample_path(path, sizeof(path), slot);
-
-    file = storage->open(0, path, false);
-
-    if (file == 0) {
-        if (!quiet) {
-            ft_printf("sample: no %s", path);
-        }
-        return;
-    }
-
-    memset(&info, 0, sizeof(info));
-
-    if (eos_wav_parse(_file_read, file, &info) != 0) {
-        storage->close(file);
-        if (!quiet) {
-            ft_print("sample: bad wav");
-        }
-        return;
-    }
-
-    storage->close(file);
-
-    bytes = (uint32_t)info.frames * info.channels * 2u;
-    bytes = (bytes + 3u) & ~3u;
-
-    /* Re-importing a slot frees its old block first, otherwise every import
-     * of the same slot leaks the previous sample. */
-    eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
-
-    offset = eos_sample_arena_alloc(
-        (const t_eos_sample_registry *)&shared->samples, bytes);
-
-    if (offset == 0) {
-        if (!quiet) {
-            ft_print("sample: arena full");
-        }
-        return;
-    }
-
-    file = storage->open(0, path, false);
-
-    if (file == 0) {
-        if (!quiet) {
-            ft_print("sample: reopen failed");
-        }
-        return;
-    }
-
-    uploaded = eos_wav_import(_file_read, file, _ipc_send, 0,
-                              EOS_SAMPLE_ARENA_DSP_BASE + offset, 0,
-                              &path[9], &header);
-
-    storage->close(file);
-
-    if (uploaded <= 0) {
-        if (!quiet) {
-            ft_printf("sample: import %d", uploaded);
-        }
-        return;
-    }
-
-    if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
-                             &header, offset)) {
-        if (!quiet) {
-            ft_print("sample: register failed");
-        }
-        return;
-    }
-
-    if (!quiet) {
-
-        ft_printf("sample %d: %d bytes", (int)slot, uploaded);
-    }
-}
-
-/** Import the WAV that belongs to the selected part's sample slot. */
-static void _import_sample(void) {
-
-    uint8_t slot = (uint8_t)(eos_patch_get(&g_pattern.part[g_ui.part],
-                                           EOS_P_SAMPLE_SLOT) &
-                             (EOS_SAMPLE_BANK_SLOTS - 1u));
-
-    _import_sample_slot(slot, false);
-}
-
-/** Load every sample the pattern's parts name, skipping what is loaded. */
-static void _import_pattern_samples(void) {
-
-    const volatile t_eos_sample_registry *registry =
-        &eos_shared_cpu()->samples;
-    uint8_t part;
-
-    for (part = 0; part < EOS_PART_COUNT; part++) {
-
-        uint8_t slot;
-
-        if (eos_patch_get(&g_pattern.part[part], EOS_P_OSC1_TYPE) !=
-            EOS_OSC_SAMPLE) {
-            continue;
-        }
-
-        slot = (uint8_t)(eos_patch_get(&g_pattern.part[part],
-                                       EOS_P_SAMPLE_SLOT) &
-                         (EOS_SAMPLE_BANK_SLOTS - 1u));
-
-        if (registry->entry[slot].used) {
-            continue;
-        }
-
-        _import_sample_slot(slot, true);
-    }
-}
-
 static void _dsp_send(void *ctx, uint16_t index, uint16_t value) {
 
     (void)ctx;
 
     ft_set_module_param(0, index, (int32_t)value);
-}
-
-static void _send_param(uint16_t param, uint16_t value) {
-
-    if (value > EOS_PARAM_MAX) {
-        value = EOS_PARAM_MAX;
-    }
-
-    ft_set_module_param(0, (uint16_t)(((uint16_t)g_ui.part << 8) | param),
-                        (int32_t)value);
 }
 
 /*----- End of file --------------------------------------------------*/

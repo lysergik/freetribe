@@ -20,13 +20,13 @@ This file is for whoever, or whatever, is changing the code.
     ./build.sh --install   # apt packages and the Blackfin toolchain first
 
 The host suites are the fast loop and they need nothing but a C compiler:
-1055 checks over the engine's logic and 167 over what it renders, plus ASan
-and UBSan builds, plus a syntax-only pass over the target sources. Run them
-before you believe anything:
+1116 checks over the engine's logic, the kernel queue and the file formats,
+and 167 over what it renders, plus ASan and UBSan builds, plus a syntax-only
+pass over the target sources. Run them before you believe anything:
 
-    make -C test            # 1055 checks
+    make -C test            # 1116 checks
     make -C test dsp        # 167 render checks
-    make -C test sanitize   # both suites under ASan and UBSan
+    make -C test sanitize   # all three suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only
     make -C test kernel_syntax  # kernel sources against stubs built from the real config
 
@@ -60,7 +60,7 @@ builds the `electribeos-kernel` preset (targets `kernel` and `dsp`).
 
 | path | what |
 | --- | --- |
-| `dsp/src/modules/electribeos/electribeos.c` | the whole DSP engine: voices, oscillators, filter, envelopes, sequencer clock |
+| `dsp/src/modules/electribeos/` | the DSP engine: render core, module API, clock, voices, oscillators, parameters, effects |
 | `common/apps/electribeos/eos_*.c` | shared logic: patterns, playhead, live ring, effects, samples, mod matrix |
 | `common/apps/electribeos/eos_proto.h` | the shared block ABI, parameters, limits |
 | `cpu/src/apps/electribeos/` | the ARM side: UI, storage, sample loading |

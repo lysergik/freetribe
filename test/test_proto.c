@@ -1,0 +1,470 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    test_proto.c
+ *
+ * @brief   Shared block ABI, publisher, patch file, live ring and DSP
+ *          request guard checks.
+ *
+ * Moved out of test_eos.c unchanged when the suite was split by concern.
+ */
+
+#include "test_host.h"
+
+
+typedef struct {
+    uint8_t *data;
+    uint32_t capacity;
+    uint32_t length;
+    uint32_t read_pos;
+} t_memory_file;
+
+static int memory_write(void *ctx, const uint8_t *data, uint32_t length);
+static int memory_read(void *ctx, uint8_t *data, uint32_t length);
+
+
+/*----- Shared block ABI, publisher, patch file, live ring, DSP guard --*/
+
+
+static void test_dsp_guard(void) {
+
+    t_dsp_guard guard;
+
+    memset(&guard, 0, sizeof(guard));
+
+    /* Nothing outstanding: no overrun, at any time. */
+    check(!dev_dsp_guard_overrun(&guard, 0), "an idle guard never overruns",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(NULL, 0), "a null guard is not a crash",
+          __LINE__);
+    dev_dsp_guard_required(NULL, 0, 100);
+    dev_dsp_guard_received(NULL);
+
+    /* A reply that arrives in time: no overrun, even much later. */
+    dev_dsp_guard_required(&guard, 1000, 100);
+    check(!dev_dsp_guard_overrun(&guard, 1099), "not before the limit",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(&guard, 1100),
+          "an answer on the limit is in time", __LINE__);
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 99999),
+          "an answered request is closed", __LINE__);
+
+    /* The overrun path: past the limit the guard fires, once, and forgets
+     * the outstanding request so the channel can be aborted and reused. */
+    dev_dsp_guard_required(&guard, 2000, 100);
+    check(!dev_dsp_guard_overrun(&guard, 2100), "still on the limit", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 2101), "past the limit it overruns",
+          __LINE__);
+    check(!dev_dsp_guard_overrun(&guard, 2102), "and only once", __LINE__);
+
+    /* Two requests, one answer: one is still waiting, and the deadline is
+     * the later request's. */
+    dev_dsp_guard_required(&guard, 3000, 100);
+    dev_dsp_guard_required(&guard, 3050, 100);
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 3150),
+          "one answer is not both answers", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 3151),
+          "the later request is the one that times out", __LINE__);
+
+    /* The millisecond counter wraps every 49 days; the deadline must not
+     * fire on the wrap. */
+    dev_dsp_guard_required(&guard, 0xfffffff0u, 32);
+    check(!dev_dsp_guard_overrun(&guard, 0x00000010u),
+          "32 ms across the wrap is in time", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 0x00000011u),
+          "33 ms across the wrap is not", __LINE__);
+
+    /* A zero limit allows one millisecond, then overruns. */
+    dev_dsp_guard_required(&guard, 500, 0);
+    check(!dev_dsp_guard_overrun(&guard, 500),
+          "a zero limit at the same millisecond is in time", __LINE__);
+    check(dev_dsp_guard_overrun(&guard, 501),
+          "a zero limit expires the next millisecond", __LINE__);
+
+    /* An answer that arrives after the abort cannot rearm anything or take
+     * the count below zero. */
+    dev_dsp_guard_received(&guard);
+    check(!dev_dsp_guard_overrun(&guard, 600),
+          "a stray answer does not rearm the guard", __LINE__);
+}
+
+static void test_live(void) {
+
+    t_eos_live_ring ring;
+    t_eos_live_entry out[4];
+    uint8_t i;
+
+    eos_live_init(&ring);
+    check(eos_live_pending(&ring) == 0, "live ring empty", __LINE__);
+
+    check(eos_live_note_on(&ring, 3, 60, 100), "note on queued", __LINE__);
+    check(eos_live_pending(&ring) == 1, "one pending", __LINE__);
+
+    /* Velocity zero is a release, not a silent note. */
+    check(eos_live_note_on(&ring, 3, 60, 0), "vel 0 is a release", __LINE__);
+    check(eos_live_pending(&ring) == 2, "release queued", __LINE__);
+
+    check(eos_live_drain(&ring, out, 1) == 1, "drain one", __LINE__);
+    check(out[0].on == 1, "first is note on", __LINE__);
+    check(out[0].part == 3, "part kept", __LINE__);
+    check(out[0].note == 60, "note kept", __LINE__);
+    check(out[0].vel == 100, "velocity kept", __LINE__);
+
+    check(eos_live_drain(&ring, out, 4) == 1, "drain rest", __LINE__);
+    check(out[0].on == 0, "second is release", __LINE__);
+    check(eos_live_drain(&ring, out, 4) == 0, "drained", __LINE__);
+
+    /* Overflow drops the newest event instead of a waiting release. */
+    for (i = 0; i < EOS_LIVE_RING; i++) {
+        check(eos_live_note_off(&ring, 0, (uint8_t)i), "queue release", __LINE__);
+    }
+    check(eos_live_pending(&ring) == EOS_LIVE_RING, "ring full", __LINE__);
+    check(!eos_live_note_on(&ring, 0, 1, 1), "full ring refuses", __LINE__);
+
+    check(eos_live_drain(&ring, out, 4) == 4, "drain capped", __LINE__);
+    check(out[0].note == 0, "order kept", __LINE__);
+
+    check(!eos_live_note_on(&ring, EOS_PART_COUNT, 1, 1),
+          "bad part refused", __LINE__);
+    check(!eos_live_note_on(&ring, 0, 200, 1), "bad note refused", __LINE__);
+
+    /* Pads are chromatic from C3. */
+    check(eos_ui_note_of(0) == 48, "pad 1 is C3", __LINE__);
+    check(eos_ui_note_of(15) == 63, "pad 16 is D#4", __LINE__);
+
+    /* Keys without latch: press sounds, release stops. */
+    {
+        static t_eos_pattern pattern;
+        t_eos_ui ui;
+        uint8_t note = 0;
+        bool on = false;
+
+        eos_ui_init(&ui);
+        eos_patch_defaults(&pattern);
+
+        check(eos_ui_key(&ui, 4, true, &note, &on), "key press is an event",
+              __LINE__);
+        check(on && (note == 52), "press starts the right note", __LINE__);
+        check(eos_ui_key(&ui, 4, false, &note, &on), "release is an event",
+              __LINE__);
+        check(!on, "release stops the note", __LINE__);
+
+        /* Latch: the release is swallowed, the second press stops it. */
+        eos_ui_button(&ui, &pattern, EOS_BTN_CHORD, true);
+        check(ui.chord_latch, "chord latches", __LINE__);
+
+        check(eos_ui_key(&ui, 7, true, &note, &on), "latched press", __LINE__);
+        check(on && (note == 55), "latched note", __LINE__);
+        check(!eos_ui_key(&ui, 7, false, &note, &on),
+              "release swallowed while latched", __LINE__);
+        check(eos_ui_key(&ui, 7, true, &note, &on), "second press releases",
+              __LINE__);
+        check(!on, "second press sends note off", __LINE__);
+
+        eos_ui_button(&ui, &pattern, EOS_BTN_CHORD, true);
+        check(!ui.chord_latch, "chord toggles off", __LINE__);
+    }
+}
+
+static void test_layout(void) {
+
+    CHECK(sizeof(t_eos_dsp_step) == 8);
+    CHECK(sizeof(t_eos_dsp_part) == (4 + (EOS_MAX_STEPS * 8)));
+    CHECK(sizeof(t_eos_dsp_pattern) == (16 + (EOS_PART_COUNT * 1028)));
+    CHECK(sizeof(t_eos_dsp_pattern) * 2 < 40000);
+    CHECK(sizeof(t_eos_shared) < 40000);
+    CHECK((EOS_SHARED_CPU_BASE - 0xC0000000u) == EOS_SHARED_DSP_BASE);
+    CHECK((EOS_SHARED_OFFSET & 0x3u) == 0);
+}
+
+/*
+ * The CPU and the DSP are built separately and never linked, so a field that
+ * moves or grows is invisible until the two disagree at runtime. These
+ * numbers change only with EOS_SHARED_VERSION: bump it, update them, and the
+ * version says which pair of images belongs together.
+ */
+static void test_shared_layout(void) {
+
+    CHECK(EOS_SHARED_VERSION == 2);
+
+    /* Every record the two sides pass around. */
+    CHECK_SIZE(t_eos_dsp_step, 8);
+    CHECK_SIZE(t_eos_dsp_part, 1028);
+    CHECK_SIZE(t_eos_dsp_pattern, 16464);
+    CHECK_SIZE(t_eos_pattern_ack, 8);
+    CHECK_SIZE(t_eos_pattern_ipc, 32936);
+    CHECK_SIZE(t_eos_lock_entry, 8);
+    CHECK_SIZE(t_eos_lock_ring, 520);
+    CHECK_SIZE(t_eos_live_entry, 4);
+    CHECK_SIZE(t_eos_live_ring, 136);
+    CHECK_SIZE(t_eos_sample_entry, 24);
+    CHECK_SIZE(t_eos_sample_registry, 1540);
+    CHECK_SIZE(t_eos_mod_slot, 4);
+    CHECK_SIZE(t_eos_mod_matrix, 32);
+    CHECK_SIZE(t_eos_mod_publish, 516);
+    CHECK_SIZE(t_eos_gain_publish, 20);
+    CHECK_SIZE(t_eos_playhead_state, 40);
+    CHECK_SIZE(t_eos_control, 24);
+    CHECK_SIZE(t_eos_shared, 35744);
+
+    /* The transport controls, where version 2 added wheel and aftertouch. */
+    CHECK_OFFSET(t_eos_control, gate_mask, 0);
+    CHECK_OFFSET(t_eos_control, fill, 2);
+    CHECK_OFFSET(t_eos_control, modwheel, 3);
+    CHECK_OFFSET(t_eos_control, tempo_milli, 4);
+    CHECK_OFFSET(t_eos_control, control_seq, 8);
+    CHECK_OFFSET(t_eos_control, seek_step, 12);
+    CHECK_OFFSET(t_eos_control, seek_seq, 16);
+    CHECK_OFFSET(t_eos_control, aftertouch, 20);
+    CHECK_OFFSET(t_eos_control, reserved, 21);
+
+    /* Where each block sits in the shared window. */
+    CHECK_OFFSET(t_eos_shared, magic, 0);
+    CHECK_OFFSET(t_eos_shared, version, 4);
+    CHECK_OFFSET(t_eos_shared, control, 8);
+    CHECK_OFFSET(t_eos_shared, reserved, 32);
+    CHECK_OFFSET(t_eos_shared, ipc, 36);
+    CHECK_OFFSET(t_eos_shared, locks, 32972);
+    CHECK_OFFSET(t_eos_shared, live, 33492);
+    CHECK_OFFSET(t_eos_shared, samples, 33628);
+    CHECK_OFFSET(t_eos_shared, mods, 35168);
+    CHECK_OFFSET(t_eos_shared, gain, 35684);
+    CHECK_OFFSET(t_eos_shared, playhead, 35704);
+
+    /* The block still ends well below the sample arena above it. */
+    CHECK((EOS_SHARED_OFFSET + sizeof(t_eos_shared)) <=
+          EOS_SAMPLE_ARENA_OFFSET);
+}
+
+
+static void test_publish(void) {
+
+    static t_eos_pattern editor;
+    static t_eos_shared shared;
+    t_eos_publish publish;
+    volatile t_eos_dsp_pattern *dest;
+
+    eos_patch_defaults(&editor);
+    editor.bpm = 140;
+    editor.swing = 60;
+    editor.pattern[1].length = 128;
+
+    editor.pattern[1].steps[5].note = 42;
+    editor.pattern[1].steps[5].vel = 99;
+    editor.pattern[1].steps[5].gate = 128;
+    editor.pattern[1].steps[5].flags = EOS_STEP_ACTIVE | EOS_STEP_TIE;
+    editor.pattern[1].steps[5].ratchet = 9;
+    editor.pattern[1].steps[5].micro = 30;
+    editor.pattern[1].steps[5].prob = 80;
+
+    memset(&shared, 0, sizeof(shared));
+
+    eos_publish_init(&publish, &shared);
+
+    CHECK(shared.magic == EOS_ACK_MAGIC);
+    CHECK(shared.version == EOS_SHARED_VERSION);
+
+    CHECK(eos_publish_pattern(&publish, &editor, 0x00ff) == 1);
+
+    dest = &shared.ipc.pattern[1];
+
+    CHECK(dest->seq == 1);
+    CHECK(dest->tempo_milli == 140000);
+    CHECK(dest->swing == 60);
+    CHECK(dest->gate_mask == 0x00ff);
+    CHECK(dest->parts[1].length == 128);
+    CHECK(dest->parts[1].steps[5].note == 42);
+    CHECK(dest->parts[1].steps[5].vel == 99);
+    CHECK(dest->parts[1].steps[5].gate == 128);
+    CHECK(dest->parts[1].steps[5].flags ==
+          (EOS_STEP_ACTIVE | EOS_STEP_TIE));
+    CHECK(dest->parts[1].steps[5].ratchet == EOS_RATCHET_MAX);
+    CHECK(dest->parts[1].steps[5].micro == 24);
+    CHECK(dest->parts[1].steps[5].prob == 80);
+
+    /* Second publish goes to the other buffer. */
+    CHECK(eos_publish_pattern(&publish, &editor, 0x0001) == 2);
+    CHECK(shared.ipc.pattern[0].seq == 2);
+    CHECK(shared.ipc.pattern[0].gate_mask == 0x0001);
+
+    eos_publish_control(&publish, 0x0003, true, 90, 64, 20);
+    CHECK(shared.control.gate_mask == 0x0003);
+    CHECK(shared.control.fill == 1);
+    CHECK(shared.control.tempo_milli == 90000);
+    CHECK(shared.control.control_seq == 1);
+
+    /* The performance controls ride with the transport and are clamped. */
+    CHECK(shared.control.modwheel == 64);
+    CHECK(shared.control.aftertouch == 20);
+    eos_publish_control(&publish, 0x0003, false, 90, 200, 200);
+    CHECK(shared.control.modwheel == 127);
+    CHECK(shared.control.aftertouch == 127);
+    CHECK(shared.control.control_seq == 2);
+
+    CHECK(eos_publish_playhead(&publish) == &shared.playhead);
+}
+
+static void test_patch_roundtrip(void) {
+
+    static t_eos_pattern source;
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+    int result;
+
+    eos_patch_defaults(&source);
+
+    source.bpm = 137;
+    source.swing = 62;
+    source.scene[2].mute = 0x0003;
+    source.scene[2].trim[4] = 128;
+
+    memcpy(source.name, "Roundtrip", 9);
+
+    source.part[3].p[EOS_P_CUTOFF] = 999;
+    source.part[3].p[EOS_P_OSC1_TYPE] = EOS_OSC_FM;
+    source.part[3].p[EOS_P_AMP_LEVEL] = 321;
+
+    source.part[3].mod.slot[0].source = 1;
+    source.part[3].mod.slot[0].dest = EOS_P_CUTOFF;
+    source.part[3].mod.slot[0].depth = -512;
+
+    source.pattern[3].length = 128;
+    source.pattern[3].play_mode = EOS_PLAY_PINGPONG;
+    source.pattern[3].steps[127].note = 12;
+    source.pattern[3].steps[127].flags = EOS_STEP_ACTIVE;
+    source.pattern[3].steps[127].lock_count = 2;
+    source.pattern[3].steps[127].locks[0].param = EOS_P_CUTOFF;
+    source.pattern[3].steps[127].locks[0].value = 700;
+    source.pattern[3].steps[127].locks[1].param = EOS_P_RESONANCE;
+    source.pattern[3].steps[127].locks[1].value = 300;
+
+    source.chain_length = 2;
+    source.chain[0].pattern = 1;
+    source.chain[0].bars = 8;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+    memory.length = 0;
+    memory.read_pos = 0;
+
+    result = eos_patch_write(&source, memory_write, &memory);
+    CHECK(result == 0);
+    CHECK(memory.length > 0);
+    CHECK(memory.length == (14u + eos_patch_payload_length(&source)));
+
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result == 0);
+
+    CHECK(memcmp(&source, &restored, sizeof(source)) == 0);
+}
+
+static void test_patch_rejects(void) {
+
+    static t_eos_pattern source;
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+    int result;
+
+    eos_patch_defaults(&source);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+
+    result = eos_patch_write(&source, memory_write, &memory);
+    CHECK(result == 0);
+
+    /* Corrupt one payload byte: the CRC must reject it. */
+    file[20] ^= 0xff;
+
+    memory.read_pos = 0;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+
+    /* A truncated file must also be rejected. */
+    memory.read_pos = 0;
+    memory.length -= 10;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+
+    /* Bad magic. */
+    eos_patch_defaults(&source);
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+    memory.length = 0;
+    CHECK(eos_patch_write(&source, memory_write, &memory) == 0);
+
+    file[0] = 'X';
+    memory.read_pos = 0;
+    result = eos_patch_read(&restored, memory_read, &memory);
+    CHECK(result != 0);
+}
+
+
+static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
+
+    t_memory_file *memory = (t_memory_file *)ctx;
+
+    if ((memory == NULL) || (memory->length + length > memory->capacity)) {
+        return -1;
+    }
+
+    memcpy(memory->data + memory->length, data, length);
+    memory->length += length;
+
+    return 0;
+}
+
+static int memory_read(void *ctx, uint8_t *data, uint32_t length) {
+
+    t_memory_file *memory = (t_memory_file *)ctx;
+
+    if ((memory == NULL) || (memory->read_pos + length > memory->length)) {
+        return -1;
+    }
+
+    memcpy(data, memory->data + memory->read_pos, length);
+    memory->read_pos += length;
+
+    return 0;
+}
+
+
+void run_proto(void) {
+
+    test_layout();
+    test_shared_layout();
+    test_publish();
+    test_patch_roundtrip();
+    test_patch_rejects();
+    test_live();
+    test_dsp_guard();
+}
+
+
+/*----- End of file --------------------------------------------------*/

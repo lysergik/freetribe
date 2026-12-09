@@ -1,0 +1,85 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_app.h
+ *
+ * @brief   State and entry points the ARM application's files share.
+ *
+ * `electribeos.c` owns this state, runs the boot sequence and pumps the
+ * loop. `eos_app_panel.c` turns panel events into UI calls and paints the
+ * panel, and `eos_app_sample.c` loads WAV files into the sample arena.
+ *
+ * This header is private to the app directory. Nothing outside it includes
+ * it, and the state stays in the product file so the split moves code
+ * without changing where the app keeps its data.
+ */
+
+#ifndef EOS_APP_H
+#define EOS_APP_H
+
+/*----- Includes -----------------------------------------------------*/
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "eos_patch.h"
+#include "eos_publish.h"
+#include "eos_sync.h"
+#include "eos_ui.h"
+
+/*----- Extern variable definitions ----------------------------------*/
+
+/** The live pattern: what the panel edits and the DSP plays. */
+extern t_eos_pattern g_pattern;
+
+/** The publisher into the shared block. */
+extern t_eos_publish g_publish;
+
+/** The panel and sequencer layer state. */
+extern t_eos_ui g_ui;
+
+/** The part and master parameter sender. */
+extern t_eos_sync g_sync;
+
+/** Set when the live pattern or the layer state needs a publish. */
+extern uint8_t g_dirty;
+
+/** True between PLAY and STOP. */
+extern bool g_playing;
+
+/*----- Extern function prototypes -----------------------------------*/
+
+/** Attach the four panel callbacks and the display pixel sink. */
+void eos_app_panel_attach(void);
+
+/** Paint the LEDs and the display from the current state. */
+void eos_app_panel_paint(void);
+
+/** Import the selected part's WAV into its sample slot. */
+void eos_app_sample_import(void);
+
+/** Import every sample the live pattern's sampler parts name. */
+void eos_app_sample_import_pattern(void);
+
+/*----- End of file --------------------------------------------------*/
+
+#endif /* EOS_APP_H */

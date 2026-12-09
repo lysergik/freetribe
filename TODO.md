@@ -66,6 +66,11 @@ transfer; our `dev_dsp_spi_boot` has that wait commented out and sends the
 whole buffer in one blocking call. One of the two is wrong for the BF523, and
 the board will say which.
 
+The generated `bfin_ldr.h` is `const`, and `dev_dsp_spi_boot` now takes
+`const u8 *`, so the kernel syntax pass can parse `svc_dsp.c` without a
+discarded-qualifier error. `test/stubs/bfin_ldr.h` stands in for the
+generated image when no firmware build has run; it is never linked.
+
 Done when a scope or the DSP handshake shows the 44,932 bytes arriving and
 the DSP reaches its ready message.
 
@@ -95,7 +100,7 @@ fails (`cpu/src/apps/electribeos/eos_storage.c:324`). FatFS returns
 cannot be erased. If the pattern goes but the backup remove fails at
 `:340-342`, recovery restores the erased pattern at the next mount. The RAM
 backend hides this because it reports success for a missing file
-(`test/test_eos.c:1191-1207`).
+(`test/test_storage.c:279-287`).
 
 Done when erase tolerates a missing pattern and removes or repairs the
 backup, and a test backend that returns a missing-file error proves the
@@ -225,12 +230,14 @@ pass.
 
 ## 10. Make the bootloader build
 
-`cmake --build build --target bootloader` stops before it compiles: the
-source list names `cpu/src/kernel/service/svc_delay.c`, which is gone, and
-`main.c` calls `dev_delay_init` and `dev_delay_block_us` while
-`cpu/src/kernel/device/dev_delay.c` is not in the list. The Docker and CI
-jobs build only `kernel` and `dsp`, so nothing has produced a bootloader
-image.
+`cmake --build build --target bootloader` used to stop before it compiled:
+the source list named `cpu/src/kernel/service/svc_delay.c`, which is gone,
+and `main.c` calls `dev_delay_init` and `dev_delay_block_us` while
+`cpu/src/kernel/device/dev_delay.c` was not in the list. Both names are fixed
+in `CMakeLists.txt`: `dev_delay.c` is in and `svc_delay.c` is out. This
+machine has no `cmake` or `arm-none-eabi-gcc`, so the fix has not been built.
+The Docker and CI jobs build only `kernel` and `dsp`, so nothing has produced
+a bootloader image yet.
 
 Done when `build/bootloader/bootloader.bin` builds, its size passes the
 linker's 128 KiB boot-section asserts, and CI builds the target.
@@ -299,7 +306,7 @@ cleaned.
 Done when a warm reset leaves no stale data behind, or the code says why
 the sanitise step is not needed.
 
-## 16. Count the control events the queue drops
+## 16. Count the control events the queue drops — done
 
 The panel, DSP and MIDI API call `knl_post_user_event()` and cast the result
 to void (`svc_panel.c:527`, `svc_dsp.c:543/573/597`,
@@ -308,34 +315,93 @@ to void (`svc_panel.c:527`, `svc_dsp.c:543/573/597`,
 button or note event with no count. Done when drops are counted and logged,
 or the producer waits for room.
 
-## 17. Split the host suite by concern
+**Done.** `knl_post_user_event` counts every refusal from a full queue in a
+critical section; `knl_user_event_drops()` returns the exact total. The first
+refusal and every 64th one are logged with `DLOG`, so a queue that stays full
+cannot flood the console. `test/test_uevent.c` runs the real `knl_tasks.c`
+against a fake FreeRTOS queue: it fills all 32 slots, proves the next post is
+refused, counts 64 refusals, checks both log lines and the count in each,
+proves a pump runs at most `KNL_USER_EVENT_MAX_PER_PUMP`, drains all 32
+events, and shows that a bad handler or an oversized payload is refused but
+is not counted as queue pressure. The test also runs under ASan and UBSan.
+It is single-threaded: the exact count under two producers rests on the
+port's critical section, not on a measurement. The count is not on the panel
+yet; that belongs to the diagnostics page in `R12`. Nothing here has run on
+target.
 
-`test/test_eos.c` is 3,985 lines: engine, play head, storage, protocol and
-sample bank checks in one file. A failure should point at its area, and two
-changes should not merge in the same file.
+## 17. Split the host suite by concern — done
 
-Done when the suite is split by concern, the 1055 checks and 167 render
-checks are unchanged, and `make -C test` still runs every file.
+`test/test_eos.c` was 3,985 lines: engine, play head, storage, protocol and
+sample bank checks in one file. It is now the entry point; `test_host.c`
+holds the shared check counter and `test_host.h` the shared headers. One file
+per concern holds the checks: `test_seq.c` for the sequencer, playhead, locks
+and chains, `test_engine.c` for voices, effects and modulation,
+`test_sample.c` for the sample bank, arena and WAV import, `test_storage.c`
+for storage and patch sync, `test_ui.c` for the panel and display, and
+`test_proto.c` for the shared block ABI, publisher, patch file, live ring and
+DSP guard.
 
-## 18. Split the DSP engine by concern
+**Done.** A failure now prints its file and line. The 1055 checks in the
+`test_eos` binary and 61 queue checks are unchanged (1116 total), the 167
+render checks are
+untouched, and `make -C test` runs every file. The split moved existing code
+without changing a check; nothing here has run on target.
 
-`dsp/src/modules/electribeos/electribeos.c` is 1,643 lines and holds voices,
-oscillators, filter, envelopes, effect hookup and the sequencer clock. It is
-the file every DSP change touches, so a bug fix and a feature cannot land
+## 18. Split the DSP engine by concern — split done, cost gate open
+
+`dsp/src/modules/electribeos/electribeos.c` was 1,643 lines and held voices,
+oscillators, filter, envelopes, effect hookup and the sequencer clock. It was
+the file every DSP change touched, so a bug fix and a feature could not land
 without a conflict.
 
 Done when each concern has its own source file with a stated boundary, the
 render checks are unchanged, and the instruction count at 32 voices moves by
 less than the run-to-run spread.
 
-## 19. Split the ARM product file by concern
+**Split done; gate open.** The module is now `electribeos.c` (454 lines: the
+per frame render loop, the envelope stages and the playhead),
+`eos_dsp_module.c` (183: the module API and the patch defaults),
+`eos_dsp_clock.c` (229: shared block sync, modulation and parameter locks),
+`eos_dsp_voice.c` (464: allocation, start, release and trigger),
+`eos_dsp_params.c` (163: parameter cache, cutoff and note frequency),
+`eos_dsp_fx.c` (85: effect objects and setup) and `eos_dsp_osc.c` (57: the
+sine table). The per sample filter and oscillator shapes have their own
+files too: `eos_dsp_filter.h` (79) and `eos_dsp_osc.h` (210), compiled into
+the render unit because a cross file call per voice per frame changes the
+measured count. The envelope stages remain in the render core for the same
+reason. `eos_dsp.h` (238) holds the shared types and state.
 
-`cpu/src/apps/electribeos/electribeos.c` is 776 lines: panel callbacks,
+The 167 render checks and the 1055 + 61 host checks are unchanged. The 32
+voice block is 1,806,278 instructions, the median of five runs from 1,806,260
+to 1,806,526. The single file built the same way measured 1,810,701, the
+median of five runs from 1,810,568 to 1,810,818. That is 4,423 lower, 0.24%,
+outside the 250 instruction run-to-run spread and in the fast direction: the
+control code is no longer inlined into `module_process`. The original gate
+asks for a move smaller than the spread, so it is **not met** and the item
+stays open; the split is kept because a decrease is not a regression and
+every check passes. Nothing here has run on target, and the Blackfin link is
+not built on this machine.
+
+## 19. Split the ARM product file by concern — done
+
+`cpu/src/apps/electribeos/electribeos.c` was 776 lines: panel callbacks,
 sample import, save and load, and the boot sequence. The boot path has never
 run, so it should not share a file with the menus.
 
 Done when the boot sequence, the sample import and the panel handling are
-separate files, and the host checks and the kernel link are unchanged.
+separate files, and the host checks and the kernel syntax pass are
+unchanged. The cross link is checked when the toolchain is available.
+
+**Done.** `electribeos.c` (276 lines) owns the live state, the boot
+sequence, the run loop and publishing. `eos_app_panel.c` (393 lines) holds
+the four panel callbacks, the parameter send, and the LED and display
+painting. `eos_app_sample.c` (222 lines) holds the WAV import and the IPC
+and file helpers it uses. `eos_app.h` is app-private and shares the six
+pieces of live state the files need. The 1055 + 61 host checks, the 167
+render checks, `make -C test syntax` and `kernel_syntax` are unchanged. No
+cross toolchain is on this machine, so the kernel link is not re-run; the
+build discovers the app sources by directory. Nothing here has run on
+target.
 
 ## 20. Two effects from the system23 branch
 
@@ -390,7 +456,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 `R10` and `R11`.
 
 - [ ] **M1 Live record and note entry.** `RECORD` only sets a flag and an
-  LED (`eos_ui.c:817-819`, `electribeos.c:322`). Every step is fixed to note
+  LED (`eos_ui.c:817-819`, `eos_app_panel.c:108`). Every step is fixed to note
   60, velocity 100 and gate 200 (`eos_ui.c:951-963`). Done when
   `RECORD` + `PLAY` writes pad notes at the nearest step with the pad's
   velocity, and a step's note can be changed without retyping the pattern.
@@ -404,9 +470,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   EDIT` while that step takes a lock.
 
 - [ ] **M3 Screen framework.** The paint function has three screens
-  (`electribeos.c:336-383`): the scene name, the scene name editor and the
+  (`eos_app_panel.c:122-166`): the scene name, the scene name editor and the
   performance controls. Save, load, sample and tap results go to the serial
-  console (`electribeos.c:448`, `:700-720`). Done when there is a status
+  console (`eos_app_panel.c:249`, `eos_app_sample.c:141-218`). Done when
+  there is a status
   row, a parameter overlay, a dialog stack and panel error messages, with
   host tests for the exact text.
 
@@ -419,30 +486,36 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M5 Encoder roles.** `OSC` changes only OSC1 type modulo 8, `FILTER`
   changes cutoff, `MOD` changes OSC2 detune, and `MAIN` and `INSERT` do
-  nothing (`electribeos.c:568-590`). Encoder LEDs are never set. Done when
+  nothing (`eos_app_panel.c:354-380`). Encoder LEDs are never set. Done when
   the five encoders do what section 2.2 says and the moved encoder lights.
 
 - [ ] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
   are stored but never read; the noise oscillator ignores pitch and shape;
   Karplus ignores pitch, detune and glide; `WAVE` has no table selection
-  (`electribeos.c:1140-1246`). Done when each control in chapter 5 changes
+  (`dsp/src/modules/electribeos/eos_dsp_osc.h:80-181`). Done when each
+  control in chapter 5 changes
   the output, and the cost table still fits the 1.07 million cycle budget.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
-  `LPF`, `HPF` and `BPF` have keys (`electribeos.c:1248-1331`). Done when
+  `LPF`, `HPF` and `BPF` have keys
+  (`dsp/src/modules/electribeos/eos_dsp_filter.h:42-77`,
+  `dsp/src/modules/electribeos/eos_dsp_params.c:49-86`). Done when
   all seven are selectable and drive, keytrack and the ladder and comb
   characters are measured.
 
 - [ ] **M8 LFO type, depth, sync and retrigger.** LFO1 is always a sine and
-  LFO2 always a triangle; type and depth are ignored (`electribeos.c:554-622`).
+  LFO2 always a triangle; type and depth are ignored
+  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`).
   A second LFO implementation in `eos_engine.c:700-760` is dead. Done when
   all six shapes, depth, tempo sync, retrigger and fade work, and the dead
   implementation is removed.
 
 - [ ] **M9 Matrix editor and destinations.** Only cutoff, OSC1 pitch and
   amp level are applied; `PITCH EG` is never filled into the source array,
-  and there is no editor (`electribeos.c:554-640`). Done when eight slots
+  and there is no editor
+  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`). Done when eight
+  slots
   can be edited, the table in section 8.2 reaches the DSP, and one test per
   destination shows the change.
 
@@ -454,7 +527,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M11 Sample manager.** Import is hidden on `SHIFT` + `WRITE`, only
   OSC1 can play a sample, the registry update stops every sample voice, and
-  loop modes and loop points are incomplete (`electribeos.c:600-760`,
+  loop modes and loop points are incomplete (`eos_app_sample.c:61-220`,
   `eos_sample_bank.c`). Done when the manager in chapter 13 imports,
   auditions, trims, assigns and deletes samples, and a missing WAV is a
   visible error.
@@ -462,7 +535,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M12 Pattern browser and storage commands.** Occupancy is not shown,
   `WRITE` from `PERFORM` overwrites the last browsed slot (slot 1 at boot),
   load failure is silent, `erase` has no caller, and slots 250 to 255 can
-  enter a chain (`eos_ui.c:1044-1052`, `electribeos.c:443-478`). Boot does
+  enter a chain (`eos_ui.c:1044-1052`, `eos_app_panel.c:253-268`). Boot does
   not load a pattern. A corrupt file used to reset the live pattern to
   defaults; `eos_storage_load_pattern` now parses into a scratch copy and
   swaps only on success. Done when the browser shows occupancy, every
@@ -472,7 +545,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M13 Scene solo, trim and fade.** Solo and trim are stored but never
   applied; the fade is fixed at four steps (`eos_scene.c`,
-  `electribeos.c:175-207`). The manual and the control map now both say 8
+  `electribeos.c:148-184`). The manual and the control map now both say 8
   scenes. Done when solo and trim edit and sound, and the fade time is
   adjustable.
 
@@ -496,15 +569,16 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M17 Touch strip and performance controls.** `XY_PAD_EVENT` is never
   registered, pad velocity is not shaped, and `CHORD` and `GATE_ARP` have
-  no LED (`electribeos.c:165-168`, `eos_ui.c`). Done when the strip controls
+  no LED (`eos_app_panel.c:62-70`, `eos_ui.c`). Done when the strip controls
   mod depth and speed, the velocity curve works, and both buttons show their
   state.
 
 - [ ] **M18 Voice and audio correctness.** Amp release is always 100 ms,
   `MONO` and `LEGATO` are identical, glide works only on slide steps, pan
   centre is -6 dB, the master bus is scaled by 0.25 and hard clipped, and
-  the table defaults differ from the DSP defaults (`electribeos.c:1064-1073`,
-  `eos_param.c`). Done when each behaviour matches the manual and is
+  the table defaults differ from the DSP defaults
+  (`dsp/src/modules/electribeos/eos_dsp_voice.c:451-461`, `eos_param.c`).
+  Done when each behaviour matches the manual and is
   measured.
 
 - [ ] **M19 Sequencer data limits.** The lock ring holds 64 entries but a
@@ -516,10 +590,9 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M20 Dead code and file splits.** `eos_engine.c` is a second
   sequencer, voice pool and LFO implementation with a song bug; nothing
-  calls it. The DSP engine is 1,643 lines, the ARM app 776 and `test_eos.c`
-  3,985. Done when the duplicate is gone, the suite is split (item 17), the
-  DSP engine is split (item 18), the ARM app is split (item 19), and the
-  check counts and instruction counts hold.
+  calls it. The DSP engine is split (item 18), the host suite is split (item
+  17) and the ARM app is split (item 19). Done when the duplicate is gone
+  and the check counts and instruction counts hold.
 
 - [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
   visible unsaved mark, and no auto save; a chain load can discard work
@@ -563,7 +636,8 @@ the manual section it must satisfy and the measurement that proves it.
 
 - [ ] **R2 Screen framework.** Header, footer, page dots, list, dialog,
   toast and one back stack. Every result that now goes to the serial console
-  becomes a panel message (`electribeos.c:448`, `:700-720`). Done when the
+  becomes a panel message (`eos_app_panel.c:249`, `eos_app_sample.c:141-218`).
+  Done when the
   home, part, step, pattern, song, sample and system screens share the
   framework, `EXIT` never strands a dialog, and host tests cover the stack.
 

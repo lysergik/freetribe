@@ -46,6 +46,7 @@
 #define KNL_TASKS_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -73,6 +74,10 @@ typedef void (*t_knl_user_event_handler)(const void *payload);
 #define KNL_USER_EVENT_QUEUE_LENGTH 32
 #define KNL_USER_EVENT_PAYLOAD_SIZE 16
 #define KNL_USER_EVENT_MAX_PER_PUMP 8
+
+/* Log the first drop, then every this many, so a queue that stays full does
+ * not turn the console into the bottleneck. The count stays exact. */
+#define KNL_USER_EVENT_DROP_LOG_INTERVAL 64
 
 /*----- Extern function prototypes -----------------------------------*/
 
@@ -112,6 +117,21 @@ bool knl_post_user_event(t_knl_user_event_handler handler,
  * @return  the number of events run.
  */
 uint32_t knl_user_event_process(void);
+
+/**
+ * @brief   Count the events refused because the queue was full.
+ *
+ * A refusal drops a knob, button or note event. The count is exact and the
+ * first refusal, then every KNL_USER_EVENT_DROP_LOG_INTERVAL-th, is logged.
+ * An invalid post (no handler, oversized payload) is a caller bug and is not
+ * counted here.
+ *
+ * Call from a task, not an ISR: the read uses taskENTER_CRITICAL. The
+ * diagnostics page in R12 is the first intended caller.
+ *
+ * @return  the number of events dropped since boot.
+ */
+uint32_t knl_user_event_drops(void);
 
 /** Tell the kernel which task receives the notifications. */
 void knl_register_user_task(void);

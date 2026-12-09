@@ -247,12 +247,13 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1055 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1116 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
-scene renaming, the 3x5 display drawn into a pixel buffer, and every size
-and offset in the shared block pinned against `EOS_SHARED_VERSION`.
+scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
+event queue's drop count and pump limit, and every size and offset in the
+shared block pinned against `EOS_SHARED_VERSION`.
 
 Another 167 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
@@ -304,9 +305,12 @@ by single stepping it:
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 The table is the series of measurements that got here, each taken on the build
-that made it rather than on today's. The default patch measures about 1,811,000
-now, and varies by about 130 between runs as later code moves around in the
-binary. The figures below are the current ones.
+that made it rather than on today's. The default patch measures about 1,806,400
+now, and varies by up to about 300 between runs as later code moves around
+in the binary. The figures below are the earlier session's record. The
+engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
+0.24% lower: the shared block sync is no longer inlined into
+`module_process`, and the render path is unchanged.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -315,7 +319,7 @@ table took another tenth, and the library calls with it, 20,672 a block down
 to 4,288. Refreshing the pitch envelope's exponential every eight frames
 instead of every frame took a further tenth and its `powf` with it: 704
 calls are left, 128 of them the control rate work in `_apply_cutoff`, the
-rest one per voice every eight frames. A voice now costs 47,700
+rest one per voice every eight frames. In that build a voice cost 47,700
 instructions a block, 372 a frame.
 
 The table lookups are the largest single block of instructions left (393,216,
@@ -325,8 +329,8 @@ against 11% when the block was half as long again.
 
 ### Did they make it faster?
 
-Instruction counts nearly reproduce - the same binary varies by about a
-hundred and thirty instructions in 1.8 million, 0.01%, between runs - and
+Instruction counts nearly reproduce - the same binary varies by up to about
+three hundred instructions in 1.8 million, 0.02%, between runs - and
 wall time on a shared two core machine does not. So the three engines were built side by side and timed against each
 other: fifteen rounds, each running all three in turn with 6000 blocks,
 pinned to one core, measuring process CPU time rather than elapsed time, and
@@ -377,7 +381,7 @@ PCM published the way the CPU publishes it.
 | ladder and sampler | 1,995,517 | 269.6 µs | +10%, +11.1% (CI +2.6% to +15.4%) |
 
 All four rows come from twelve interleaved pinned rounds in one session, and
-the instruction counts from one build, which repeat to within about 130
+the instruction counts from one build, which repeat to within about 300
 instructions so the last three digits are noise; the intervals are the paired
 difference against the low pass patch in the same round. Absolute times move
 between sessions - 270.8 µs for the default patch in one, 243.5 µs here - so
@@ -663,7 +667,9 @@ The panel app is only syntax checked (`make -C test syntax`, also run by
 CI), which catches type and warning mistakes but proves nothing about
 linking or behaviour:
 
-* `cpu/src/apps/electribeos/electribeos.c` — panel glue and publishing
+* `cpu/src/apps/electribeos/electribeos.c` — boot sequence, run loop and publishing
+* `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display
+* `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
 scene and mute edits all go through `eos_ui`, and the app lights the pads

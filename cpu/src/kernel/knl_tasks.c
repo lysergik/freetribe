@@ -62,6 +62,7 @@ typedef struct {
 
 static QueueHandle_t g_user_events;
 static TaskHandle_t g_user_task;
+static uint32_t g_user_event_drops;
 
 /*----- Static constant definitions ----------------------------------*/
 
@@ -82,6 +83,10 @@ static const t_knl_task g_tasks[] = {
 };
 
 #define KNL_TASK_COUNT (sizeof(g_tasks) / sizeof(g_tasks[0]))
+
+/*----- Static function prototypes -----------------------------------*/
+
+static void _user_event_drop(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -141,6 +146,7 @@ bool knl_post_user_event(t_knl_user_event_handler handler,
     }
 
     if (xQueueSend(g_user_events, &event, 0) != pdPASS) {
+        _user_event_drop();
         return false;
     }
 
@@ -149,6 +155,17 @@ bool knl_post_user_event(t_knl_user_event_handler handler,
     }
 
     return true;
+}
+
+uint32_t knl_user_event_drops(void) {
+
+    uint32_t drops;
+
+    taskENTER_CRITICAL();
+    drops = g_user_event_drops;
+    taskEXIT_CRITICAL();
+
+    return drops;
 }
 
 uint32_t knl_user_event_process(void) {
@@ -186,6 +203,29 @@ void knl_fs_unlock(void) {
     if ((g_fs_mutex != NULL) &&
         (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED)) {
         (void)xSemaphoreGiveRecursive(g_fs_mutex);
+    }
+}
+
+/*----- Static function implementations ------------------------------*/
+
+/**
+ * @brief   Count a refused post, and log the first and every interval-th.
+ *
+ * A full queue usually stays full for a while, so logging every drop would
+ * turn a slow user task into a console flood. The count is always exact;
+ * the log is a rate limited sample that says the problem exists.
+ */
+static void _user_event_drop(void) {
+
+    uint32_t drops;
+
+    taskENTER_CRITICAL();
+    drops = ++g_user_event_drops;
+    taskEXIT_CRITICAL();
+
+    if ((drops == 1u) ||
+        ((drops % KNL_USER_EVENT_DROP_LOG_INTERVAL) == 0u)) {
+        DLOG("user event queue full: %u event(s) dropped", (unsigned)drops);
     }
 }
 
