@@ -702,10 +702,9 @@ part changes, `eos_sync` pushes that part's stored parameters and the
 master effect settings to the engine, so what the pattern holds is what the
 DSP plays.
 
-`eos_seq.c`, `eos_voice.c` and `eos_engine.c` are the earlier CPU-clocked
-implementation. They still compile into the app but nothing calls them now
-that the playhead lives on the DSP; they are kept for their parameter and
-voice-budget helpers until the next cleanup.
+`eos_seq.c` is the earlier CPU-clocked sequencer; the editor still uses its
+step, lock and chain helpers. The CPU-clocked engine and its voice pool
+(`eos_engine.c` and `eos_voice.c`) were removed as dead code (`M20`).
 
 Patterns are saved to and loaded from the SD card through `eos_storage` and
 its FatFS backend (`/EOS/PAT_nnn.eospat`). The PATTERN layer is a browser

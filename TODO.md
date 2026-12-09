@@ -600,10 +600,8 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M8 LFO type, depth, sync and retrigger.** LFO1 is always a sine and
   LFO2 always a triangle; type and depth are ignored
-  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`).
-  A second LFO implementation in `eos_engine.c:700-760` is dead. Done when
-  all six shapes, depth, tempo sync, retrigger and fade work, and the dead
-  implementation is removed.
+  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`). Done when
+  all six shapes, depth, tempo sync, retrigger and fade work.
 
 - [ ] **M9 Matrix editor and destinations.** Only cutoff, OSC1 pitch and
   amp level are applied; `PITCH EG` is never filled into the source array,
@@ -682,11 +680,24 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   the limits match section 10, negative micro plays early, and length can
   shrink.
 
-- [ ] **M20 Dead code and file splits.** `eos_engine.c` is a second
+- [x] **M20 Dead code and file splits.** `eos_engine.c` was a second
   sequencer, voice pool and LFO implementation with a song bug; nothing
-  calls it. The DSP engine is split (item 18), the host suite is split (item
+  called it. The DSP engine is split (item 18), the host suite is split (item
   17) and the ARM app is split (item 19). Done when the duplicate is gone
   and the check counts and instruction counts hold.
+
+  **Done.** `eos_engine.c` (1,004 lines) and `eos_engine.h` (139) are gone,
+  and with them `eos_voice.c` (385) and `eos_voice.h` (88), the voice pool
+  only the engine used: 1,616 lines in all. No file includes either header
+  and no identifier from them is used elsewhere; the `eos_engine_type` enum
+  in `eos_patch.h` is an instrument model and is unrelated. The kernel app
+  source discovery no longer compiles them. The host suites are 1382 checks
+  (1321 + 61) and 168 render checks before and after. One 32 voice
+  instruction count after the removal is 1,787,821, inside the
+  1,787,759..1,788,029 spread recorded in item 5; the deleted files were
+  never part of the DSP or host build. `eos_seq.c` stays because the editor uses its
+  step, lock and chain helpers. No ARM toolchain is on this machine, so the
+  flash and RAM saving is not measured. Nothing here has run on target.
 
 - [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
   visible unsaved mark, and no auto save; a chain load can discard work
