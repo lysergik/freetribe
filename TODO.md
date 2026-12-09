@@ -114,7 +114,7 @@ without `exists` is refused. The RAM backend has a `FR_NO_FILE` mode; the
 storage tests cover backup-only erase, a failed backup removal with the live
 pattern, lock release, and the refusal.
 
-## 4. Take the float arithmetic down
+## 4. Take the float arithmetic down — blocked on target measurement
 
 17.6% of a block is float (314,210 instructions at 32 voices) and the DSP has
 no FPU, so each of those is library code on the target. The envelopes
@@ -131,16 +131,16 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
-**First attempt, not kept.** Q31 envelopes and a Q12 filter state passed all
-168 render checks, but the five fixed 32 voice runs were 2,045,262..2,045,528
-(median 2,045,325) against the item 5 median 1,787,807; float instructions
-fell from 314,210 (profile at 1,787,897) to 298,562 (profile at 2,045,403).
-At the document's 5 cycles per float operation the 15,648 fewer float ops
-save about 78k target cycles, while the 257k extra instructions cost more;
-break-even is about 16.5 cycles per float op. The host gate rejects it and
-the target cost is unmeasured. A recreated variant is on
-`experiment/item4-fixed`: 168 checks pass, 2,064,234 median, for target
-measurement, not merge.
+**Isolated, measured, and blocked on target.** Q31 envelopes and the Q12
+filter state pass the 168 render checks, but neither stage pays on the host
+at 32 voices. Baseline, five runs: 1,787,715..1,788,035, median 1,787,853.
+Filter only (`experiment/item4-filter`): 2,054,207..2,054,277, median
+2,054,228; float 298,018 against 314,210 (item 5 profile). Envelopes only
+(`experiment/item4-envelope`): 1,797,767..1,798,253, median 1,797,946; float
+318,946. The combined variant (`experiment/item4-fixed`) is 2,064,234. Both
+stages raise the host count, so neither lands. At 5 cycles per float
+operation the target break-even is about 16.5 cycles per float operation;
+the target cost is unmeasured. Item 4 is blocked on a target measurement.
 
 ## 5. Table the last control rate library calls — done
 
