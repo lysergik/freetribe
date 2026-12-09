@@ -116,7 +116,74 @@ and what is reloaded belongs in a pre-roll step.
 Done when a kit larger than the arena plays without a dropout in a recorded
 pass.
 
-## 7. Keep the documents true
+## 7. Make the bootloader build
+
+`cmake --build build --target bootloader` stops before it compiles: the
+source list names `cpu/src/kernel/service/svc_delay.c`, which is gone, and
+`main.c` calls `dev_delay_init` and `dev_delay_block_us` while
+`cpu/src/kernel/device/dev_delay.c` is not in the list. The Docker and CI
+jobs build only `kernel` and `dsp`, so nothing has produced a bootloader
+image.
+
+Done when `build/bootloader/bootloader.bin` builds, its size passes the
+linker's 128 KiB boot-section asserts, and CI builds the target.
+
+## 8. Power on into the kernel
+
+The bootloader always opens its SD file browser. "Boot from flash" is an
+item the user selects, and `main` has no timer, so every power-on needs a
+button press before the kernel can start.
+
+Done when a power cycle reaches the kernel and the DSP handshake with no
+input, and one named control held at power-on stops in the browser.
+
+## 9. Check the image before it runs
+
+`kernel.bin` ends in a 64 byte trailer (`FTKERNL1`, a version, the payload
+size and the first 32 bits of its SHA-256) written by
+`cmake/kernel_bin_checksum.cmake`. Nothing reads it: "Boot from flash"
+copies 2 MiB from flash address 0x20000 to 0xC0000000 and jumps, and
+`program_loader.c` accepts only ELF and KORG VSB files, so the build output
+cannot be booted from the card either. The `bootloader-mess` branch has
+`service/boot_image.c`, which classifies exactly these formats.
+
+Done when the handoff verifies the trailer and refuses a bad image with a
+message, and the file browser boots `build/kernel/kernel.bin` from SD.
+
+## 10. Survive a bad install
+
+`install_sbl_to_flash` builds a 128 KiB AIS block and writes it over flash
+address 0 with a 16-bit checksum and three retries; `flashio_write_safe`
+keeps a DDR copy to repair a failed write. DDR does not survive power loss,
+so a power cut inside the write can leave the bootloader itself corrupt.
+DFU staging and kernel writes have the same window.
+
+Done when an install interrupted at three points still starts, or the
+device has a second boot slot to fall back to, with the recovery steps
+written down.
+
+## 11. Watch the running kernel
+
+`per_timer2_service_watchdog()` exists in
+`cpu/src/kernel/peripheral/per_timer2.c` and has no caller. A task deadlock,
+or a kernel that never reaches its loop, leaves the device hung with the
+power on.
+
+Done when the kernel starts the watchdog and an idle hook feeds it, a
+deliberate hang resets within a measured time, and a measured render and
+control run does not reset.
+
+## 12. Start from a known memory state
+
+`boot_sanitize_ddr_and_caches()` in `cpu/src/bootloader/cmd/handoff.c` is
+inside `#if 0`, so the kernel starts with whatever the bootloader, the
+previous program and the DFU staging left in DDR. Only the caches are
+cleaned.
+
+Done when a warm reset leaves no stale data behind, or the code says why
+the sanitise step is not needed.
+
+## 13. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md` and
 `ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
