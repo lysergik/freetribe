@@ -50,11 +50,12 @@ filter sweep test still tracks the measured cutoff.
 
 ## 3. Put it on a board
 
-Nothing in this repository has run on an Electribe 2. The firmware has never
-been linked, the images have never been flashed and the two assumptions the
-whole budget rests on (a 400 MHz clock, one instruction per cycle) have never
-been timed. `./build.sh firmware` produces `build/kernel/kernel.bin` and
-`build/dsp/boot.ldr`; OpenOCD and the debug presets are there for the rest.
+Nothing in this repository has run on an Electribe 2. The firmware links now:
+`./build.sh firmware` produces a 1,059,857 byte `build/kernel/kernel.bin` and a
+44,932 byte `build/dsp/boot.ldr`. The images have never been flashed and the
+two assumptions the whole budget rests on (a 400 MHz clock, one instruction
+per cycle) have never been timed. OpenOCD and the debug presets are there for
+the rest.
 
 The task plane is part of this: `knl_tasks.c` starts the panel, display and
 DSP tasks and `usr_main` pumps the events they post, and none of it has run.

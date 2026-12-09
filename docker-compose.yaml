@@ -1,15 +1,22 @@
 services:
   freetribe:
+    # The Blackfin toolchain is an x86_64 binary, so the image stays amd64
+    # even on an Apple silicon host.
     platform: linux/amd64
-    image: bangcorrupt/freetribe
     build:
       context: .
       dockerfile: Dockerfile
-      network: host
+    image: electribeos
     hostname: ft
     stdin_open: true
     tty: true
 
+    # The default run builds both processors and writes build/ through the
+    # mount. Override it for a shell: docker compose run --rm freetribe bash
+    command: ./build.sh firmware
+
+    # OpenOCD needs USB and a relaxed seccomp profile to talk to the debug
+    # probe; neither matters for the build.
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined

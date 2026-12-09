@@ -86,7 +86,7 @@ model, including the part where the budget is two assumptions.
 1. `make -C test clean test dsp sanitize syntax` and read the counts.
 2. If it changed cost or behaviour, re-measure and update the table in
    `ELECTRIBEOS.md`; if it changed a control, update `ELECTRIBEOS-CONTROLS.md`.
-3. Say plainly what was not verified. Firmware has never been linked for the
-   target here, no SD card has been touched, and the two 400 MHz and one
-   instruction per cycle figures are assumptions. Do not let a green host
-   suite imply more than it does.
+3. Say plainly what was not verified. The firmware links here, but has never
+   been flashed or run, the Dockerfile has never been built, no SD card has
+   been touched, and the two 400 MHz and one instruction per cycle figures are
+   assumptions. Do not let a green host suite imply more than it does.

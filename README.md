@@ -68,6 +68,23 @@ Devices' 2014R1 release under `/opt` (or `~/.local/opt` when it is not root),
 which is what the `Dockerfile` does; `.devcontainer/devcontainer.json` builds
 that same image for Codespaces, with both toolchains already in it.
 
+**In Docker**, which needs no toolchain on the host and writes the images into
+the checkout:
+
+```sh
+docker compose run --rm freetribe        # ./build.sh firmware in the image
+docker compose run --rm freetribe bash   # a shell with both compilers
+```
+
+`docker build -t electribeos .` and `docker run --rm -v "$PWD:/freetribe"
+electribeos ./build.sh firmware` do the same without compose. The first build
+unpacks about 100 MB of Blackfin toolchain, so it takes a few minutes.
+
+On Debian and Ubuntu the newlib headers are a separate package,
+`libnewlib-dev`, and live apart from the libraries. `./build.sh --install`
+adds it and passes both places to CMake as `NEWLIB_INC` and `NEWLIB_LIB`; the
+Docker image sets the same two variables.
+
 **By hand**, it is the submodules and a preset, with `arm-none-eabi-*` and
 `bfin-elf-*` on the path:
 
@@ -117,8 +134,8 @@ plucked string to a hundredth of a sample. Everything runs on every push.
 ## Status
 
 The portable implementation and host render suites are substantial and useful,
-but they do not establish target readiness. The repository has not established
-a successful target cross-build or a booted run on an Electribe 2.
+but they do not establish target readiness. The ARM kernel and the DSP now
+cross-link. Nothing has booted on an Electribe 2 yet.
 
 Verified today:
 
@@ -127,12 +144,16 @@ Verified today:
 - ASan/UBSan host coverage and target-source syntax checks.
 - Instruction-count and host timing estimates for selected DSP patches.
 - The kernel task plane, storage layer and DSP channel parse against stub
-  headers built from the real `FreeRTOSConfig.h`; no firmware image has been
-  built or run in this workspace.
+  headers built from the real `FreeRTOSConfig.h`.
+- The ARM kernel and the DSP cross-link with Debian's `arm-none-eabi-gcc`
+  12.2.1 and Analog Devices' `bfin-elf-gcc` 2014R1: `kernel.bin` 1,059,857
+  bytes, `dsp.elf` 163,119 bytes, `boot.ldr` 44,932 bytes. That run used the
+  Debian packages unpacked on a host; the Dockerfile itself has not been
+  built here.
 
 Not verified today:
 
-- ARM kernel or Blackfin DSP target linking and flashing.
+- Flashing, boot and any behaviour on the device; the Dockerfile itself.
 - BF527 clock, cycle cost, cache behavior, codec timing, or audio overrun margin.
 - Shared-memory cache/coherency behavior between both processors.
 - SD-card save/load/power-cycle/WAV-import behavior on hardware.

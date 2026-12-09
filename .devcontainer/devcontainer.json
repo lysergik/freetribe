@@ -6,9 +6,7 @@
     },
     "remoteUser": "user",
     "containerEnv": {
-        "BFIN_TOOLCHAIN": "/opt/uClinux/bfin-elf/bin",
-        "LIB_GCC": "/usr/lib/gcc/arm-none-eabi/12.2.1",
-        "LIB_C": "/usr/lib/arm-none-eabi"
+        "BFIN_TOOLCHAIN": "/opt/uClinux/bfin-elf/bin"
     },
     "customizations": {
         "vscode": {

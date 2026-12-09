@@ -28,6 +28,7 @@ APT_PACKAGES="
     gcc-arm-none-eabi
     binutils-arm-none-eabi
     libnewlib-arm-none-eabi
+    libnewlib-dev
     gdb-multiarch
     cmake
     ninja-build
@@ -108,6 +109,15 @@ export_toolchain() {
             export LIB_C=/usr/lib/arm-none-eabi/newlib
         fi
     fi
+
+    # Debian and Ubuntu split newlib into headers and libraries; the ARM
+    # release keeps both under one root. CMake takes the two halves.
+    if [ -z "${NEWLIB_INC:-}" ] && [ -d /usr/include/newlib ]; then
+        export NEWLIB_INC=/usr/include/newlib
+    fi
+    if [ -z "${NEWLIB_LIB:-}" ] && [ -d /usr/lib/arm-none-eabi/newlib ]; then
+        export NEWLIB_LIB=/usr/lib/arm-none-eabi/newlib
+    fi
 }
 
 #
@@ -183,6 +193,8 @@ cmd_doctor() {
 
     printf '  %-24s %s\n' LIB_GCC "${LIB_GCC:-unset}"
     printf '  %-24s %s\n' LIB_C "${LIB_C:-unset}"
+    printf '  %-24s %s\n' NEWLIB_INC "${NEWLIB_INC:-unset}"
+    printf '  %-24s %s\n' NEWLIB_LIB "${NEWLIB_LIB:-unset}"
     printf '  %-24s %s\n' BFIN_TOOLCHAIN "${BFIN_TOOLCHAIN:-unset}"
 
     if [ -d .git ]; then
@@ -212,13 +224,17 @@ cmd_firmware() {
     ensure_submodules
 
     say "configuring (electribeos-debug)"
-    cmake --preset electribeos-debug
+    set -- --preset electribeos-debug
+    [ -n "${NEWLIB_INC:-}" ] && set -- "$@" "-DNEWLIB_INC=$NEWLIB_INC"
+    [ -n "${NEWLIB_LIB:-}" ] && set -- "$@" "-DNEWLIB_LIB=$NEWLIB_LIB"
+    cmake "$@"
 
     say "building kernel and DSP"
     cmake --build --preset electribeos-kernel --parallel "$JOBS"
 
     say "artifacts"
-    find build -name '*.elf' -o -name '*.ldr' 2>/dev/null | sort || true
+    find build \( -name '*.bin' -o -name '*.elf' -o -name '*.ldr' \) \
+        2>/dev/null | sort || true
 }
 
 cmd_clean() {

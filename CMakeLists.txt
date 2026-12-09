@@ -17,6 +17,23 @@ if(NOT LIB_GCC)
   set(LIB_GCC "" CACHE PATH "GCC support library root")
 endif()
 
+# Debian and Ubuntu split newlib: the headers are in /usr/include/newlib and
+# the libraries in /usr/lib/arm-none-eabi/newlib, while the ARM release keeps
+# both under one root. These name the split halves when LIB_C cannot. They
+# also read the environment, so the Docker image only has to set them once.
+if(NOT NEWLIB_INC AND DEFINED ENV{NEWLIB_INC})
+  set(NEWLIB_INC "$ENV{NEWLIB_INC}" CACHE PATH "newlib header directory")
+endif()
+if(NOT NEWLIB_INC)
+  set(NEWLIB_INC "" CACHE PATH "newlib header directory, when not LIB_C/include")
+endif()
+if(NOT NEWLIB_LIB AND DEFINED ENV{NEWLIB_LIB})
+  set(NEWLIB_LIB "$ENV{NEWLIB_LIB}" CACHE PATH "newlib library directory")
+endif()
+if(NOT NEWLIB_LIB)
+  set(NEWLIB_LIB "" CACHE PATH "newlib library directory, when not LIB_C/lib")
+endif()
+
 set(APP "electribeos" CACHE STRING "CPU app directory under cpu/src/apps to link into the kernel")
 set(MODULE "electribeos" CACHE STRING "DSP module directory under dsp/src/modules to embed in the kernel")
 
@@ -304,6 +321,9 @@ set(cpu_include_dirs
 if(LIB_C AND IS_DIRECTORY "${LIB_C}")
   list(APPEND cpu_include_dirs "${LIB_C}/include")
 endif()
+if(NEWLIB_INC AND IS_DIRECTORY "${NEWLIB_INC}")
+  list(APPEND cpu_include_dirs "${NEWLIB_INC}")
+endif()
 if(LIB_GCC AND IS_DIRECTORY "${LIB_GCC}")
   list(APPEND cpu_include_dirs "${LIB_GCC}/include")
 endif()
@@ -422,7 +442,11 @@ set(dsp_c_flags
 # Linker Options
 # ---------------------------------------------------------------------------
 
+# The firmware brings its own start code, so the C library's crt0 must not be
+# linked; Debian's split newlib does not put it on the compiler's search path
+# anyway.
 set(cpu_link_options
+  -nostartfiles
   -Wl,-e,start
   -Wl,-u,start
   -Wl,-u,__aeabi_uidiv
@@ -433,6 +457,7 @@ set(cpu_link_options
 )
 
 set(bootloader_link_options
+  -nostartfiles
   -Wl,-e,start
   -Wl,-u,start
   -Wl,-u,__aeabi_uidiv
@@ -446,6 +471,16 @@ set(cpu_link_libraries
   -lc
   -lgcc
 )
+
+# Where the ARM link finds newlib and libgcc. LIB_C names one root that holds
+# include/ and lib/; the two half variables cover Debian's split packages.
+set(cpu_link_dirs ${LIB_GCC})
+if(LIB_C)
+  list(APPEND cpu_link_dirs "${LIB_C}/lib")
+endif()
+if(NEWLIB_LIB)
+  list(APPEND cpu_link_dirs "${NEWLIB_LIB}")
+endif()
 
 set(dsp_link_options
   -Wl,--gc-sections
@@ -495,7 +530,7 @@ add_firmware_target(
   C_FLAGS ${kernel_c_flags}
   ASM_FLAGS ${kernel_asm_flags}
   LINK_OPTIONS ${cpu_link_options}
-  LINK_DIRS ${LIB_GCC} "${LIB_C}/lib"
+  LINK_DIRS ${cpu_link_dirs}
   LINK_LIBS ${cpu_link_libraries}
   SOURCE_DEPS ${kernel_source_deps}
 )
@@ -511,7 +546,7 @@ add_firmware_target(
   C_FLAGS ${bootloader_c_flags}
   ASM_FLAGS ${bootloader_asm_flags}
   LINK_OPTIONS ${bootloader_link_options}
-  LINK_DIRS ${LIB_GCC} "${LIB_C}/lib"
+  LINK_DIRS ${cpu_link_dirs}
   SOURCE_DEPS ${bootloader_source_deps}
 )
 
@@ -523,7 +558,7 @@ add_firmware_target(
   INCLUDE_DIRS ${cpu_include_dirs}
   C_FLAGS ${ddr_bringup_c_flags}
   LINK_OPTIONS ${bootloader_link_options}
-  LINK_DIRS ${LIB_GCC} "${LIB_C}/lib"
+  LINK_DIRS ${cpu_link_dirs}
 )
 
 add_firmware_target(
