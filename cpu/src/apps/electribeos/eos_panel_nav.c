@@ -59,6 +59,7 @@ uint8_t eos_panel_layer_for_kind(uint8_t kind) {
         return EOS_LAYER_PART;
 
     case EOS_SCREEN_STEPS:
+    case EOS_SCREEN_STEP:
         return EOS_LAYER_SEQUENCER;
 
     case EOS_SCREEN_PATTERN:
@@ -92,6 +93,12 @@ void eos_panel_follow_layer(t_eos_screen *screen, uint8_t layer) {
         if (screen->kind != EOS_SCREEN_HOME) {
             eos_screen_set_root(screen, EOS_SCREEN_HOME);
         }
+        return;
+    }
+
+    /* The step detail is part of the sequencer layer, not another push. */
+    if ((layer == EOS_LAYER_SEQUENCER) &&
+        (screen->kind == EOS_SCREEN_STEP)) {
         return;
     }
 

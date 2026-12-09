@@ -279,6 +279,23 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    if (state && (index == EOS_BTN_ENTER)) {
+
+        if (g_screen.kind == EOS_SCREEN_STEP) {
+            (void)eos_screen_back(&g_screen);
+            return;
+        }
+
+        if ((g_screen.kind == EOS_SCREEN_STEPS) &&
+            (g_ui.layer == EOS_LAYER_SEQUENCER) && (!g_ui.shift) &&
+            g_ui.lock_focus) {
+            g_screen.step = g_ui.lock_step;
+            g_screen.focus = 0;
+            eos_screen_open(&g_screen, EOS_SCREEN_STEP);
+            return;
+        }
+    }
+
     switch (index) {
 
     case EOS_BTN_PLAY:
@@ -436,6 +453,34 @@ static void _record_result(uint8_t step) {
 
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
 
+    /* In the step detail the pads set the note and audition it. */
+    if (g_screen.kind == EOS_SCREEN_STEP) {
+
+        volatile t_eos_live_ring *live = &eos_shared_cpu()->live;
+        uint8_t note;
+        bool on;
+
+        if (!eos_ui_key(&g_ui, pad, state, &note, &on)) {
+            return;
+        }
+
+        if (on) {
+
+            if (eos_ui_write_step(&g_ui, &g_pattern, g_screen.step, note,
+                                  (vel == 0) ? 100 : vel)) {
+                g_ui.lock_focus = true;
+                g_ui.lock_step = g_screen.step;
+                g_dirty = 1;
+            }
+
+            eos_live_note_on(live, g_ui.part, note, (vel == 0) ? 100 : vel);
+        } else {
+            eos_live_note_off(live, g_ui.part, note);
+        }
+
+        return;
+    }
+
     /* KEYBOARD plays; every other layer edits. */
     if (g_ui.layer == EOS_LAYER_PART) {
 
@@ -488,6 +533,19 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
  * the DSP is playing.
  */
 static void _knob_callback(uint8_t index, uint8_t value) {
+
+    if (g_screen.kind == EOS_SCREEN_STEP) {
+
+        if (index < 8u) {
+            g_screen.focus = index;
+
+            if (eos_ui_step_edit(&g_ui, &g_pattern, g_screen.step, index,
+                                 value)) {
+                g_dirty = 1;
+            }
+        }
+        return;
+    }
 
     uint16_t param = eos_ui_knob_param_for(g_ui.part_page, index);
     uint16_t scaled;

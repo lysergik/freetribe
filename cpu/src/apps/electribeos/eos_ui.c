@@ -1068,6 +1068,79 @@ bool eos_ui_write_step(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
     return true;
 }
 
+bool eos_ui_step_edit(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
+                      uint8_t field, uint8_t value) {
+
+    t_eos_step *target;
+    int16_t micro;
+
+    if ((ui == NULL) || (pattern == NULL) || (ui->part >= EOS_PART_COUNT) ||
+        (step >= EOS_MAX_STEPS) || (field > 7u)) {
+        return false;
+    }
+
+    target = &pattern->pattern[ui->part].steps[step];
+
+    switch (field) {
+
+    case 0: /* Note. Zero is OFF. */
+        if (value == 0u) {
+            target->note = EOS_DSP_NO_NOTE;
+            target->flags &= (uint8_t)~EOS_STEP_ACTIVE;
+        } else {
+            target->note =
+                (uint8_t)(((uint16_t)(value - 1u) * 127u) / 254u);
+            target->flags |= EOS_STEP_ACTIVE;
+        }
+        break;
+
+    case 1: /* Velocity. */
+        target->vel = (uint8_t)(1u + (((uint16_t)value * 126u) / 255u));
+        break;
+
+    case 2: /* Gate. */
+        target->gate = (uint8_t)(1u + (((uint16_t)value * 254u) / 255u));
+        break;
+
+    case 3: /* Probability. */
+        target->prob = (uint8_t)(((uint16_t)value * 127u) / 255u);
+        break;
+
+    case 4: /* Ratchet. */
+        target->ratchet = (uint8_t)(1u + (((uint16_t)value * 3u) / 255u));
+        break;
+
+    case 5: /* Micro timing, -24..24 ticks. */
+        micro = (int16_t)(((int16_t)value * 48) / 255) - 24;
+        target->micro = (int8_t)micro;
+        break;
+
+    case 6: /* Tie. */
+        if (value >= 128u) {
+            target->flags |= EOS_STEP_TIE | EOS_STEP_ACTIVE;
+        } else {
+            target->flags &= (uint8_t)~EOS_STEP_TIE;
+        }
+        break;
+
+    case 7: /* Fill. */
+        if (value >= 128u) {
+            target->flags |= EOS_STEP_FILL | EOS_STEP_ACTIVE;
+        } else {
+            target->flags &= (uint8_t)~EOS_STEP_FILL;
+        }
+        break;
+
+    default:
+        return false;
+    }
+
+    ui->lock_focus = true;
+    ui->lock_step = step;
+
+    return true;
+}
+
 uint8_t eos_ui_record(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t layer,
                       uint8_t pad, uint8_t vel, bool playing,
                       uint32_t global_step, uint32_t frames_to_next,

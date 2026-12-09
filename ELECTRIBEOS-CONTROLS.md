@@ -134,6 +134,11 @@ step, so a pad sounds on the next audio frame.
 Two rows of bar LEDs show the page (red) and whether the page holds data
 (blue), so 128 steps stay reachable without a menu.
 
+`ENTER` on the focused step opens the step detail. Knobs 1..8 edit note
+(0 is `OFF`), velocity, gate, probability, ratchet, micro timing, tie and
+fill. Pads set the note and audition it. `ENTER` or `EXIT` returns to the
+grid; the header shows the step's lock count.
+
 ### PART (sound edit)
 
 Entered by holding `SHIFT` and turning any encoder, or by `ENTER` on a

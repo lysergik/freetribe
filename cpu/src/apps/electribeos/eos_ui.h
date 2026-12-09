@@ -288,6 +288,19 @@ bool eos_ui_write_step(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
                        uint8_t note, uint8_t vel);
 
 /**
+ * @brief   Edit one of the eight step detail fields.
+ *
+ * @param field  0 note, 1 velocity, 2 gate, 3 probability, 4 ratchet,
+ *               5 micro timing, 6 tie, 7 fill.
+ * @param value  Raw knob value, 0..255.
+ *
+ * The step keeps its locks and becomes the focused step. Note value 0 is
+ * OFF; the rest of the note range is C0..G10.
+ */
+bool eos_ui_step_edit(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t step,
+                      uint8_t field, uint8_t value);
+
+/**
  * @brief   Record one pad press and return the step it wrote.
  *
  * KEYBOARD records only while the transport runs, at the nearest step.

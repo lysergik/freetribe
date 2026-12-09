@@ -1087,9 +1087,10 @@ The step detail uses the grid in section 3.5; the lower rows become eight cells.
 | 8 | Fill | On or off |
 
 A pad press sets the note and auditions it. `ENTER` keeps the step and
-returns to the step screen. `EXIT` returns without changing the note.
-Live record and step note entry work (`M1`); the detail screen is still
-missing (`M2`).
+returns to the step screen. `EXIT` returns to the step screen. Knobs 1..8
+edit the eight fields; note value 0 is `OFF`, and the rest of the range is
+C0 to G10. The detail and step grid show the focused step and its lock
+count. `M2`.
 
 ### 10.3 Live record
 

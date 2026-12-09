@@ -60,6 +60,8 @@ void run_panel(void) {
           "the parameter page maps to the part layer", __LINE__);
     check(eos_panel_layer_for_kind(EOS_SCREEN_STEPS) == EOS_LAYER_SEQUENCER,
           "the step grid maps to the sequencer", __LINE__);
+    check(eos_panel_layer_for_kind(EOS_SCREEN_STEP) == EOS_LAYER_SEQUENCER,
+          "the step detail maps to the sequencer", __LINE__);
     check(eos_panel_layer_for_kind(EOS_SCREEN_PATTERN) == EOS_LAYER_PATTERN,
           "the browser maps to the pattern layer", __LINE__);
 
@@ -182,6 +184,16 @@ void run_panel(void) {
     eos_panel_follow_layer(&screen, ui.layer);
     check(screen.kind == EOS_SCREEN_HOME, "performance returns home", __LINE__);
     check(screen.depth == 1u, "performance clears the stack", __LINE__);
+
+    /* The step detail belongs to the sequencer layer and is not pushed
+     * again when that layer is already current. */
+    eos_screen_set_root(&screen, EOS_SCREEN_STEP);
+    ui.layer = EOS_LAYER_SEQUENCER;
+    eos_panel_follow_layer(&screen, ui.layer);
+    check(screen.kind == EOS_SCREEN_STEP,
+          "the sequencer keeps the step detail", __LINE__);
+    check(screen.depth == 1u, "the step detail is not pushed again",
+          __LINE__);
 
     /* PERFORM closes a dialog that was left open. */
     eos_screen_dialog(&screen, "CLEAR SCENE", "ENTER YES EXIT NO");

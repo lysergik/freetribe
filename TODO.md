@@ -496,12 +496,12 @@ pattern, song, sample, system, boot and dialog screens from the live pattern
 and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
 the name and performance overlays keep the old text path. Layer keys push
 their screen, `EXIT` pops the stack and moves the layer with it, and a scene
-clear asks in a dialog before it changes the scene. `test_screen.c` adds 64
+clear asks in a dialog before it changes the scene. `test_screen.c` adds 67
 checks for the primitives, the stack, a held button, the toast timeout, every
-parameter and utility page, and a 128 by 64 hash for each of the eight screen
-kinds plus the dialog and toast. `test_panel.c` adds 61 checks for the layer
+parameter and utility page, and a 128 by 64 hash for each of the nine screen
+kinds plus the dialog and toast. `test_panel.c` adds 64 checks for the layer
 mapping, the stack walk, held keys and the modal dialog. The host suite is
-1230 checks (1055 + 175), the render checks are still 168, and the full suite
+1285 checks (1055 + 230), the render checks are still 168, and the full suite
 passes.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
@@ -541,13 +541,24 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   give sixteen chromatic notes; the detail screen will widen the range
   (`M2`). `test_record.c` adds 50 checks. Nothing here has run on the panel.
 
-- [ ] **M2 Step detail, focus and lock feedback.** The model stores note,
+- [x] **M2 Step detail, focus and lock feedback.** The model stores note,
   velocity, gate, probability, ratchet, micro timing and tie
   (`eos_seq.h:42-63`), but the UI has no screen for them and no visible
   focus. A knob writes a lock whenever a step is focused, even with
   `RECORD` off (`eos_ui.c:196-280`). Done when the detail screen edits all
   eight fields, the focused step is visible, and the display says `LOCK
   EDIT` while that step takes a lock.
+
+  **Done, host-tested.** `EOS_SCREEN_STEP` draws the eight fields in two
+  columns and inverts the selected one. `ENTER` on a focused step opens it;
+  `ENTER` or `EXIT` returns. Knobs 1..8 edit note (0 is OFF), velocity,
+  gate, probability, ratchet, micro timing, tie and fill. Pads set the note
+  and audition it. The step grid highlights the focused step and shows
+  `LOCK EDIT`; the detail header shows the lock count. `test_step.c` adds
+  48 checks and `test_screen.c` adds 3 detail checks. The step detail is
+  mapped to the sequencer layer, so `EXIT` cannot drop the layer to
+  PERFORMANCE while the detail stays visible. Nothing here has run on the
+  panel.
 
 - [ ] **M3 Screen framework.** The paint function has three screens
   (`eos_app_panel.c:122-166`): the scene name, the scene name editor and the

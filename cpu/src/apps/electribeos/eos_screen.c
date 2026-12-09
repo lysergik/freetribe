@@ -70,6 +70,9 @@ static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
                         const t_eos_pattern *pattern, const t_eos_ui *ui,
                         const t_eos_screen_status *status);
+static void _draw_step_detail(t_eos_gfx *gfx, const t_eos_screen *screen,
+                              const t_eos_pattern *pattern,
+                              const t_eos_ui *ui);
 static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
                           const t_eos_pattern *pattern, const t_eos_ui *ui,
                           const t_eos_screen_status *status);
@@ -298,6 +301,10 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
         _draw_steps(gfx, screen, pattern, ui, status);
         break;
 
+    case EOS_SCREEN_STEP:
+        _draw_step_detail(gfx, screen, pattern, ui);
+        break;
+
     case EOS_SCREEN_PATTERN:
         _draw_pattern(gfx, screen, pattern, ui, status);
         break;
@@ -429,10 +436,16 @@ static void _short_name(const char *src, char *out) {
 
 static void _note_name(uint8_t note, char *out) {
 
-    uint8_t octave = (uint8_t)(note / 12u);
+    uint8_t octave;
     uint8_t pos = 0;
 
+    if (note >= 128u) {
+        _copy_text(out, 5, "OFF");
+        return;
+    }
+
     _copy_text(out, 5, g_note_names[note % 12u]);
+    octave = (uint8_t)(note / 12u);
     pos = (uint8_t)strlen(out);
 
     if (octave >= 2u) {
@@ -745,7 +758,101 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append_num(line, &pos, step->lock_count, 1);
     eos_gfx_text(gfx, 1, 36, line, 1);
 
+    if (ui->lock_focus) {
+        eos_gfx_text(gfx, 1, 44, "LOCK EDIT", 1);
+    }
+
     _footer(gfx, "BAR PAGE SHIFT 5-8 ENTER DETAIL");
+}
+
+static void _step_value(const t_eos_step *step, uint8_t field, char *value) {
+
+    uint8_t pos = 0;
+    int16_t micro;
+
+    switch (field) {
+
+    case 0:
+        _note_name(step->note, value);
+        return;
+
+    case 1:
+        _append_num(value, &pos, step->vel, 3);
+        return;
+
+    case 2:
+        _append_num(value, &pos, step->gate, 3);
+        return;
+
+    case 3:
+        _append_num(value, &pos, step->prob, 3);
+        return;
+
+    case 4:
+        _append_num(value, &pos, step->ratchet, 1);
+        return;
+
+    case 5:
+        micro = step->micro;
+        value[0] = (micro < 0) ? '-' : '+';
+
+        if (micro < 0) {
+            micro = (int16_t)-micro;
+        }
+
+        pos = 1;
+        _append_num(value, &pos, (uint16_t)micro, 2);
+        return;
+
+    case 6:
+        _copy_text(value, 4,
+                   ((step->flags & EOS_STEP_TIE) != 0) ? "ON" : "OFF");
+        return;
+
+    default:
+        _copy_text(value, 4,
+                   ((step->flags & EOS_STEP_FILL) != 0) ? "ON" : "OFF");
+        return;
+    }
+}
+
+static void _draw_step_detail(t_eos_gfx *gfx, const t_eos_screen *screen,
+                              const t_eos_pattern *pattern,
+                              const t_eos_ui *ui) {
+
+    static const char *const labels[8] = {
+        "NOTE", "VEL", "GATE", "PROB", "RAT", "MICRO", "TIE", "FILL"};
+    char line[EOS_SCREEN_LINE];
+    char value[8];
+    uint8_t pos = 0;
+    uint8_t step_index = (screen->step < EOS_MAX_STEPS) ? screen->step : 0u;
+    const t_eos_step *step = &pattern->pattern[ui->part].steps[step_index];
+    uint8_t field;
+    uint8_t focus = (screen->focus < 8u) ? screen->focus : 0u;
+
+    _append(line, &pos, "STEP ");
+    _append_num(line, &pos, (uint16_t)(step_index + 1u), 2);
+    _append(line, &pos, " PART ");
+    _append_num(line, &pos, (uint16_t)(ui->part + 1u), 2);
+    _append(line, &pos, " LOCK ");
+    _append_num(line, &pos, step->lock_count, 1);
+    _header(gfx, line);
+
+    for (field = 0; field < 8u; field++) {
+
+        int16_t x = (int16_t)((field % 2u) * 64u);
+        int16_t y = (int16_t)(10u + ((field / 2u) * 10u));
+
+        _step_value(step, field, value);
+        eos_gfx_text(gfx, (int16_t)(x + 1), y, labels[field], 1);
+        eos_gfx_text(gfx, (int16_t)(x + 34), y, value, 1);
+
+        if (field == focus) {
+            eos_gfx_invert(gfx, x, y, 63, 8);
+        }
+    }
+
+    _footer(gfx, "KNOB EDIT ENTER OK EXIT NO");
 }
 
 static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,

@@ -57,6 +57,7 @@ typedef enum {
     EOS_SCREEN_SAMPLE,
     EOS_SCREEN_SYSTEM,
     EOS_SCREEN_BOOT,
+    EOS_SCREEN_STEP,
     EOS_SCREEN_COUNT
 } eos_screen_kind;
 

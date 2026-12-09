@@ -42,7 +42,8 @@ static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
     0xd068863au, 0xc6735acau, 0x22e427a6u, 0x22888ef4u,
-    0xa20938a7u, 0xdd85a882u, 0x1b81818cu, 0x41f16239u};
+    0xa20938a7u, 0xdd85a882u, 0x1b81818cu, 0x41f16239u,
+    0x3e4c51ecu};
 
 static const uint32_t g_dialog_hash = 0xfa9039c7u;
 static const uint32_t g_toast_hash = 0xb3098cc9u;
@@ -161,6 +162,37 @@ void run_screen(void) {
         _draw(kind);
         check(_hash(&g_gfx) == g_hashes[kind],
               "the screen matches its 128 by 64 reference", __LINE__);
+    }
+
+    /* The step detail selects one field and shows the step's lock count. */
+    {
+        uint32_t first;
+
+        g_screen.step = 4;
+        g_screen.focus = 0;
+        g_ui.lock_focus = false;
+        _draw(EOS_SCREEN_STEP);
+        first = _hash(&g_gfx);
+
+        g_screen.focus = 7;
+        _draw(EOS_SCREEN_STEP);
+        check(_hash(&g_gfx) != first,
+              "the selected field changes the detail", __LINE__);
+
+        g_screen.focus = 0;
+        g_pattern.pattern[0].steps[4].lock_count = 1;
+        _draw(EOS_SCREEN_STEP);
+        check(_hash(&g_gfx) != first,
+              "the lock count changes the detail", __LINE__);
+
+        g_pattern.pattern[0].steps[4].lock_count = 0;
+        g_pattern.pattern[0].steps[4].note = EOS_DSP_NO_NOTE;
+        _draw(EOS_SCREEN_STEP);
+        check(_hash(&g_gfx) != first,
+              "an OFF note changes the detail", __LINE__);
+
+        g_pattern.pattern[0].steps[4].note = 60;
+        g_screen.step = 0;
     }
 
     /* The dialog and toast sit over the screen. */
