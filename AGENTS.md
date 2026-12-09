@@ -21,11 +21,11 @@ This file is for whoever, or whatever, is changing the code.
 
 The host suites are the fast loop and they need nothing but a C compiler:
 1116 checks over the engine's logic, the kernel queue and the file formats,
-and 167 over what it renders, plus ASan and UBSan builds, plus a syntax-only
+and 168 over what it renders, plus ASan and UBSan builds, plus a syntax-only
 pass over the target sources. Run them before you believe anything:
 
     make -C test            # 1116 checks
-    make -C test dsp        # 167 render checks
+    make -C test dsp        # 168 render checks
     make -C test sanitize   # all three suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only
     make -C test kernel_syntax  # kernel sources against stubs built from the real config

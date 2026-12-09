@@ -25,8 +25,8 @@
  * @brief   The cutoff, resonance and note tables and their first fill.
  *
  * Filling them costs a few thousand library calls once at start up. Reading
- * one costs a load, which is the point: the control period ran 128 `powf`
- * class calls a block before this.
+ * one costs a load, which is the point: the control period made 128 library
+ * calls a block before this.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -78,27 +78,37 @@ void eos_dsp_tables_init(void) {
         g_octave_scale[i] = powf(2.0f, (float)i - (float)EOS_OCTAVE_BIAS);
     }
 
-    /* A pitch mod offset spans four octaves. */
+    /* A pitch mod offset spans four octaves before the common function's
+     * clamp at two, so the table covers -512..512 and clamps at the edge. */
     for (i = 0; i < EOS_PITCH_TABLE_SIZE; i++) {
 
-        int32_t offset = (int32_t)i - EOS_PARAM_MAX;
+        int32_t offset = (int32_t)i - EOS_PITCH_TABLE_OFFSET;
+        float scale = powf(2.0f, (float)offset * 4.0f /
+                                 (float)EOS_PARAM_MAX);
 
-        g_pitch_scale[i] = powf(2.0f, (float)offset * 4.0f /
-                                         (float)EOS_PARAM_MAX);
+        if (scale < 0.25f) {
+            scale = 0.25f;
+        }
+
+        if (scale > 4.0f) {
+            scale = 4.0f;
+        }
+
+        g_pitch_scale[i] = scale;
     }
 }
 
 float eos_dsp_pitch_scale(int32_t offset) {
 
-    if (offset < -EOS_PARAM_MAX) {
-        offset = -EOS_PARAM_MAX;
+    if (offset < -EOS_PITCH_TABLE_OFFSET) {
+        offset = -EOS_PITCH_TABLE_OFFSET;
     }
 
-    if (offset > EOS_PARAM_MAX) {
-        offset = EOS_PARAM_MAX;
+    if (offset > EOS_PITCH_TABLE_OFFSET) {
+        offset = EOS_PITCH_TABLE_OFFSET;
     }
 
-    return g_pitch_scale[offset + EOS_PARAM_MAX];
+    return g_pitch_scale[offset + EOS_PITCH_TABLE_OFFSET];
 }
 
 /*----- End of file --------------------------------------------------*/

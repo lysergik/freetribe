@@ -116,7 +116,7 @@ pattern, lock release, and the refusal.
 
 ## 4. Take the float arithmetic down
 
-17.5% of a block is float (316,160 instructions at 32 voices) and the DSP has
+17.6% of a block is float (314,210 instructions at 32 voices) and the DSP has
 no FPU, so each of those is library code on the target. The envelopes
 (`_amp_stage` and the pitch and filter stages) and the filter state
 (`_filter`) are the places to convert to fixed point, in that order. Keep one
@@ -145,21 +145,26 @@ filter sweep test still tracks the measured cutoff. The `system23` branch's
 `cpu/src/apps/system23/lookup_tables.h` has a 12-TET note table in Q16.16
 fixed point, which covers the `_note_hz` half.
 
-**Done.** `eos_dsp_tables.c` (104 lines) fills `g_cutoff_g`,
+**Done.** `eos_dsp_tables.c` (114 lines) fills `g_cutoff_g`,
 `g_filter_limit`, `g_note_ratio`, `g_octave_scale` and `g_pitch_scale` once
-in `module_init`; `eos_dsp_tables.h` (74) declares them, about 20 KB in all.
+in `module_init`; `eos_dsp_tables.h` (75) declares them, about 16 KB in all.
+The one-time fill is 3,106 `powf` calls; its start-up cost on the Blackfin is
+not measured.
 `eos_dsp_apply_cutoff` reads the cutoff and limit tables, `eos_dsp_note_hz`
 interpolates the note table, and the DSP pitch scale is a table read. The
-idle block is 280,026 instructions (median of five, 279,910..280,092)
-against 285,200 (median of five, 285,143..285,311), 5,174 lower, 1.81%. The
-32 voice block is 1,787,763 (median of five, 1,787,745..1,787,893) against
-1,806,278 (median of five, 1,806,260..1,806,526), 18,515 lower, 1.03%. The
+idle block is 279,982 instructions (median of five, 279,904..280,005)
+against 285,200 (median of five, 285,143..285,311), 5,218 lower, 1.83%. The
+32 voice block is 1,787,807 (median of five, 1,787,759..1,788,029) against
+1,806,278 (median of five, 1,806,260..1,806,526), 18,471 lower, 1.02%. The
 idle profile's libm calls fall from 128 to 32; the 32 that remain are `sinf`
 in `_modulate` for the LFOs, and a wrapper trace shows that every `powf`
-call in the run is the one-time table fill. The 167 render checks,
-including the filter sweep, still pass. The note table's worst relative
-error is 5.09e-8 in a host model of the same arithmetic. Nothing here has
-run on target, and the Blackfin link is not built on this machine.
+call in the run is the one-time table fill. The 168 render checks,
+including the filter sweep, still pass; the pitch table's edges are pinned
+to `eos_mod_pitch_scale` by a host check. The note table's worst relative
+error is 5.09e-8 in a host model of the same arithmetic. It lands before
+item 4 because it is independent and measurable; item 4 is the larger fixed
+point conversion. Nothing here has run on target, and the Blackfin link is
+not built on this machine.
 
 ## 6. Put it on a board
 
@@ -359,9 +364,8 @@ for storage and patch sync, `test_ui.c` for the panel and display, and
 DSP guard.
 
 **Done.** A failure now prints its file and line. The 1055 checks in the
-`test_eos` binary and 61 queue checks are unchanged (1116 total), the 167
-render checks are
-untouched, and `make -C test` runs every file. The split moved existing code
+`test_eos` binary and 61 queue checks are unchanged (1116 total), the
+render checks are untouched, and `make -C test` runs every file. The split moved existing code
 without changing a check; nothing here has run on target.
 
 ## 18. Split the DSP engine by concern — split done, envelope file open
@@ -393,10 +397,10 @@ file-boundary condition is therefore not
 met, and the item stays open until the envelopes have a file that keeps the
 count. `eos_dsp.h` (238) holds the shared types and state.
 
-The 167 render checks and the 1055 + 61 host checks are unchanged. At the
-time of the split, before the control rate tables, the 32 voice block was
+The 168 render checks (167 at the split plus the item 5 table check) and the
+1055 + 61 host checks are unchanged. At the time of the split, before the control rate tables, the 32 voice block was
 1,806,278 instructions, the median of five runs from 1,806,260 to 1,806,526;
-item 5 now measures 1,787,763. The single file built the same way measured
+item 5 now measures 1,787,807. The single file built the same way measured
 1,810,701, the
 median of five runs from 1,810,568 to 1,810,818. That is 4,423 lower, 0.24%,
 outside the 266 instruction split spread (the control's is 250) and in the
@@ -423,7 +427,7 @@ sequence, the run loop and publishing. `eos_app_panel.c` (393 lines) holds
 the four panel callbacks, the parameter send, and the LED and display
 painting. `eos_app_sample.c` (222 lines) holds the WAV import and the IPC
 and file helpers it uses. `eos_app.h` is app-private and shares the six
-pieces of live state the files need. The 1055 + 61 host checks, the 167
+pieces of live state the files need. The 1055 + 61 host checks, the 168
 render checks, `make -C test syntax` and `kernel_syntax` are unchanged. No
 cross toolchain is on this machine, so the kernel link is not re-run; the
 build discovers the app sources by directory. Nothing here has run on
@@ -438,7 +442,9 @@ and the reverb is a comb and allpass pair that may be cheaper than the plate
 and hall.
 
 Done when each is a selectable effect, the render suites check its output,
-and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
+and the cost table in `ELECTRIBEOS.md` has measured numbers for both. It is
+blocked by the scope guard until the current insert and master effects are
+correct, and its reverb source is only a commented sketch.
 
 ## 21. Build the visual UI shell
 
@@ -526,7 +532,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
   `LPF`, `HPF` and `BPF` have keys
   (`dsp/src/modules/electribeos/eos_dsp_filter.h:42-77`,
-  `dsp/src/modules/electribeos/eos_dsp_params.c:49-86`). Done when
+  `dsp/src/modules/electribeos/eos_dsp_params.c:49-88`). Done when
   all seven are selectable and drive, keytrack and the ladder and comb
   characters are measured.
 
@@ -603,7 +609,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   `MONO` and `LEGATO` are identical, glide works only on slide steps, pan
   centre is -6 dB, the master bus is scaled by 0.25 and hard clipped, and
   the table defaults differ from the DSP defaults
-  (`dsp/src/modules/electribeos/eos_dsp_voice.c:451-461`, `eos_param.c`).
+  (`dsp/src/modules/electribeos/eos_dsp_voice.c:452-462`, `eos_param.c`).
   Done when each behaviour matches the manual and is
   measured.
 

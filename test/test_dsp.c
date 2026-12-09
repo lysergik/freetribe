@@ -47,6 +47,11 @@
 
 #include "eos_mod.h"
 #include "eos_param.h"
+
+/* The pitch table is private, but this suite links it. The module header
+ * declares its own g_shared, which this file shadows, so the prototype is
+ * repeated here instead of including it. */
+float eos_dsp_pitch_scale(int32_t offset);
 #include "eos_pattern.h"
 #include "eos_proto.h"
 #include "eos_sat.h"
@@ -198,6 +203,26 @@ int main(void) {
 
     /* The transport is off, so nothing may sound even with a pattern. */
     setup(0xffffu, 60);
+
+    /* The DSP pitch table must match the common function, including the
+     * clamp at two octaves that a bare exponential would not have. */
+    {
+        float worst = 0.0f;
+        int32_t offset;
+
+        for (offset = -EOS_PARAM_MAX; offset <= EOS_PARAM_MAX; offset++) {
+
+            float want = eos_mod_pitch_scale(offset);
+            float err = fabsf(eos_dsp_pitch_scale(offset) - want) / want;
+
+            if (err > worst) {
+                worst = err;
+            }
+        }
+
+        CHECK(worst < 1.0e-6f);
+    }
+
     g_written = 0;
     render(1000);
     CHECK(peak_of(0, g_written) == 0.0f);

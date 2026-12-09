@@ -24,8 +24,8 @@
  *
  * @brief   Control-rate lookup tables for cutoff, resonance and note pitch.
  *
- * The tables replace the `powf`, `sinf` and `sqrtf` calls that ran every
- * control period. They are filled once in `module_init`, before the first
+ * The tables replace the `powf`, `sinf` and `sqrtf` calls that ran on the
+ * control path. They are filled once in `module_init`, before the first
  * parameter update, and read-only after that.
  */
 
@@ -50,8 +50,9 @@
 #define EOS_OCTAVE_TABLE_SIZE 32
 #define EOS_OCTAVE_BIAS 12
 
-/** Pitch mod scale for offsets -EOS_PARAM_MAX..EOS_PARAM_MAX. */
-#define EOS_PITCH_TABLE_SIZE ((2 * EOS_PARAM_MAX) + 1)
+/** Pitch mod scale for offsets -512..512; beyond that it is clamped. */
+#define EOS_PITCH_TABLE_SIZE 1025
+#define EOS_PITCH_TABLE_OFFSET 512
 
 /*----- Extern variable declarations ---------------------------------*/
 

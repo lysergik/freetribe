@@ -255,7 +255,7 @@ scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, and every size and offset in the
 shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 167 checks build the real DSP engine for the host, map the shared
+Another 168 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -311,7 +311,7 @@ in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
 `module_process`, and the render path is unchanged. The control rate tables
-(item 5) then took it to 1,787,763, 1.0% lower again. Both are five run
+(item 5) then took it to 1,787,807, 1.0% lower again. Both are five run
 medians.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
@@ -321,8 +321,7 @@ table took another tenth, and the library calls with it, 20,672 a block down
 to 4,288. Refreshing the pitch envelope's exponential every eight frames
 instead of every frame took a further tenth and its `powf` with it: 704
 calls are left, 128 of them the control rate work in `_apply_cutoff`, the
-rest one per voice every eight frames. In that build a voice cost 47,700
-instructions a block, 372 a frame.
+rest one per voice every eight frames.
 
 In that build the table lookups were the largest single block of
 instructions left (393,216, a fifth of it) because they are inline
@@ -332,10 +331,11 @@ again.
 
 The control rate tables (item 5) replaced the cutoff `powf`, `sinf` and
 `sqrtf`, the note `powf`, and the control rate pitch scale with table reads,
-filled once in `module_init`. The idle block is 280,026 instructions against
+filled once in `module_init`. The idle block is 279,982 instructions against
 285,200 before, and its 32 remaining libm calls are the LFO's `sinf`; a
 wrapper trace shows the only `powf` calls are the one-time fill. The tables
-cost about 20 KB of SDRAM.
+cost about 16 KB of SDRAM; the 3,106 call fill's start-up time on the
+Blackfin is not measured.
 
 ### Did they make it faster?
 
@@ -477,14 +477,14 @@ after it rather than with the loop's first frame.
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
-is 1.07 million cycles. The default patch asks for 1.81 million
+is 1.07 million cycles. The default patch asks for 1.79 million
 instructions, so 32 voices are 1.7 times over budget, and the ladder and
 sampler patch asks for 2.00 million, which is 1.9 times. Both are before the
-floating point: 17.5% of the default block is float on a core with no FPU,
+floating point: 17.6% of the default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
-At one instruction per cycle the budget covers (1.07 million - 285 thousand
-fixed) / 47.7 thousand a voice, about sixteen voices on the default patch and
+At one instruction per cycle the budget covers (1.07 million - 280 thousand
+fixed) / 47.1 thousand a voice, about sixteen voices on the default patch and
 about fourteen on the ladder and sampler one, against eight and a half at the
 start. Fourteen is the number to plan against, and the next thing that moves
 it is the fixed point envelopes rather than either of the two costs that

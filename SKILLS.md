@@ -7,7 +7,7 @@ ends with the check that says it worked.
 
     make -C test clean test dsp sanitize syntax
 
-1116 host checks, 167 render checks, all again under ASan and UBSan, then the
+1116 host checks, 168 render checks, all again under ASan and UBSan, then the
 target sources compiled for warnings only. `./build.sh host` runs the first;
 the cross compilations need `./build.sh --install` first.
 
