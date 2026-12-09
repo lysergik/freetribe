@@ -45,6 +45,7 @@
 #include "eos_scene.h"
 #include "eos_screen.h"
 #include "eos_live.h"
+#include "eos_param.h"
 #include "eos_patch.h"
 #include "eos_publish.h"
 #include "eos_shared.h"
@@ -55,7 +56,7 @@
 
 static void _paint_leds(void);
 static void _paint_display(void);
-static void _paint_text_display(void);
+static void _paint_text_display(const t_eos_screen_status *status);
 static void _flush_gfx(void);
 static void _display_pixel(uint16_t x, uint16_t y, bool lit);
 static void _button_callback(uint8_t index, bool state);
@@ -65,6 +66,7 @@ static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
 static void _send_param(uint16_t param, uint16_t value);
+static void _overlay_title(char *out, const char *name);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -139,10 +141,18 @@ static void _paint_display(void) {
     t_eos_screen_status status;
     const volatile t_eos_playhead_state *playhead;
 
+    playhead = eos_publish_playhead(&g_publish);
+    status.bpm = g_pattern.bpm;
+    status.scene = g_ui.scene;
+    status.part = g_ui.part;
+    status.bar = (playhead != 0) ? (uint8_t)(playhead->step / 16u) : 0u;
+    status.playing = g_playing;
+    status.recording = g_ui.recording;
+
     if (g_ui.name_edit) {
         g_gfx_valid = false;
         eos_display_init(_display_pixel);
-        _paint_text_display();
+        _paint_text_display(&status);
         return;
     }
 
@@ -150,7 +160,7 @@ static void _paint_display(void) {
     if (g_ui.perform_mod && (!g_screen.dialog_open)) {
         g_gfx_valid = false;
         eos_display_init(_display_pixel);
-        _paint_text_display();
+        _paint_text_display(&status);
         return;
     }
 
@@ -165,18 +175,12 @@ static void _paint_display(void) {
         g_screen.step = g_ui.lock_step;
     }
 
-    playhead = eos_publish_playhead(&g_publish);
-    status.bpm = g_pattern.bpm;
-    status.bar = (playhead != 0) ? (uint8_t)(playhead->step / 16u) : 0u;
-    status.playing = g_playing;
-    status.recording = g_ui.recording;
-
     eos_screen_tick(&g_screen, 16u);
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &status, &g_gfx);
     _flush_gfx();
 }
 
-static void _paint_text_display(void) {
+static void _paint_text_display(const t_eos_screen_status *status) {
 
     char line[EOS_DISPLAY_LINE_LEN];
 
@@ -184,7 +188,7 @@ static void _paint_text_display(void) {
         return;
     }
 
-    eos_display_scene_title(line, g_ui.scene);
+    eos_screen_status_line(status, line, EOS_DISPLAY_LINE_LEN);
     eos_display_show(0, line);
 
     eos_display_scene_name(line, g_pattern.scene[g_ui.scene].name,
@@ -311,6 +315,7 @@ static void _button_callback(uint8_t index, bool state) {
         if (bpm != 0u) {
             g_pattern.bpm = bpm;
             g_dirty = 1;
+            eos_screen_toast(&g_screen, "TAP TEMPO");
             ft_printf("tap %d bpm", (int)bpm);
         }
         return;
@@ -347,6 +352,17 @@ static void _button_callback(uint8_t index, bool state) {
                      ? eos_storage_save_pattern(storage, 0, slot, &g_pattern)
                      : -1;
 
+        if (result == 0) {
+            eos_screen_toast(&g_screen, "SAVED");
+        } else if (result == EOS_STORAGE_E_NOSPACE) {
+            eos_screen_dialog(&g_screen, "CARD FULL", "DELETE A PATTERN");
+        } else if ((result == EOS_STORAGE_E_IO) ||
+                   (result == EOS_STORAGE_E_CLOSE)) {
+            eos_screen_dialog(&g_screen, "WRITE ERROR", "CHECK THE CARD");
+        } else {
+            eos_screen_dialog(&g_screen, "SAVE FAILED", "SLOT UNCHANGED");
+        }
+
         ft_printf("save %d slot %d", result, (int)slot + 1);
         return;
     }
@@ -365,17 +381,30 @@ static void _button_callback(uint8_t index, bool state) {
     case EOS_BTN_ENTER: {
 
         const t_eos_storage *storage = eos_storage_fatfs();
+        int result;
 
-        if ((!state) || (storage == 0) || (g_ui.layer != EOS_LAYER_PATTERN)) {
+        if ((!state) || (g_ui.layer != EOS_LAYER_PATTERN)) {
             return;
         }
 
-        if (eos_storage_load_pattern(storage, 0, eos_ui_slot_of(&g_ui),
-                                     &g_pattern) == 0) {
+        result = (storage != 0)
+                     ? eos_storage_load_pattern(storage, 0,
+                                                eos_ui_slot_of(&g_ui),
+                                                &g_pattern)
+                     : -1;
+
+        if (result == 0) {
             g_dirty = 1;
             eos_sync_all(&g_sync, &g_pattern);
             eos_sync_master(&g_sync, &g_pattern);
             eos_app_sample_import_pattern();
+            eos_screen_toast(&g_screen, "LOADED");
+        } else if (result == EOS_STORAGE_E_FORMAT) {
+            eos_screen_dialog(&g_screen, "BAD FILE", "KEPT PATTERN");
+        } else if (result == EOS_STORAGE_E_OPEN) {
+            eos_screen_dialog(&g_screen, "NO FILE", "CHOOSE A SLOT");
+        } else {
+            eos_screen_dialog(&g_screen, "LOAD FAILED", "KEPT PATTERN");
         }
         return;
     }
@@ -511,15 +540,21 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
  */
 static void _knob_callback(uint8_t index, uint8_t value) {
 
+    static const char *const fields[8] = {"NOTE", "VEL",   "GATE", "PROB",
+                                          "RAT",  "MICRO", "TIE",  "FILL"};
+
     if (g_screen.kind == EOS_SCREEN_STEP) {
 
         if (eos_panel_step_edit(&g_screen, &g_ui, &g_pattern, index, value)) {
+            eos_screen_overlay(&g_screen, fields[(index < 8u) ? index : 0u],
+                               value, 255u);
             g_dirty = 1;
         }
         return;
     }
 
     uint16_t param = eos_ui_knob_param_for(g_ui.part_page, index);
+    char title[EOS_SCREEN_OVERLAY_LEN];
     uint16_t scaled;
 
     /* The first two knobs are the performance controls while that mode is
@@ -541,17 +576,22 @@ static void _knob_callback(uint8_t index, uint8_t value) {
      * focused step, and only then the part itself. */
     if (eos_ui_master_knob(&g_ui, &g_pattern, index, scaled)) {
         eos_sync_master(&g_sync, &g_pattern);
+        eos_screen_overlay(&g_screen, "MASTER FX", scaled, EOS_PARAM_MAX);
         g_dirty = 1;
         return;
     }
 
     if (eos_ui_lock_knob(&g_ui, &g_pattern, index, scaled)) {
+        _overlay_title(title, eos_param_name(param));
+        eos_screen_overlay(&g_screen, title, scaled, EOS_PARAM_MAX);
         g_dirty = 1;
         return;
     }
 
     eos_patch_set(&g_pattern.part[g_ui.part], param, scaled);
     _send_param(param, scaled);
+    _overlay_title(title, eos_param_name(param));
+    eos_screen_overlay(&g_screen, title, scaled, EOS_PARAM_MAX);
     g_dirty = 1;
 }
 
@@ -559,6 +599,7 @@ static void _encoder_callback(uint8_t index, uint8_t value) {
 
     uint16_t scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
     uint16_t param;
+    char title[EOS_SCREEN_OVERLAY_LEN];
 
     switch (index) {
 
@@ -581,7 +622,26 @@ static void _encoder_callback(uint8_t index, uint8_t value) {
 
     eos_patch_set(&g_pattern.part[g_ui.part], param, scaled);
     _send_param(param, scaled);
+    _overlay_title(title, eos_param_name(param));
+    eos_screen_overlay(&g_screen, title, scaled, EOS_PARAM_MAX);
     g_dirty = 1;
+}
+
+static void _overlay_title(char *out, const char *name) {
+
+    uint8_t pos = 0;
+    uint8_t page = (uint8_t)(g_ui.part_page + 1u);
+
+    out[pos++] = 'P';
+    out[pos++] = (char)('0' + (page % 10u));
+    out[pos++] = ' ';
+
+    while ((name != NULL) && (*name != '\0') &&
+           (pos < (EOS_SCREEN_OVERLAY_LEN - 1u))) {
+        out[pos++] = *name++;
+    }
+
+    out[pos] = '\0';
 }
 
 static void _send_param(uint16_t param, uint16_t value) {

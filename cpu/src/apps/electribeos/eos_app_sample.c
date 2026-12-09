@@ -138,6 +138,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "NO CARD", "FIT A CARD");
             ft_print("sample: no card");
         }
         return;
@@ -149,6 +150,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (file == 0) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "NO SAMPLE", "SELECT A SLOT");
             ft_printf("sample: no %s", path);
         }
         return;
@@ -159,6 +161,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     if (eos_wav_parse(_file_read, file, &info) != 0) {
         storage->close(file);
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "BAD WAV", "KEPT THE OLD ONE");
             ft_print("sample: bad wav");
         }
         return;
@@ -178,6 +181,8 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (offset == 0) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "NO SAMPLE MEMORY",
+                              "DELETE A SAMPLE");
             ft_print("sample: arena full");
         }
         return;
@@ -187,6 +192,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (file == 0) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "READ FAILED", "CHECK THE CARD");
             ft_print("sample: reopen failed");
         }
         return;
@@ -200,6 +206,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (uploaded <= 0) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "IMPORT FAILED", "CHECK THE WAV");
             ft_printf("sample: import %d", uploaded);
         }
         return;
@@ -208,6 +215,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
                              &header, offset)) {
         if (!quiet) {
+            eos_screen_dialog(&g_screen, "REGISTER FAILED", "SLOT UNCHANGED");
             ft_print("sample: register failed");
         }
         return;
@@ -215,6 +223,7 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     if (!quiet) {
 
+        eos_screen_toast(&g_screen, "SAMPLE LOADED");
         ft_printf("sample %d: %d bytes", (int)slot, uploaded);
     }
 }

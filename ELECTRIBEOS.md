@@ -247,7 +247,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1382 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1403 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -623,14 +623,17 @@ Verified on host:
 * visual shell: `eos_gfx` draws pixels, lines, boxes, fills, bitmaps and
   1x/2x text into the 1 KiB buffer; `eos_screen` owns one focus stack and
   draws the home, parameter, step, pattern, song, sample, system, boot and
-  dialog screens from the live pattern and UI state. The panel paints it for
-  PERFORM, PART, SEQ and PATTERN; the name and performance overlays keep the
-  old text path. Layer keys push their screen, `EXIT` pops the stack and
-  moves the layer with it, and a scene clear asks in a dialog. 64 screen
-  checks cover the primitives, the stack, a held button, the toast timeout,
-  the parameter and utility pages, and a 128 by 64 hash for each screen plus
-  the dialog and toast; 61 panel checks cover the layer mapping, the stack
-  walk and the modal dialog. The pattern browser occupancy, utility values and sample
+  dialog screens from the live pattern and UI state. Every shell screen has
+  the fixed `S1 P01 120 PLAY B1` status row and a title below it, and the
+  name and performance text overlays use the same status line. A knob turn
+  shows a 1.5 second overlay with the name, value, bar and range. Dialogs
+  stack; the newest is visible and PERFORM clears the stack. Layer keys push
+  their screen, `EXIT` pops the stack and moves the layer with it. 91 screen
+  checks cover the primitives, the stack, the status row, the overlay, the
+  dialog stack, a held button, the toast timeout, the parameter and utility
+  pages, and a 128 by 64 hash for each screen plus the dialog and toast; 65
+  panel checks cover the layer mapping, the stack walk, held keys and the
+  modal dialog. The pattern browser occupancy, utility values and sample
   header are placeholders
 * modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
   knob 2 to aftertouch; the values are clamped, published in the control

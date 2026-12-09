@@ -36,6 +36,8 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_SCREEN_LINE 33u
+#define EOS_SCREEN_STATUS_H 6u
+#define EOS_SCREEN_HEADER_Y 6u
 #define EOS_SCREEN_HEADER_H 6u
 #define EOS_SCREEN_FOOTER_Y 58u
 #define EOS_SCREEN_NO_BUTTON 0xffu
@@ -54,10 +56,12 @@ static void _copy_text(char *dst, uint8_t cap, const char *src);
 static void _append(char *line, uint8_t *pos, const char *text);
 static void _append_num(char *line, uint8_t *pos, uint16_t value,
                         uint8_t digits);
+static void _append_plain(char *line, uint8_t *pos, uint16_t value);
 static void _part_name(const t_eos_pattern *pattern, uint8_t part, char *out,
                        uint8_t cap);
 static void _short_name(const char *src, char *out);
 static const char *_transport(const t_eos_screen_status *status);
+static void _draw_status(t_eos_gfx *gfx, const t_eos_screen_status *status);
 static void _header(t_eos_gfx *gfx, const char *line);
 static void _footer(t_eos_gfx *gfx, const char *line);
 static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
@@ -86,6 +90,7 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_boot(t_eos_gfx *gfx);
 static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_toast(t_eos_gfx *gfx, const t_eos_screen *screen);
+static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_graph(t_eos_gfx *gfx, uint8_t page);
 
 /*----- Extern function implementations ------------------------------*/
@@ -113,6 +118,7 @@ void eos_screen_set_root(t_eos_screen *screen, uint8_t kind) {
     screen->stack[0] = kind;
     screen->depth = 1;
     screen->dialog_open = false;
+    screen->dialog_depth = 0;
 }
 
 void eos_screen_open(t_eos_screen *screen, uint8_t kind) {
@@ -142,8 +148,8 @@ bool eos_screen_back(t_eos_screen *screen) {
         return false;
     }
 
-    if (screen->dialog_open) {
-        screen->dialog_open = false;
+    if (screen->dialog_depth > 0u) {
+        (void)eos_screen_dialog_answer(screen, false);
         return true;
     }
 
@@ -166,22 +172,35 @@ bool eos_screen_back(t_eos_screen *screen) {
 void eos_screen_dialog(t_eos_screen *screen, const char *title,
                        const char *body) {
 
+    uint8_t index;
+
     if (screen == NULL) {
         return;
     }
 
-    _copy_text(screen->dialog_title, sizeof(screen->dialog_title), title);
-    _copy_text(screen->dialog_body, sizeof(screen->dialog_body), body);
+    index = screen->dialog_depth;
+
+    if (index >= EOS_SCREEN_DIALOG_MAX) {
+        return;
+    }
+
+    screen->dialog_depth++;
+
+    _copy_text(screen->dialog_title[index],
+               sizeof(screen->dialog_title[index]), title);
+    _copy_text(screen->dialog_body[index],
+               sizeof(screen->dialog_body[index]), body);
     screen->dialog_open = true;
 }
 
 bool eos_screen_dialog_answer(t_eos_screen *screen, bool yes) {
 
-    if ((screen == NULL) || (!screen->dialog_open)) {
+    if ((screen == NULL) || (screen->dialog_depth == 0u)) {
         return false;
     }
 
-    screen->dialog_open = false;
+    screen->dialog_depth--;
+    screen->dialog_open = (screen->dialog_depth != 0u);
     return yes;
 }
 
@@ -203,17 +222,50 @@ void eos_screen_toast(t_eos_screen *screen, const char *text) {
     screen->toast_ms = 1500u;
 }
 
-void eos_screen_tick(t_eos_screen *screen, uint16_t ms) {
+void eos_screen_overlay(t_eos_screen *screen, const char *title,
+                        uint16_t value, uint16_t max) {
 
-    if ((screen == NULL) || (!screen->toast)) {
+    if (screen == NULL) {
         return;
     }
 
-    if (ms >= screen->toast_ms) {
-        screen->toast = false;
-        screen->toast_ms = 0;
-    } else {
-        screen->toast_ms = (uint16_t)(screen->toast_ms - ms);
+    if (title == NULL) {
+        screen->overlay = false;
+        screen->overlay_ms = 0;
+        return;
+    }
+
+    _copy_text(screen->overlay_title, sizeof(screen->overlay_title), title);
+    screen->overlay_value = value;
+    screen->overlay_max = (max == 0u) ? 1u : max;
+    screen->overlay_ms = 1500u;
+    screen->overlay = true;
+}
+
+void eos_screen_tick(t_eos_screen *screen, uint16_t ms) {
+
+    if (screen == NULL) {
+        return;
+    }
+
+    if (screen->toast) {
+
+        if (ms >= screen->toast_ms) {
+            screen->toast = false;
+            screen->toast_ms = 0;
+        } else {
+            screen->toast_ms = (uint16_t)(screen->toast_ms - ms);
+        }
+    }
+
+    if (screen->overlay) {
+
+        if (ms >= screen->overlay_ms) {
+            screen->overlay = false;
+            screen->overlay_ms = 0;
+        } else {
+            screen->overlay_ms = (uint16_t)(screen->overlay_ms - ms);
+        }
     }
 }
 
@@ -290,6 +342,10 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
 
     eos_gfx_clear(gfx, false);
 
+    if (screen->kind != EOS_SCREEN_BOOT) {
+        _draw_status(gfx, status);
+    }
+
     switch (screen->kind) {
 
     case EOS_SCREEN_PARAM:
@@ -330,11 +386,15 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
         break;
     }
 
+    if (screen->overlay && (screen->overlay_ms > 0u)) {
+        _draw_overlay(gfx, screen);
+    }
+
     if (screen->toast && (screen->toast_ms > 0u)) {
         _draw_toast(gfx, screen);
     }
 
-    if (screen->dialog_open) {
+    if (screen->dialog_depth > 0u) {
         _draw_dialog(gfx, screen);
     }
 }
@@ -393,6 +453,29 @@ static void _append_num(char *line, uint8_t *pos, uint16_t value,
 
     buf[digits] = '\0';
     _append(line, pos, buf);
+}
+
+static void _append_plain(char *line, uint8_t *pos, uint16_t value) {
+
+    char buf[6];
+    uint8_t i = 0;
+
+    if (value == 0u) {
+        buf[i++] = '0';
+    } else {
+        while ((value > 0u) && (i < 5u)) {
+            buf[i++] = (char)('0' + (value % 10u));
+            value = (uint16_t)(value / 10u);
+        }
+    }
+
+    while (i > 0u) {
+        i--;
+        line[*pos] = buf[i];
+        (*pos)++;
+    }
+
+    line[*pos] = '\0';
 }
 
 static void _part_name(const t_eos_pattern *pattern, uint8_t part, char *out,
@@ -471,10 +554,43 @@ static const char *_transport(const t_eos_screen_status *status) {
     return status->playing ? "PLAY" : "STOP";
 }
 
+void eos_screen_status_line(const t_eos_screen_status *status, char *out,
+                            uint8_t cap) {
+
+    char line[EOS_SCREEN_LINE];
+    uint8_t pos = 0;
+
+    if ((status == NULL) || (out == NULL)) {
+        return;
+    }
+
+    _append(line, &pos, "S");
+    _append_num(line, &pos, (uint16_t)(status->scene + 1u), 1);
+    _append(line, &pos, " P");
+    _append_num(line, &pos, (uint16_t)(status->part + 1u), 2);
+    _append(line, &pos, " ");
+    _append_num(line, &pos, status->bpm, 3);
+    _append(line, &pos, " ");
+    _append(line, &pos, _transport(status));
+    _append(line, &pos, " B");
+    _append_num(line, &pos, (uint16_t)(status->bar + 1u), 1);
+    _copy_text(out, cap, line);
+}
+
+static void _draw_status(t_eos_gfx *gfx, const t_eos_screen_status *status) {
+
+    char line[EOS_SCREEN_LINE];
+
+    eos_screen_status_line(status, line, EOS_SCREEN_LINE);
+    eos_gfx_fill(gfx, 0, 0, EOS_GFX_WIDTH, EOS_SCREEN_STATUS_H, true);
+    eos_gfx_text_inv(gfx, 1, 0, line, 1);
+}
+
 static void _header(t_eos_gfx *gfx, const char *line) {
 
-    eos_gfx_fill(gfx, 0, 0, EOS_GFX_WIDTH, EOS_SCREEN_HEADER_H, true);
-    eos_gfx_text_inv(gfx, 1, 0, line, 1);
+    eos_gfx_fill(gfx, 0, EOS_SCREEN_HEADER_Y, EOS_GFX_WIDTH,
+                 EOS_SCREEN_HEADER_H, true);
+    eos_gfx_text_inv(gfx, 1, EOS_SCREEN_HEADER_Y, line, 1);
 }
 
 static void _footer(t_eos_gfx *gfx, const char *line) {
@@ -513,7 +629,7 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         uint8_t col = (uint8_t)(part % 4u);
         uint8_t row = (uint8_t)(part / 4u);
         int16_t x = (int16_t)(col * 32);
-        int16_t y = (int16_t)(6 + (row * 13));
+        int16_t y = (int16_t)(12 + (row * 10));
         uint16_t level = eos_patch_get(&pattern->part[part], EOS_P_AMP_LEVEL);
         uint8_t meter = (uint8_t)((level * 4u) / EOS_PARAM_MAX);
         bool selected = (part == ui->part);
@@ -521,9 +637,9 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         bool solo = ((pattern->scene[ui->scene].solo >> part) & 1u) != 0;
 
         if (selected) {
-            eos_gfx_fill(gfx, x, y, 32, 13, true);
+            eos_gfx_fill(gfx, x, y, 32, 10, true);
         } else {
-            eos_gfx_box(gfx, x, y, 32, 13, true);
+            eos_gfx_box(gfx, x, y, 32, 10, true);
         }
 
         pos = 0;
@@ -544,7 +660,7 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
 
         if (meter > 0u) {
-            eos_gfx_fill(gfx, (int16_t)(x + 1), (int16_t)(y + 8), meter, 2,
+            eos_gfx_fill(gfx, (int16_t)(x + 1), (int16_t)(y + 7), meter, 2,
                          !selected);
         }
 
@@ -557,7 +673,7 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
 
         if (status->playing && (part == ui->part)) {
-            eos_gfx_pixel(gfx, (int16_t)(x + 29), (int16_t)(y + 9), true);
+            eos_gfx_pixel(gfx, (int16_t)(x + 29), (int16_t)(y + 8), true);
         }
     }
 
@@ -602,12 +718,12 @@ static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,
 
         if (param == 0xffffu) {
             _short_name("---", line);
-            eos_gfx_text(gfx, (int16_t)(x + 1), 8, line, 1);
+            eos_gfx_text(gfx, (int16_t)(x + 1), 12, line, 1);
             continue;
         }
 
         _short_name(eos_param_name(param), line);
-        eos_gfx_text(gfx, (int16_t)(x + 1), 8, line, 1);
+        eos_gfx_text(gfx, (int16_t)(x + 1), 12, line, 1);
 
         raw = eos_patch_get(&pattern->part[ui->part], param);
         enum_name = eos_param_value_name(param, raw);
@@ -622,10 +738,10 @@ static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,
             value[vpos] = '\0';
         }
 
-        eos_gfx_text(gfx, (int16_t)(x + 1), 14, value, 1);
+        eos_gfx_text(gfx, (int16_t)(x + 1), 18, value, 1);
 
         if (knob == screen->focus) {
-            eos_gfx_invert(gfx, x, 7, 16, 13);
+            eos_gfx_invert(gfx, x, 11, 16, 13);
         }
     }
 
@@ -647,7 +763,7 @@ static void _draw_graph(t_eos_gfx *gfx, uint8_t page) {
     int16_t x;
     int16_t y;
 
-    eos_gfx_box(gfx, 0, 24, EOS_GFX_WIDTH, 30, true);
+    eos_gfx_box(gfx, 0, 25, EOS_GFX_WIDTH, 27, true);
 
     for (x = 1; x < 127; x++) {
 
@@ -713,7 +829,7 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
         uint8_t col = (uint8_t)(i % 8u);
         uint8_t row = (uint8_t)(i / 8u);
         int16_t x = (int16_t)(col * 16);
-        int16_t y = (int16_t)(8 + (row * 8));
+        int16_t y = (int16_t)(12 + (row * 8));
         const t_eos_step *s = &pattern->pattern[ui->part].steps[index];
         char mark[2];
 
@@ -749,7 +865,7 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append_num(line, &pos, step->vel, 3);
     _append(line, &pos, " GATE ");
     _append_num(line, &pos, step->gate, 3);
-    eos_gfx_text(gfx, 1, 28, line, 1);
+    eos_gfx_text(gfx, 1, 32, line, 1);
 
     pos = 0;
     _append(line, &pos, "PROB ");
@@ -760,10 +876,10 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append_num(line, &pos, (uint16_t)(step->micro + 24), 2);
     _append(line, &pos, " LOCKS ");
     _append_num(line, &pos, step->lock_count, 1);
-    eos_gfx_text(gfx, 1, 36, line, 1);
+    eos_gfx_text(gfx, 1, 40, line, 1);
 
     if (ui->lock_focus) {
-        eos_gfx_text(gfx, 1, 44, "LOCK EDIT", 1);
+        eos_gfx_text(gfx, 1, 48, "LOCK EDIT", 1);
     }
 
     _footer(gfx, "BAR PAGE SHIFT 5-8 ENTER DETAIL");
@@ -845,7 +961,7 @@ static void _draw_step_detail(t_eos_gfx *gfx, const t_eos_screen *screen,
     for (field = 0; field < 8u; field++) {
 
         int16_t x = (int16_t)((field % 2u) * 64u);
-        int16_t y = (int16_t)(10u + ((field / 2u) * 10u));
+        int16_t y = (int16_t)(14u + ((field / 2u) * 10u));
 
         _step_value(step, field, value);
         eos_gfx_text(gfx, (int16_t)(x + 1), y, labels[field], 1);
@@ -883,7 +999,7 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
         uint8_t col = (uint8_t)(i % 8u);
         uint8_t row = (uint8_t)(i / 8u);
         int16_t x = (int16_t)(col * 16);
-        int16_t y = (int16_t)(8 + (row * 8));
+        int16_t y = (int16_t)(12 + (row * 8));
         char mark[2];
 
         if (i == screen->slot) {
@@ -909,14 +1025,14 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append_num(line, &pos, pattern->pattern[ui->part].length, 3);
     _append(line, &pos, " SMP ");
     _append_num(line, &pos, pattern->part[ui->part].p[EOS_P_SAMPLE_SLOT], 2);
-    eos_gfx_text(gfx, 1, 28, line, 1);
+    eos_gfx_text(gfx, 1, 32, line, 1);
 
     pos = 0;
     _append(line, &pos, "SAVED 09 DEC 26 TEMPO ");
     _append_num(line, &pos, status->bpm, 3);
     _append(line, &pos, " SW ");
     _append_num(line, &pos, pattern->swing, 2);
-    eos_gfx_text(gfx, 1, 36, line, 1);
+    eos_gfx_text(gfx, 1, 40, line, 1);
 
     _footer(gfx, "ENTER LOAD WRITE SAVE SH SAVE");
 }
@@ -943,7 +1059,7 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
 
     for (i = 0; i < 4u; i++) {
 
-        int16_t y = (int16_t)(8 + (i * 10));
+        int16_t y = (int16_t)(12 + (i * 10));
         uint8_t entry = (uint8_t)(screen->entry + i);
 
         if (entry >= pattern->chain_length) {
@@ -971,7 +1087,7 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
     }
 
     if (pattern->chain_length == 0u) {
-        eos_gfx_text(gfx, 1, 12, "NO ENTRIES", 1);
+        eos_gfx_text(gfx, 1, 14, "NO ENTRIES", 1);
     }
 
     _footer(gfx, "ENTER ADD KNOB ED ERASE DEL");
@@ -996,25 +1112,25 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " 48K MONO 1.0S");
     _header(gfx, line);
 
-    eos_gfx_box(gfx, 2, 8, 124, 32, true);
+    eos_gfx_box(gfx, 2, 12, 124, 30, true);
 
     for (x = 4; x < 124; x++) {
-        int16_t y = (int16_t)(24 - (((x * 13) % 17) - 8));
+        int16_t y = (int16_t)(27 - (((x * 13) % 17) - 8));
 
         eos_gfx_pixel(gfx, x, y, true);
     }
 
-    eos_gfx_line(gfx, 4, 38, 4, 34, true);
-    eos_gfx_line(gfx, 62, 38, 62, 34, true);
-    eos_gfx_line(gfx, 118, 38, 118, 34, true);
+    eos_gfx_line(gfx, 4, 40, 4, 36, true);
+    eos_gfx_line(gfx, 62, 40, 62, 36, true);
+    eos_gfx_line(gfx, 118, 40, 118, 36, true);
 
     pos = 0;
     _append(line, &pos, "START 0 END 24000 LOOP FWD");
-    eos_gfx_text(gfx, 1, 42, line, 1);
+    eos_gfx_text(gfx, 1, 46, line, 1);
 
     pos = 0;
     _append(line, &pos, "ROOT C3 TUNE +0 96 KB");
-    eos_gfx_text(gfx, 1, 50, line, 1);
+    eos_gfx_text(gfx, 1, 52, line, 1);
 
     _footer(gfx, "ENTER AUD WRI IMP SH ASSIGN");
 }
@@ -1041,12 +1157,12 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " BPM");
     _header(gfx, line);
 
-    eos_gfx_text(gfx, 1, 10, "TEMPO 120.0  SWING 0", 1);
-    eos_gfx_text(gfx, 1, 18, "METRO OFF    VEL NORMAL", 1);
-    eos_gfx_text(gfx, 1, 26, "SCENE FADE 1 BEAT", 1);
-    eos_gfx_text(gfx, 1, 34, "MIDI CH 01   CLOCK INT", 1);
-    eos_gfx_text(gfx, 1, 42, "USB MIDI     CONTRAST 7", 1);
-    eos_gfx_text(gfx, 1, 50, "PROJECT 01   CARD 12.4G", 1);
+    eos_gfx_text(gfx, 1, 12, "TEMPO 120.0  SWING 0", 1);
+    eos_gfx_text(gfx, 1, 20, "METRO OFF    VEL NORMAL", 1);
+    eos_gfx_text(gfx, 1, 28, "SCENE FADE 1 BEAT", 1);
+    eos_gfx_text(gfx, 1, 36, "MIDI CH 01   CLOCK INT", 1);
+    eos_gfx_text(gfx, 1, 44, "USB MIDI     CONTRAST 7", 1);
+    eos_gfx_text(gfx, 1, 52, "PROJECT 01   CARD 12.4G", 1);
 
     _footer(gfx, "KNOB EDIT LEFT RIGHT PAGE");
 }
@@ -1062,11 +1178,15 @@ static void _draw_boot(t_eos_gfx *gfx) {
 
 static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen) {
 
+    uint8_t index = (screen->dialog_depth > 0u)
+                        ? (uint8_t)(screen->dialog_depth - 1u)
+                        : 0u;
+
     eos_gfx_fill(gfx, 8, 12, 112, 40, false);
     eos_gfx_box(gfx, 8, 12, 112, 40, true);
     eos_gfx_fill(gfx, 9, 13, 110, 8, true);
-    eos_gfx_text_inv(gfx, 11, 14, screen->dialog_title, 1);
-    eos_gfx_text(gfx, 11, 24, screen->dialog_body, 1);
+    eos_gfx_text_inv(gfx, 11, 14, screen->dialog_title[index], 1);
+    eos_gfx_text(gfx, 11, 24, screen->dialog_body[index], 1);
     eos_gfx_text(gfx, 11, 42, "ENTER YES      EXIT NO", 1);
 }
 
@@ -1074,6 +1194,40 @@ static void _draw_toast(t_eos_gfx *gfx, const t_eos_screen *screen) {
 
     eos_gfx_fill(gfx, 8, 48, 112, 10, true);
     eos_gfx_text_inv(gfx, 10, 50, screen->toast_text, 1);
+}
+
+static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen) {
+
+    char bar[11];
+    char line[EOS_SCREEN_LINE];
+    uint8_t filled = (uint8_t)((screen->overlay_value * 10u) /
+                               screen->overlay_max);
+    uint8_t pos = 0;
+    uint8_t i;
+
+    if (filled > 10u) {
+        filled = 10u;
+    }
+
+    for (i = 0; i < 10u; i++) {
+        bar[i] = (i < filled) ? '#' : '.';
+    }
+
+    bar[10] = '\0';
+
+    eos_gfx_fill(gfx, 8, 12, 112, 42, false);
+    eos_gfx_box(gfx, 8, 12, 112, 42, true);
+    eos_gfx_fill(gfx, 9, 13, 110, 8, true);
+    eos_gfx_text_inv(gfx, 11, 14, screen->overlay_title, 1);
+    _append_plain(line, &pos, screen->overlay_value);
+    eos_gfx_text(gfx, 11, 24, line, 1);
+    eos_gfx_text(gfx, 11, 32, bar, 1);
+
+    pos = 0;
+    _append(line, &pos, "RANGE 0-");
+    _append_num(line, &pos, screen->overlay_max, 4);
+    eos_gfx_text(gfx, 11, 40, line, 1);
+    eos_gfx_text(gfx, 11, 48, "SHIFT FINE", 1);
 }
 
 /*----- End of file --------------------------------------------------*/

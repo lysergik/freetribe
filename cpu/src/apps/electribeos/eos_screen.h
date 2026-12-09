@@ -42,9 +42,11 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_SCREEN_STACK_MAX 4
+#define EOS_SCREEN_DIALOG_MAX 4
 #define EOS_SCREEN_TITLE_LEN 24
 #define EOS_SCREEN_BODY_LEN 32
 #define EOS_SCREEN_TOAST_LEN 24
+#define EOS_SCREEN_OVERLAY_LEN 16
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -63,6 +65,8 @@ typedef enum {
 
 typedef struct {
     uint16_t bpm;
+    uint8_t scene;
+    uint8_t part;
     uint8_t bar;
     bool playing;
     bool recording;
@@ -79,11 +83,17 @@ typedef struct {
     uint8_t system_page;
     uint8_t focus;
     bool dialog_open;
-    char dialog_title[EOS_SCREEN_TITLE_LEN];
-    char dialog_body[EOS_SCREEN_BODY_LEN];
+    uint8_t dialog_depth;
+    char dialog_title[EOS_SCREEN_DIALOG_MAX][EOS_SCREEN_TITLE_LEN];
+    char dialog_body[EOS_SCREEN_DIALOG_MAX][EOS_SCREEN_BODY_LEN];
     bool toast;
     uint16_t toast_ms;
     char toast_text[EOS_SCREEN_TOAST_LEN];
+    bool overlay;
+    uint16_t overlay_ms;
+    char overlay_title[EOS_SCREEN_OVERLAY_LEN];
+    uint16_t overlay_value;
+    uint16_t overlay_max;
     uint8_t held_button;
 } t_eos_screen;
 
@@ -98,7 +108,16 @@ void eos_screen_dialog(t_eos_screen *screen, const char *title,
                        const char *body);
 bool eos_screen_dialog_answer(t_eos_screen *screen, bool yes);
 void eos_screen_toast(t_eos_screen *screen, const char *text);
+
+/** Show a parameter name, value and range for 1.5 seconds. */
+void eos_screen_overlay(t_eos_screen *screen, const char *title,
+                        uint16_t value, uint16_t max);
+
 void eos_screen_tick(t_eos_screen *screen, uint16_t ms);
+
+/** Write the fixed status row: S1 P01 120 PLAY B1. */
+void eos_screen_status_line(const t_eos_screen_status *status, char *out,
+                            uint8_t cap);
 
 /** Write C0..G10 for note 0..127, or OFF above that. */
 void eos_screen_note_name(uint8_t note, char *out);
