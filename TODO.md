@@ -419,14 +419,17 @@ holds the shared types and state.
 The envelope stages are macros, not functions: a function boundary per
 voice per frame added 11,983 instructions at 32 voices with forced
 inlining (median 1,818,261 against 1,806,278, measured before the control
-rate tables). The macros expand in `_render` and keep the count. The 168
-render checks and the 1055 + 61 host checks pass. The 32 voice block is
-1,787,802 instructions, the median of five runs from 1,787,718 to
-1,788,018; that is 51 below the 1,787,853 baseline and inside the 300
-instruction spread. Float is 314,210, unchanged. The earlier split moved
-the block from 1,810,701 to 1,806,278, and item 5 took it to 1,787,807.
-Nothing here has run on target, and the Blackfin link is not built on this
-machine.
+rate tables). The macros expand in `_render` and keep the count. They
+depend on `_render`'s `eos_env_voice_done` label and its `part` and
+`pitch_scale` locals; the header states the contract. The 168 render
+checks and the 1055 + 61 host checks pass. The 32 voice block is 1,787,866
+instructions, the median of a second five run set from 1,787,649 to
+1,787,956; that is 13 above the 1,787,853 baseline and inside the roughly
+300 instruction spread. The first set measured 1,787,802, so the exact
+figure moves between runs. Float is 314,210, unchanged. The earlier split
+moved the block from 1,810,701 to 1,806,278, and item 5 took it to
+1,787,807. Nothing here has run on target, and the Blackfin link is not
+built on this machine.
 
 ## 19. Split the ARM product file by concern — done
 
