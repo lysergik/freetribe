@@ -261,16 +261,14 @@ set(bootloader_source_deps
   #"${CPU_SRC_ROOT}/kernel/system/fatal_error.c|${mascot_bmp_header}"
 )
 
-set(kernel_source_deps "")
-if(MODULE)
-  list(APPEND kernel_source_deps
-    "${CPU_SRC_ROOT}/kernel/system/fatal_error.c|${mascot_bmp_header}"
-    "${CPU_SRC_ROOT}/kernel/service/svc_dsp.c|${dsp_ldr_header}"
-  )
-endif()
-
 if(MODULE)
   set(dsp_ldr_header "${cpu_generated_resource_dir}/bfin_ldr.h")
+
+  # A checked-in copy shadows the generated image and boots stale DSP code.
+  if(EXISTS "${CPU_SRC_ROOT}/resources/bfin_ldr.h")
+    message(FATAL_ERROR
+      "cpu/src/resources/bfin_ldr.h shadows the generated DSP image; delete it")
+  endif()
 
   add_custom_command(
     OUTPUT "${dsp_ldr_header}"
@@ -282,6 +280,14 @@ if(MODULE)
              -P "${bin2c_script}"
     DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/dsp/boot.ldr" "${bin2c_script}"
     VERBATIM
+  )
+endif()
+
+set(kernel_source_deps "")
+if(MODULE)
+  list(APPEND kernel_source_deps
+    "${CPU_SRC_ROOT}/kernel/system/fatal_error.c|${mascot_bmp_header}"
+    "${CPU_SRC_ROOT}/kernel/service/svc_dsp.c|${dsp_ldr_header}"
   )
 endif()
 

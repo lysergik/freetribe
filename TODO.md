@@ -10,7 +10,7 @@ No release or "firmware ready" claim holds until each of these has recorded
 evidence, because nothing in this repository has run on an Electribe 2.
 
 - [x] The cross build links: `./build.sh firmware` produces both images,
-      measured at 1,059,857 and 44,932 bytes.
+      measured at 1,094,181 and 44,932 bytes.
 - [ ] The kernel boots and the DSP completes its start up handshake.
 - [ ] A pattern plays with no dropout at 48 kHz, with the clock and the cycle
       cost measured rather than assumed.
@@ -21,24 +21,22 @@ evidence, because nothing in this repository has run on an Electribe 2.
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
 
-## 1. Boot the DSP with the image the build made
+## 1. Check the DSP boot handshake
 
-The kernel sends `bfin_ldr` from `cpu/src/resources/bfin_ldr.h`. That file is
-a checked-in copy of an older loader: it says `bfin_ldr_len = 10608`, while
-`build/dsp/boot.ldr` is 44,932 bytes, and the depfile for
-`build/kernel/obj/cpu/src/kernel/service/svc_dsp.c.o` names the source copy.
-The cause is order in `CMakeLists.txt`: `kernel_source_deps` reads
-`${dsp_ldr_header}` before the line that sets it, so the `bin2c` command is
-never requested and the include falls back to the checked-in file.
+The image fix is in: `CMakeLists.txt` now sets `dsp_ldr_header` before
+`kernel_source_deps`, the checked-in `cpu/src/resources/bfin_ldr.h` is gone,
+and the build rejects it if it comes back. `bfin_ldr_len` is 44,932, the
+depfile names `build/generated/resources/bfin_ldr.h`, and `kernel.bin` grew
+from 1,059,857 to 1,094,181 bytes, exactly the 34,324-byte difference between
+the two loaders.
 
 `bootloader-mess` waits on `_dsp_spi_wait_boot_ena()` around each byte of the
 transfer; our `dev_dsp_spi_boot` has that wait commented out and sends the
 whole buffer in one blocking call. One of the two is wrong for the BF523, and
 the board will say which.
 
-Done when the generated header is the only copy, `bfin_ldr_len` equals the
-size of `boot.ldr`, the stale file is gone or the build rejects it, and a
-scope or the DSP handshake shows the new image arriving.
+Done when a scope or the DSP handshake shows the 44,932 bytes arriving and
+the DSP reaches its ready message.
 
 ## 2. Take the float arithmetic down
 
@@ -73,7 +71,7 @@ fixed point, which covers the `_note_hz` half.
 ## 4. Put it on a board
 
 Nothing in this repository has run on an Electribe 2. The firmware links now:
-`./build.sh firmware` produces a 1,059,857 byte `build/kernel/kernel.bin` and a
+`./build.sh firmware` produces a 1,094,181 byte `build/kernel/kernel.bin` and a
 44,932 byte `build/dsp/boot.ldr`. The images have never been flashed and the
 two assumptions the whole budget rests on (a 400 MHz clock, one instruction
 per cycle) have never been timed. OpenOCD and the debug presets are there for
@@ -86,6 +84,12 @@ notification; replacing that with a notification is part of the same boot.
 The first boot log should say whether the scheduler starts at all, whether the
 startup task deletes itself cleanly, and whether the panel task's packets
 arrive in the user task.
+
+Before the SBL is on the device, the old branches run a kernel from RAM:
+`deploy.sh` builds a module and calls
+`hacktribe/scripts/execute_freetribe.py cpu/build/cpu.bin`. That needs
+Hacktribe installed first, but it is a way to see this kernel run without
+flashing sector 0. It has not been tried with our `kernel.bin`.
 
 Done when a boot log comes back over serial, the DSP reports its start up
 version handshake, and a measured loop replaces the two assumptions in
@@ -117,7 +121,10 @@ card's sectors that takes `knl_fs_lock` for the length of a transfer, and
 FatFS unmounted from the kernel side while the host owns it - two writers on
 one FAT volume corrupt it, which is why this has to be a mode the user
 enters, not a background service. A second `FATFS` object mounted on the USB
-volume is *not* the design.
+volume is *not* the design. `enorrmann/dev-usb` has a mass storage app on the
+raw AM1808 controller (`cpu/src/apps/usbstorage/usbstorage.c`); read its
+mount, unmount and sector-window order before writing ours. The `usbr24` app
+in the same branch is a vendor-specific bulk device, not USB audio.
 
 The DSP request timeout is wired (`dev_dsp_guard`): 100 ms without a reply
 and the state machine aborts the DMA channel. Like everything else here it
@@ -132,7 +139,10 @@ from a controller into the live ring with the stack watermarks read out.
 
 Samples live in a fixed arena; the bank caches what fits. Streaming from SD
 inside the render path is not possible, so the policy for what is resident
-and what is reloaded belongs in a pre-roll step.
+and what is reloaded belongs in a pre-roll step. `enorrmann/dv-sdcard-ipc` has
+a DSP module that moves sample blocks from a CPU buffer into an SDRAM ring
+over `dev_cpu_ipc_transfer()`; its callback was never observed to fire, so
+read it as a prototype, not a design.
 
 Done when a kit larger than the arena plays without a dropout in a recorded
 pass.
@@ -166,7 +176,9 @@ size and the first 32 bits of its SHA-256) written by
 copies 2 MiB from flash address 0x20000 to 0xC0000000 and jumps, and
 `program_loader.c` accepts only ELF and KORG VSB files, so the build output
 cannot be booted from the card either. The `bootloader-mess` branch has
-`service/boot_image.c`, which classifies exactly these formats.
+`service/boot_image.c`, which classifies exactly these formats; its
+`boot_image.h` names the sizes: a 256-byte VSB header, a 2 MiB factory
+payload and a 64-byte `FTKERNL1` trailer.
 
 Done when the handoff verifies the trailer and refuses a bad image with a
 message, and the file browser boots `build/kernel/kernel.bin` from SD.
@@ -177,7 +189,10 @@ message, and the file browser boots `build/kernel/kernel.bin` from SD.
 address 0 with a 16-bit checksum and three retries; `flashio_write_safe`
 keeps a DDR copy to repair a failed write. DDR does not survive power loss,
 so a power cut inside the write can leave the bootloader itself corrupt.
-DFU staging and kernel writes have the same window.
+DFU staging and kernel writes have the same window. `bootloader-mess` also
+has `verify_bootsection()`: it reads 128 KiB back from flash into DDR and
+accepts the section when the 16-bit sum is zero. Our installer writes and
+retries but never reads back.
 
 Done when an install interrupted at three points still starts, or the
 device has a second boot slot to fall back to, with the recovery steps

@@ -148,7 +148,7 @@ Verified today:
 - The kernel task plane, storage layer and DSP channel parse against stub
   headers built from the real `FreeRTOSConfig.h`.
 - The ARM kernel and the DSP cross-link with Debian's `arm-none-eabi-gcc`
-  12.2.1 and Analog Devices' `bfin-elf-gcc` 2014R1: `kernel.bin` 1,059,857
+  12.2.1 and Analog Devices' `bfin-elf-gcc` 2014R1: `kernel.bin` 1,094,181
   bytes, `dsp.elf` 163,119 bytes, `boot.ldr` 44,932 bytes. That run used the
   Debian packages unpacked on a host; the Dockerfile itself has not been
   built here.
