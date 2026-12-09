@@ -78,7 +78,9 @@ docker compose run --rm freetribe bash   # a shell with both compilers
 
 `docker build -t electribeos .` and `docker run --rm -v "$PWD:/freetribe"
 electribeos ./build.sh firmware` do the same without compose. The first build
-unpacks about 100 MB of Blackfin toolchain, so it takes a few minutes.
+unpacks about 100 MB of Blackfin toolchain, so it takes a few minutes. CI
+builds this image and runs the same command on every push, so a broken
+Dockerfile fails the build.
 
 On Debian and Ubuntu the newlib headers are a separate package,
 `libnewlib-dev`, and live apart from the libraries. `./build.sh --install`

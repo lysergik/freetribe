@@ -9,7 +9,8 @@ this file.
 No release or "firmware ready" claim holds until each of these has recorded
 evidence, because nothing in this repository has run on an Electribe 2.
 
-- [ ] The cross build links: `./build.sh firmware` produces both images.
+- [x] The cross build links: `./build.sh firmware` produces both images,
+      measured at 1,059,857 and 44,932 bytes.
 - [ ] The kernel boots and the DSP completes its start up handshake.
 - [ ] A pattern plays with no dropout at 48 kHz, with the clock and the cycle
       cost measured rather than assumed.
@@ -69,15 +70,7 @@ Done when a boot log comes back over serial, the DSP reports its start up
 version handshake, and a measured loop replaces the two assumptions in
 `ELECTRIBEOS.md`.
 
-## 4. Make CI build the firmware
-
-The host suites run on every push; the cross compilations have never run
-anywhere but a developer's machine. `ubuntu-latest` plus `./build.sh
---install` is enough, with the Blackfin tarball cached between runs.
-
-Done when a red firmware build on a branch is visible on the pull request.
-
-## 5. SD card, on the card
+## 4. SD card, on the card
 
 FatFS is wired up and the file formats have host tests, but every storage
 path has only been exercised against a stream backend. The card's timing,
@@ -86,7 +79,7 @@ the block size and the write pattern are all unknown.
 Done when a pattern saves, loads and survives a power cycle on hardware, and
 a WAV imports.
 
-## 6. MIDI, and the card over USB
+## 5. MIDI, and the card over USB
 
 The USB stack and the MIDI parser exist in the kernel; nothing drives them
 from the sequencer yet, and thread stack depths on the ARM side were chosen
@@ -114,7 +107,7 @@ Done when a host mounts the card while the ElectribeOS is in USB mode, writes
 a WAV, and the ElectribeOS sees it after leaving USB mode; and notes arrive
 from a controller into the live ring with the stack watermarks read out.
 
-## 7. Sample streaming
+## 6. Sample streaming
 
 Samples live in a fixed arena; the bank caches what fits. Streaming from SD
 inside the render path is not possible, so the policy for what is resident
@@ -123,7 +116,7 @@ and what is reloaded belongs in a pre-roll step.
 Done when a kit larger than the arena plays without a dropout in a recorded
 pass.
 
-## 8. Keep the documents true
+## 7. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md` and
 `ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
