@@ -264,7 +264,36 @@ to void (`svc_panel.c:527`, `svc_dsp.c:543/573/597`,
 button or note event with no count. Done when drops are counted and logged,
 or the producer waits for room.
 
-## 17. Two effects from the system23 branch
+## 17. Split the host suite by concern
+
+`test/test_eos.c` is 3,985 lines: engine, play head, storage, protocol and
+sample bank checks in one file. A failure should point at its area, and two
+changes should not merge in the same file.
+
+Done when the suite is split by concern, the 1034 checks and 167 render
+checks are unchanged, and `make -C test` still runs every file.
+
+## 18. Split the DSP engine by concern
+
+`dsp/src/modules/electribeos/electribeos.c` is 1,643 lines and holds voices,
+oscillators, filter, envelopes, effect hookup and the sequencer clock. It is
+the file every DSP change touches, so a bug fix and a feature cannot land
+without a conflict.
+
+Done when each concern has its own source file with a stated boundary, the
+render checks are unchanged, and the instruction count at 32 voices moves by
+less than the run-to-run spread.
+
+## 19. Split the ARM product file by concern
+
+`cpu/src/apps/electribeos/electribeos.c` is 776 lines: panel callbacks,
+sample import, save and load, and the boot sequence. The boot path has never
+run, so it should not share a file with the menus.
+
+Done when the boot sequence, the sample import and the panel handling are
+separate files, and the host checks and the kernel link are unchanged.
+
+## 20. Two effects from the system23 branch
 
 The branch has `dsp/src/modules/system23/fx/ott.c` and
 `schroeder_reverb.c`. Both are `fract32`, so they follow the no FPU rule. Its
@@ -275,7 +304,7 @@ and hall.
 Done when each is a selectable effect, the render suites check its output,
 and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
 
-## 18. Keep the documents true
+## 21. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md` and
 `ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
