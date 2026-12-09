@@ -21,7 +21,26 @@ evidence, because nothing in this repository has run on an Electribe 2.
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
 
-## 1. Take the float arithmetic down
+## 1. Boot the DSP with the image the build made
+
+The kernel sends `bfin_ldr` from `cpu/src/resources/bfin_ldr.h`. That file is
+a checked-in copy of an older loader: it says `bfin_ldr_len = 10608`, while
+`build/dsp/boot.ldr` is 44,932 bytes, and the depfile for
+`build/kernel/obj/cpu/src/kernel/service/svc_dsp.c.o` names the source copy.
+The cause is order in `CMakeLists.txt`: `kernel_source_deps` reads
+`${dsp_ldr_header}` before the line that sets it, so the `bin2c` command is
+never requested and the include falls back to the checked-in file.
+
+`bootloader-mess` waits on `_dsp_spi_wait_boot_ena()` around each byte of the
+transfer; our `dev_dsp_spi_boot` has that wait commented out and sends the
+whole buffer in one blocking call. One of the two is wrong for the BF523, and
+the board will say which.
+
+Done when the generated header is the only copy, `bfin_ldr_len` equals the
+size of `boot.ldr`, the stale file is gone or the build rejects it, and a
+scope or the DSP handshake shows the new image arriving.
+
+## 2. Take the float arithmetic down
 
 17.5% of a block is float (316,160 instructions at 32 voices) and the DSP has
 no FPU, so each of those is library code on the target. The envelopes
@@ -38,7 +57,7 @@ Done when the instruction count at 32 voices is under the 1.07 million cycle
 budget in the document's model, with the render tests still passing at the
 same pitch and envelope shapes.
 
-## 2. Table the last control rate library calls
+## 3. Table the last control rate library calls
 
 128 `powf`-class calls a block remain at idle, in `_apply_cutoff`
 (`30 * 1000^cutoff`) and `_note_hz` (`440 * 2^(n/12)`), plus a `sqrtf` for the
@@ -47,9 +66,11 @@ indexed by cutoff or note, removes them; the sine table already in the engine
 shows the shape of the change.
 
 Done when a `BENCH_VOICES=0` count shows no `powf` in the profile and the
-filter sweep test still tracks the measured cutoff.
+filter sweep test still tracks the measured cutoff. The `system23` branch's
+`cpu/src/apps/system23/lookup_tables.h` has a 12-TET note table in Q16.16
+fixed point, which covers the `_note_hz` half.
 
-## 3. Put it on a board
+## 4. Put it on a board
 
 Nothing in this repository has run on an Electribe 2. The firmware links now:
 `./build.sh firmware` produces a 1,059,857 byte `build/kernel/kernel.bin` and a
@@ -70,7 +91,7 @@ Done when a boot log comes back over serial, the DSP reports its start up
 version handshake, and a measured loop replaces the two assumptions in
 `ELECTRIBEOS.md`.
 
-## 4. SD card, on the card
+## 5. SD card, on the card
 
 FatFS is wired up and the file formats have host tests, but every storage
 path has only been exercised against a stream backend. The card's timing,
@@ -79,7 +100,7 @@ the block size and the write pattern are all unknown.
 Done when a pattern saves, loads and survives a power cycle on hardware, and
 a WAV imports.
 
-## 5. MIDI, and the card over USB
+## 6. MIDI, and the card over USB
 
 The USB stack and the MIDI parser exist in the kernel; nothing drives them
 from the sequencer yet, and thread stack depths on the ARM side were chosen
@@ -107,7 +128,7 @@ Done when a host mounts the card while the ElectribeOS is in USB mode, writes
 a WAV, and the ElectribeOS sees it after leaving USB mode; and notes arrive
 from a controller into the live ring with the stack watermarks read out.
 
-## 6. Sample streaming
+## 7. Sample streaming
 
 Samples live in a fixed arena; the bank caches what fits. Streaming from SD
 inside the render path is not possible, so the policy for what is resident
@@ -116,7 +137,7 @@ and what is reloaded belongs in a pre-roll step.
 Done when a kit larger than the arena plays without a dropout in a recorded
 pass.
 
-## 7. Make the bootloader build
+## 8. Make the bootloader build
 
 `cmake --build build --target bootloader` stops before it compiles: the
 source list names `cpu/src/kernel/service/svc_delay.c`, which is gone, and
@@ -128,7 +149,7 @@ image.
 Done when `build/bootloader/bootloader.bin` builds, its size passes the
 linker's 128 KiB boot-section asserts, and CI builds the target.
 
-## 8. Power on into the kernel
+## 9. Power on into the kernel
 
 The bootloader always opens its SD file browser. "Boot from flash" is an
 item the user selects, and `main` has no timer, so every power-on needs a
@@ -137,7 +158,7 @@ button press before the kernel can start.
 Done when a power cycle reaches the kernel and the DSP handshake with no
 input, and one named control held at power-on stops in the browser.
 
-## 9. Check the image before it runs
+## 10. Check the image before it runs
 
 `kernel.bin` ends in a 64 byte trailer (`FTKERNL1`, a version, the payload
 size and the first 32 bits of its SHA-256) written by
@@ -150,7 +171,7 @@ cannot be booted from the card either. The `bootloader-mess` branch has
 Done when the handoff verifies the trailer and refuses a bad image with a
 message, and the file browser boots `build/kernel/kernel.bin` from SD.
 
-## 10. Survive a bad install
+## 11. Survive a bad install
 
 `install_sbl_to_flash` builds a 128 KiB AIS block and writes it over flash
 address 0 with a 16-bit checksum and three retries; `flashio_write_safe`
@@ -162,7 +183,7 @@ Done when an install interrupted at three points still starts, or the
 device has a second boot slot to fall back to, with the recovery steps
 written down.
 
-## 11. Watch the running kernel
+## 12. Watch the running kernel
 
 `per_timer2_service_watchdog()` exists in
 `cpu/src/kernel/peripheral/per_timer2.c` and has no caller. A task deadlock,
@@ -173,7 +194,7 @@ Done when the kernel starts the watchdog and an idle hook feeds it, a
 deliberate hang resets within a measured time, and a measured render and
 control run does not reset.
 
-## 12. Start from a known memory state
+## 13. Start from a known memory state
 
 `boot_sanitize_ddr_and_caches()` in `cpu/src/bootloader/cmd/handoff.c` is
 inside `#if 0`, so the kernel starts with whatever the bootloader, the
@@ -183,7 +204,18 @@ cleaned.
 Done when a warm reset leaves no stale data behind, or the code says why
 the sanitise step is not needed.
 
-## 13. Keep the documents true
+## 14. Two effects from the system23 branch
+
+The branch has `dsp/src/modules/system23/fx/ott.c` and
+`schroeder_reverb.c`. Both are `fract32`, so they follow the no FPU rule. Its
+OTT is an envelope-follower compressor with a different character from ours,
+and the reverb is a comb and allpass pair that may be cheaper than the plate
+and hall.
+
+Done when each is a selectable effect, the render suites check its output,
+and the cost table in `ELECTRIBEOS.md` has measured numbers for both.
+
+## 15. Keep the documents true
 
 Every increment ends with `README.md`, `ELECTRIBEOS.md` and
 `ELECTRIBEOS-CONTROLS.md` matching the code, every number traceable to a
