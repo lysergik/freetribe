@@ -64,18 +64,21 @@ extern void vPortTickISR( void *context );
 
 /* Critical section handling. */
 
+/* The register writes are invisible to the compiler, so r0 and memory are
+ * clobbers: without them a live value in r0, or a memory access, can be moved
+ * across the mask. */
 static inline void portDISABLE_INTERRUPTS(void)
 {
     asm volatile("    mrs     r0, CPSR\n\t"
                     "    orr     r0, r0, #0x80\n\t"
-                    "    msr     CPSR_c, r0");
+                    "    msr     CPSR_c, r0" ::: "r0", "memory");
 }
 
 static inline void portENABLE_INTERRUPTS(void)
 {
     asm volatile("    mrs     r0, CPSR\n\t"
                     "    bic     r0, r0, #0x80\n\t"
-                    "    msr     CPSR_c, r0");
+                    "    msr     CPSR_c, r0" ::: "r0", "memory");
 }
 
 

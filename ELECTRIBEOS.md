@@ -103,6 +103,14 @@ Two things follow from preemption and are handled rather than assumed:
   include the real `FreeRTOSConfig.h`, so the syntax pass sees the same
   gates the build does - turning the option off again fails
   `make -C test kernel_syntax` with the missing declaration.
+* **An interrupt mask is also a compiler barrier.** `portDISABLE_INTERRUPTS()`
+  and `portENABLE_INTERRUPTS()` change `r0` inside inline assembly. Neither
+  said so, so the compiler was free to keep a live value in `r0` across the
+  mask, or to move a memory access across it; both now list `r0` and `memory`
+  as clobbers. No kernel source includes `portmacro.h` - the stubs replace the
+  FreeRTOS tree - so `kernel_syntax` now parses that header directly with GNU
+  C. The parse does not assemble the instructions, so the sequence itself is
+  still unchecked here.
 
 None of this has been compiled for the target or run. The FreeRTOS kernel is
 a submodule that is not checked out here and both cross toolchains are

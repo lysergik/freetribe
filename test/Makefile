@@ -150,6 +150,13 @@ kernel_syntax:
 	    $(CC) $(SYNTAX_FLAGS) -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
 	        $(KERNEL_INCLUDES) $$f || exit 1; \
 	done
+# No kernel source includes the real port header, because the stubs replace
+# the FreeRTOS tree. Parse it directly, with GNU C because the target compiler
+# is GNU and the port uses the asm keyword. Inline assembly is not assembled
+# here: this catches type and clobber-list mistakes only.
+	@echo "  CHECK portmacro.h"
+	@$(CC) -std=gnu99 -Wall -Wextra -Werror -fsyntax-only $(KERNEL_INCLUDES) \
+	    -include FreeRTOSConfig.h -include portmacro.h -x c /dev/null
 
 # Same checks with the address and undefined behaviour checkers, which catch
 # out of bounds reads that still pass. Run it before a release. The binary has
