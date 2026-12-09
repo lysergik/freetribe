@@ -14,7 +14,7 @@ never sends you into a menu for something a knob can reach.
 ```
  panel ──► CPU app (electribeos)            shared memory            DSP module (electribeos)
            ├─ pattern editor, scenes       0xC0200000 / 0x00200000   ├─ eos_playhead (owns time)
-           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 voices, 2 OSC + 3rd
+           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 slots / ~14 in budget
            ├─ mod matrix, voice budget     ├─ control (mute/fill/bpm) ├─ per part filter + EG
            └─ EOS publish ───────────────► └─ playhead state ◄───────┘   per part amp
 ```

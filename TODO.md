@@ -21,9 +21,36 @@ evidence, because nothing in this repository has run on an Electribe 2.
 - [ ] A melody is recorded from the pads and plays back on the selected
       part.
 - [ ] A song plays through its entries and survives a power cycle.
+- [ ] A cold boot succeeds 100 times in a row, with every failure logged on
+      the panel.
+- [ ] One pattern plays for one hour at the measured voice count with no
+      dropout.
+- [ ] A card pull during save or playback leaves the project loadable, the
+      selected pattern playing, and every used sample found.
+- [ ] The panel shows a boot log and a panic screen when start fails.
+- [ ] A full 128 by 64 frame renders in under 16 ms and a full dirty frame
+      flushes in under 32 ms.
 
 The ordered list below is the engineering work; the gates above are what a
 release depends on.
+
+## Voice budget
+
+The engine has 32 voice slots. The current 48 kHz model fits about 14 voices
+at the 400 MHz and one instruction per cycle assumptions in `ELECTRIBEOS.md`.
+`R17` owns the final cap. The cost gates in `R13`, `R14` and `R16` use that
+cap, not 32. A 32 voice run is a stress test, not a shipping claim.
+
+## Scope guard
+
+Until the P0 gates pass, do not add these:
+
+- A 32 voice shipping claim. The cap is in Voice budget; 32 slots are a
+  stress test.
+- Unison, supersaw, audio recording, sample streaming or a plugin host.
+- Colour UI, cloud, an undo history, or more than 250 patterns, 32 songs
+  and 64 sample slots.
+- New effects before the current insert and master effects are correct.
 
 ## 1. Check the DSP boot handshake
 
@@ -517,9 +544,9 @@ the manual section it must satisfy and the measurement that proves it.
   LCD frame buffer already exists (`svc_display.c`). No allocation and no
   float. Done when a host renderer produces the chapter 3 screens as 128 by
   64 bitmaps, every draw is clipped, and a full 128 by 64 frame renders in
-  under 16 ms on the ARM target. The LCD flush is eight 128 byte pages and is
-  measured separately; dirty pages are coalesced so a frame is not sent one
-  page per tick.
+  under 16 ms on the ARM target. A full dirty frame flushes in under 32 ms.
+  The LCD flush is eight 128 byte pages and is measured separately; dirty
+  pages are coalesced so a frame is not sent one page per tick.
 
 - [ ] **R2 Screen framework.** Header, footer, page dots, list, dialog,
   toast and one back stack. Every result that now goes to the serial console
@@ -559,15 +586,19 @@ the manual section it must satisfy and the measurement that proves it.
 
 - [ ] **R8 Project container.** `/EOS/PROJ/Pnn/` holds the project file,
   250 patterns, 32 songs, 64 samples and settings. Boot loads the last
-  project; a new card gets a default project. Done when a project copies to
-  another card with `COLLECT`, loads with every sample found, and a missing
-  project falls back without losing the card (`M22`).
+  project; a new card gets the factory project (`R21`). One project owner and
+  one storage lock cover every read and write; there is no global path. Done
+  when a project copies to another card with `COLLECT`, loads with every
+  sample found, and a missing project falls back without losing the card
+  (`M22`).
 
 - [ ] **R9 Sample manager.** List, waveform, start, end, loop, root, tune,
   assign, zoom, zero crossing snap, audition, normalise, trim and fade. A
   real file browser replaces the fixed `/EOS/SMP_nnn.wav` name. `COLLECT`
-  and `VERIFY` live in the card page. Done when import, trim and collect
-  work on the host and the panel shows missing samples (`M11`).
+  and `VERIFY` live in the card page. Import is one transaction: write a
+  temporary file, check it, then rename it. Done when import, trim and
+  collect work on the host, a failed import leaves the arena unchanged, and
+  the panel shows missing samples (`M11`).
 
 - [ ] **R10 Parameter registry.** One record per parameter: ID, short and
   long name, range, default, curve, unit, page, index, CC, NRPN and flags.
@@ -585,19 +616,20 @@ the manual section it must satisfy and the measurement that proves it.
 
 - [ ] **R12 Utility and diagnostics.** Global, MIDI, USB, card, info and
   project pages. Card collect, verify, format and speed test. Self test for
-  display, pads, knobs, encoders, LEDs and audio. Done when every row has a
-  value, a destructive action needs two confirmations, and self test reports
-  pass or fail per item.
+  display, pads, knobs, encoders, LEDs and audio. A boot log and a panic
+  screen show a failed start on the panel. Done when every row has a value,
+  a destructive action needs two confirmations, self test reports pass or
+  fail per item, and a forced panic shows the log.
 
 - [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, FM ratio,
   drum model, sample slice and noise colour. Measure each with
-  `make -C test bench_dsp` at 32 voices. Done when the chosen set fits the
-  1.07 million cycle budget, or the over budget models are voice modes with a
-  measured voice cap (`M6`, `M24`).
+  `make -C test bench_dsp` at the shipping cap (about 14; see Voice budget).
+  Done when the chosen set fits the 1.07 million cycle budget at that cap, or
+  the over budget models are voice modes with a measured cap (`M6`, `M24`).
 
 - [ ] **R14 Filter update.** Drive, keytrack, true ladder, state variable
   and comb characters, envelope curve and formant. Done when each model has
-  a measured response and the 32 voice case fits (`M7`).
+  a measured response and the shipping cap fits (`M7`).
 
 - [ ] **R15 Envelope, LFO and modulation update.** Envelope curves,
   velocity, loop and delay. LFO 3, tempo sync, retrigger, fade, mod
@@ -608,12 +640,15 @@ the manual section it must satisfy and the measurement that proves it.
 - [ ] **R16 Effect update.** Per part delay and reverb sends, tempo sync,
   chorus ensemble, phaser, flanger, comb resonator and true stereo. Done when
   each effect is selectable, labelled, measured, and the master bus stays the
-  only time effect at 32 voices (`M10`).
+  only time effect at the shipping cap (`M10`).
 
 - [ ] **R17 Voice and performance update.** Unison, mono, legato, glide,
-  pitch bend, aftertouch, control all and scene morph. Done when mono and
-  legato differ, glide follows the voice mode, control all edits 16 parts
-  and one gesture returns to the saved values (`M18`).
+  pitch bend, aftertouch, control all and scene morph. Own the voice cap: set
+  it from the measurement (about 14 at the current budget; see Voice budget),
+  with a steal rule and a release tail. Done when mono and legato differ,
+  glide follows the voice mode, control all edits 16 parts, one gesture
+  returns to the saved values, and no document claims 32 voices as shipping
+  (`M18`).
 
 - [ ] **R18 Sequencer update.** Conditions, 16 scales, arp, chord, per step
   velocity and gate, and four MIDI tracks. Done when each condition has a
@@ -625,12 +660,35 @@ the manual section it must satisfy and the measurement that proves it.
   Pattern, song and project files carry a version and a CRC. The loader
   accepts the current version and one older, migrates it, and refuses a newer
   file with `FILE VERSION`. A shared struct change bumps the ABI on both
-  processors. Done when a fixture of every supported version loads, a power
-  cut between writes leaves the old file readable, and a newer file is
-  refused without a crash.
+  processors. Recovery repairs at most eight backups or temporaries; raise
+  the limit or report the overflow. Done when a fixture of every supported
+  version loads, a power cut between writes leaves the old file readable, a
+  newer file is refused without a crash, a ninth backup is reported, and a
+  card pull during playback leaves the project loadable.
 
 - [ ] **R20 Revamp tests and documents.** Host render tests for every screen,
   workflow tests for chapters 3, 11, 13 and 14, cost measurements for R13 to
   R16, and updates to the manual and control map. Done when the counts,
   budget table and control map all match the code.
 
+- [ ] **R21 Factory content and first run.** A default project with a named
+  pattern, a short song and eight mono 48 kHz samples under 4 MiB total, plus
+  a factory reset. Done when a blank card boots to a playable project and
+  reset restores it.
+
+---
+
+## Final readiness map
+
+| Area | Where |
+| --- | --- |
+| Boot, sound, cold boot, one hour | P0 gates, items 1, 6, 10, 11 |
+| UI shell and screens | item 21, `R1` to `R3` |
+| Patterns, songs, projects | `R5` to `R8`, `R19` |
+| Parameter registry and MIDI | `R10`, `R11` |
+| Samples | `R9` |
+| Engine and voice budget | `R13` to `R17`, `M6` to `M9`, `M18` |
+| Refactors: app, engine, storage, queue | items 16 to 19, `R8`, `R10`, `M20` |
+| User-facing fixes | `M3`, `M12` to `M19` |
+| Factory content | `R21` |
+| Release evidence | P0 gates and the scope guard |

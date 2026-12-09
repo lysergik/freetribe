@@ -576,7 +576,7 @@ The pitch range is never more than about ±24 semitones after modulation.
 | Parameter | Values | Behaviour |
 | --- | --- | --- |
 | Voice mode | `POLY`, `MONO`, `LEGATO` | How a new note takes a voice |
-| Voice cap | 1 to 32 | Maximum voices this part may use |
+| Voice cap | 1 to 32 slots | Maximum voices this part may use; the current budget covers about 14 |
 | Glide | 0 to 1023 | Portamento time for slide steps and legato |
 
 `MONO` and `LEGATO` must differ: `LEGATO` does not retrigger the envelopes
@@ -705,7 +705,7 @@ reason to exist:
 | Feature | What it adds | Cost gate |
 | --- | --- | --- |
 | Wavetable | 8 tables of 64 frames, one cycle each | One table read per voice, measured |
-| Unison | 2 to 4 detuned copies per oscillator | 2x or 4x oscillator cost; 32 voices must fit |
+| Unison | 2 to 4 detuned copies per oscillator | 2x or 4x oscillator cost; shipping cap must fit |
 | Sync | Oscillator 2 resets oscillator 1 | One phase compare per sample |
 | FM | Ratio and depth on oscillator 2 | One multiply per sample |
 | Drum model | Pitch and noise envelope for kick, snare and hat | One extra envelope per voice |
@@ -713,7 +713,7 @@ reason to exist:
 | Noise colour | Pink, white and metallic | One filter per voice |
 
 `R13`, `M6`, `M24`. Each row is measured with `make -C test bench_dsp` before
-it lands. A feature that takes the 32 voice case over budget is cut or made
+it lands. A feature that takes the shipping cap over budget is cut or made
 a voice mode, not shipped on faith.
 
 ## 6. The filter
@@ -1016,7 +1016,7 @@ size 700, damp 400.
 
 `R16`, `M10`. The master bus stays the only place for time effects. Insert
 effects stay the six shaping types, because a per part delay would not fit
-the DSP budget at 32 voices. The target fixes the effect labels and makes
+the DSP budget at the shipping cap. The target fixes the effect labels and makes
 every parameter visible before it adds a new model.
 
 ## 10. The sequencer
@@ -1206,9 +1206,10 @@ steps, 8 scenes, the tempo and the swing. A song is a list of patterns.
 ```
 
 The project is loaded at boot. `SYSTEM > PROJECT` has `LOAD`, `SAVE`,
-`SAVE AS`, `NEW` and `RENAME`. A project load replaces the live set, so it
-asks first. A project save writes only the changed files and keeps the old
-copy until the new one is closed and checked. `R8`.
+`SAVE AS`, `NEW` and `RENAME`. A new card gets the factory project. `R21`.
+A project load replaces the live set, so it asks first. A project save writes
+only the changed files and keeps the old copy until the new one is closed and
+checked. `R8`.
 
 Today the card holds pattern files and one system file, with no project
 container. `M12`, `M16`.
@@ -1929,7 +1930,7 @@ The collect command is target work. `M22`, `R8`, `R9`.
 
 | Area | Status |
 | --- | --- |
-| DSP engine, 16 parts, 32 voices | Built, host tested |
+| DSP engine, 16 parts, 32 slots; about 14 in budget | Built, host tested |
 | Pattern format, CRC, atomic save | Built, host tested |
 | Sequencer timing, playhead | Built, host tested |
 | Scene model, copy, name | Built, host tested |
@@ -1982,28 +1983,8 @@ Each gap is tracked in `TODO.md` under the same number.
 Each revamp item is tracked in `TODO.md` under the same number. The M items
 are defects; the R items are the product.
 
-| ID | Revamp |
-| --- | --- |
-| `R1` | Pixel UI foundation: framebuffer, 3 by 5 font, icons, lines, boxes |
-| `R2` | Screen framework: header, footer, page dots, dialogs, scrolling |
-| `R3` | Home part grid and the eight cell parameter page |
-| `R4` | Sequencer grid, playhead and step detail graphics |
-| `R5` | Pattern browser, banks A to P and occupancy |
-| `R6` | Pattern lifecycle: save, save as, snapshot, reload, copy, init |
-| `R7` | Song mode and temporary chains |
-| `R8` | Project container, boot load and backup |
-| `R9` | Sample manager: waveform, trim, import, collect |
-| `R10` | Parameter registry, reset and control all |
-| `R11` | MIDI CC, NRPN, learn and program change |
-| `R12` | Utility pages, card tools and self test |
-| `R13` | Oscillator update: wavetable, unison, sync, FM, drum, slice |
-| `R14` | Filter update: drive, keytrack, models and formant |
-| `R15` | Envelope, LFO and modulation update |
-| `R16` | Effect update: sends, sync and new models |
-| `R17` | Voice and performance update: unison, legato, macros |
-| `R18` | Sequencer update: conditions, scales, arp, chord, MIDI tracks |
-| `R19` | Persistence, versions and recovery for songs and projects |
-| `R20` | Tests, measurements and documentation for the revamp |
+The full revamp register is in `TODO.md`, `R1` to `R21`. The TODO entry is
+the authority for scope and done conditions. This manual uses the same IDs.
 
 ### 18.4 The first fix order
 

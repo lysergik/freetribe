@@ -18,7 +18,7 @@ above it - the pattern engine, sound engine, editor and file formats - is new.
 | | |
 | --- | --- |
 | **Parts** | 16, each with its own length (1..128), direction (forward, reverse, pingpong, random) and shuffle |
-| **Voices** | 32 allocated dynamically, with a per part voice cap and a mono mode |
+| **Voices** | 32 slots, about 14 inside the current 48 kHz budget (see ELECTRIBEOS.md), with a per part cap and a mono mode |
 | **Oscillators** | 3 slots per part: analog (saw, sine and square, morphing continuously), wavetable (a sine into its third harmonic for now), 2 operator FM, phase distortion, noise, 16 bit sampler, Karplus-Strong |
 | **Filters** | Low pass, high pass, band pass, notch, 4 pole ladder, 3 pole acid, tuned comb |
 | **Modulation** | 8 slot matrix, 2 LFOs, amp and filter envelopes, velocity and key track |
@@ -32,7 +32,7 @@ above it - the pattern engine, sound engine, editor and file formats - is new.
 ```
  panel ──► CPU app (electribeos)            shared memory            DSP module (electribeos)
            ├─ pattern editor, scenes       0xC0200000 / 0x00200000   ├─ eos_playhead (owns time)
-           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 voices, 3 OSC slots
+           ├─ patch/file format            ├─ pattern[2] double buf  ├─ 32 slots / ~14 in budget
            ├─ mod matrix, voice budget     ├─ control (mute/fill/bpm) ├─ per part filter + EG
            └─ EOS publish ───────────────► └─ playhead state ◄───────┘   per part amp
 ```
