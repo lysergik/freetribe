@@ -1232,7 +1232,7 @@ does not fire keeps its locks; it is skipped, not erased.
 
 ## 11. Patterns, songs and projects
 
-**WIRED** for the pattern file; **TARGET** for songs and projects.
+**WIRED** for the pattern and song files; **TARGET** for projects.
 
 A project is the container. It holds 250 patterns, 32 songs, 64 sample slots
 and the system settings. A pattern is one section: 16 part sounds, their

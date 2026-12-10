@@ -50,6 +50,7 @@
 #define EOS_SCREEN_OVERLAY_LEN 16
 #define EOS_SCREEN_PATTERN_MAP_BYTES 32u
 #define EOS_SCREEN_SAMPLE_MAP_BYTES 8u
+#define EOS_SONG_MAP_BYTES ((EOS_SONG_MAX + 7u) / 8u)
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -78,6 +79,8 @@ typedef struct {
     bool dirty; ///< The live pattern has unsaved edits.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Storage occupancy.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
+    uint8_t song_map[EOS_SONG_MAP_BYTES]; ///< Song slot occupancy.
+    bool song_map_valid; ///< `song_map` was read from the medium.
     const t_eos_song *song; ///< Chain source, or NULL.
 } t_eos_screen_status;
 
@@ -89,6 +92,8 @@ typedef struct {
     uint8_t slot;
     uint8_t sample_map[EOS_SCREEN_SAMPLE_MAP_BYTES];
     bool sample_map_valid;
+    uint8_t song_map[EOS_SONG_MAP_BYTES];
+    bool song_map_valid;
     bool sample_valid;
     uint32_t sample_frames;
     uint32_t sample_rate;

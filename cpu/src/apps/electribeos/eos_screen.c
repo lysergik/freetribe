@@ -90,7 +90,64 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_step_detail(t_eos_gfx *gfx, const t_eos_screen *screen,
                               const t_eos_pattern *pattern,
                               const t_eos_ui *ui);
+static void _draw_song_list(t_eos_gfx *gfx, const t_eos_screen *screen,
+                            const t_eos_ui *ui,
+                            const t_eos_screen_status *status) {
+
+    char line[EOS_SCREEN_LINE];
+    uint8_t pos = 0;
+    uint8_t i;
+    uint8_t page = (uint8_t)(ui->browse_page & 1u);
+    uint16_t selected = (uint16_t)(page * 16u + screen->slot);
+
+    _append(line, &pos, "LIBRARY SONGS ");
+    line[pos] = (char)('A' + page);
+    pos++;
+    line[pos] = '\0';
+    _header(gfx, line);
+
+    for (i = 0; i < 16u; i++) {
+
+        uint8_t col = (uint8_t)(i % 8u);
+        uint8_t row = (uint8_t)(i / 8u);
+        uint16_t slot = (uint16_t)(page * 16u + i);
+        int16_t x = (int16_t)(col * 16);
+        int16_t y = (int16_t)(12 + (row * 8));
+        bool occupied = status->song_map_valid &&
+            (((status->song_map[slot >> 3] >> (slot & 7u)) & 1u) != 0u);
+        char mark[2];
+
+        if (i == screen->slot) {
+            eos_gfx_fill(gfx, x, y, 16, 8, true);
+        } else {
+            eos_gfx_box(gfx, x, y, 16, 8, true);
+        }
+
+        mark[0] = occupied ? '*' : '.';
+        mark[1] = '\0';
+
+        if (i == screen->slot) {
+            eos_gfx_text_inv(gfx, (int16_t)(x + 1), (int16_t)(y + 1), mark, 1);
+        } else {
+            eos_gfx_text(gfx, (int16_t)(x + 1), (int16_t)(y + 1), mark, 1);
+        }
+    }
+
+    pos = 0;
+    _append(line, &pos, "SONG ");
+    _append_num(line, &pos, (uint16_t)(selected + 1u), 2);
+    _append(line, &pos, " ");
+    _append(line, &pos,
+            (status->song_map_valid &&
+             ((status->song_map[selected >> 3] >> (selected & 7u)) & 1u))
+                ? "SAVED" : "EMPTY");
+    eos_gfx_text(gfx, 1, 32, line, 1);
+
+    _footer(gfx, "PAD SLOT  BAR PAGE  LOAD SAVE");
+}
+
 static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
+
                           const t_eos_pattern *pattern, const t_eos_ui *ui,
                           const t_eos_screen_status *status);
 
@@ -1220,6 +1277,11 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
     uint8_t pos = 0;
     uint8_t i;
     uint8_t bank = ui->browse_page;
+
+    if (ui->browse_songs) {
+        _draw_song_list(gfx, screen, ui, status);
+        return;
+    }
 
     _short_name(pattern->name, name);
 

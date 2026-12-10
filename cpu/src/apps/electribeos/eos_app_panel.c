@@ -293,7 +293,71 @@ static bool _slot_occupied(uint8_t slot) {
 }
 
 /** Write the live pattern to one slot, and say what happened. */
+static void _refresh_song_map(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+
+    memset(g_screen.song_map, 0, sizeof(g_screen.song_map));
+    g_screen.song_map_valid = (storage != NULL) &&
+        (eos_storage_song_map(storage, 0, g_screen.song_map,
+                              sizeof(g_screen.song_map)) == 0);
+}
+
+static void _load_song(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result = EOS_STORAGE_E_OPEN;
+
+    if (storage != NULL) {
+        result = eos_storage_load_song(storage, 0, slot, &g_chain_song);
+    }
+
+    if (result != 0) {
+        eos_song_init(&g_chain_song);
+    }
+
+    g_screen.song = slot;
+    eos_screen_open(&g_screen, EOS_SCREEN_SONG);
+    eos_screen_toast(&g_screen, (result == 0) ? "SONG LOADED" : "NEW SONG");
+}
+
+static void _save_song(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+
+    if (storage == NULL) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    if (eos_storage_save_song(storage, 0, slot, &g_chain_song) == 0) {
+        g_screen.song = slot;
+        g_screen.song_map_valid = false;
+        eos_screen_toast(&g_screen, "SONG SAVED");
+    } else {
+        eos_screen_toast(&g_screen, "SONG SAVE FAILED");
+    }
+}
+
+static void _erase_song(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+
+    if (storage == NULL) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    if (eos_storage_erase_song(storage, 0, slot) == 0) {
+        g_screen.song_map_valid = false;
+        eos_screen_toast(&g_screen, "SONG ERASED");
+    } else {
+        eos_screen_toast(&g_screen, "SONG ERASE FAILED");
+    }
+}
+
 static void _save_slot(uint8_t slot) {
+
     const t_eos_storage *storage = eos_storage_fatfs();
     int result;
 
@@ -435,6 +499,8 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.recording = g_ui.recording;
     status.dirty = (g_unsaved != 0);
     status.song = &g_chain_song;
+    status.song_map_valid = g_screen.song_map_valid;
+    memcpy(status.song_map, g_screen.song_map, sizeof(status.song_map));
 
     if (eos_ui_naming(&g_ui)) {
         g_gfx_valid = false;
@@ -600,6 +666,12 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    /* In the song editor EXIT returns to the song list. */
+    if (state && (index == EOS_BTN_EXIT) && (g_screen.kind == EOS_SCREEN_SONG)) {
+        eos_screen_open(&g_screen, EOS_SCREEN_PATTERN);
+        return;
+    }
+
     /* SHIFT + EXIT in the browser puts the temporary snapshot back. */
     if (state && (index == EOS_BTN_EXIT) && g_ui.shift && g_temp_valid &&
         (!g_screen.dialog_open) && (g_screen.kind == EOS_SCREEN_PATTERN)) {
@@ -755,6 +827,16 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
+        if (g_screen.kind == EOS_SCREEN_SONG) {
+            _save_song(g_screen.song);
+            return;
+        }
+
+        if (g_ui.browse_songs && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+            _save_song(eos_ui_song_slot_of(&g_ui));
+            return;
+        }
+
         /* In the sample list WRITE imports the selected slot. */
         if (g_screen.kind == EOS_SCREEN_SAMPLES) {
             eos_app_sample_import_slot(eos_ui_sample_slot_of(&g_ui));
@@ -865,6 +947,23 @@ static void _button_callback(uint8_t index, bool state) {
 
     case EOS_BTN_PART_ERASE:
 
+        if (state && (g_screen.kind == EOS_SCREEN_SONG)) {
+            if (eos_song_remove(&g_chain_song, g_screen.entry)) {
+                if (g_screen.entry >= g_chain_song.length) {
+                    g_screen.entry = (g_chain_song.length > 0u)
+                                         ? (uint8_t)(g_chain_song.length - 1u)
+                                         : 0u;
+                }
+                eos_screen_toast(&g_screen, "ENTRY REMOVED");
+            }
+            return;
+        }
+
+        if (state && (g_screen.kind == EOS_SCREEN_PATTERN) && g_ui.browse_songs) {
+            _erase_song(eos_ui_song_slot_of(&g_ui));
+            return;
+        }
+
         /* In the browser PART_ERASE clears the slot; SHIFT renames. */
         if (state && (g_screen.kind == EOS_SCREEN_PATTERN)) {
 
@@ -888,6 +987,11 @@ static void _button_callback(uint8_t index, bool state) {
         break;
 
     case EOS_BTN_ENTER: {
+
+        if (state && (g_screen.kind == EOS_SCREEN_PATTERN) && g_ui.browse_songs) {
+            _load_song(eos_ui_song_slot_of(&g_ui));
+            return;
+        }
 
         /* The sample detail auditions its sample while ENTER is held. */
         if (g_screen.kind == EOS_SCREEN_SAMPLE) {
@@ -979,6 +1083,12 @@ static void _button_callback(uint8_t index, bool state) {
         /* The panel just edited part or master parameters, so hand them
          * to the DSP instead of waiting for the next part switch. */
         _mark_unsaved();
+    }
+
+    if (g_ui.browse_songs && !g_screen.song_map_valid) {
+        _refresh_song_map();
+    } else if (!g_ui.browse_songs) {
+        g_screen.song_map_valid = false;
     }
 
     /* The performance overlay belongs to PERFORM only. */

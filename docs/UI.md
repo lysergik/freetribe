@@ -415,8 +415,8 @@ RAM, not files: a card pull cannot cost them and a power cut always does.
 
 Chain editing keeps its own keys: `SHIFT` + pad appends the selected slot,
 `SHIFT` + bar sets the last entry's length, `GATE_ARP` runs or stops the
-chain and `SHIFT` + `GATE_ARP` clears it. The chain data stays in the
-pattern until P3.3 moves it to the song, per the open decision above.
+chain and `SHIFT` + `GATE_ARP` clears it. The chain data belongs to the
+song, not the pattern.
 
 ## System overlay
 
@@ -557,8 +557,8 @@ These need a decision before the UI work is considered settled:
 - The input indices for `MAIN` and `INSERT` encoders.
 - Scenes are **8**. This document, the manual, the control map and the scene
   model agree, and no document says 16 any more (decision 0002).
-- Where a saved song lives. The chain now belongs to the song, but the card
-  path for song files and the project file that collects them are not built.
+- Where a saved song lives is settled: `SONG_nnn.eosong` on the card. The
+  project file that collects the songs is not built.
 - Whether the home grid shows 16 parts as 4 by 4 cells with a meter or a
   larger selected-part panel with a smaller grid. The 4 by 4 grid is the
   default because it preserves the performance overview.

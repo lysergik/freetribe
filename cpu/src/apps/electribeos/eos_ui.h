@@ -113,6 +113,7 @@ typedef struct {
     uint8_t scene;        ///< 0..EOS_SCENE_COUNT-1.
     uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
     uint8_t browse_slot;  ///< 0..15 inside the page.
+    bool browse_songs;    ///< The browser lists songs, not patterns.
     t_eos_song *chain;    ///< Song the browser chain edits, or NULL.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Occupancy, one bit per slot.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
@@ -165,6 +166,7 @@ void eos_ui_init(t_eos_ui *ui);
 
 uint8_t eos_ui_step_of(const t_eos_ui *ui, uint8_t pad);
 uint8_t eos_ui_slot_of(const t_eos_ui *ui);
+uint8_t eos_ui_song_slot_of(const t_eos_ui *ui);
 uint8_t eos_ui_sample_slot_of(const t_eos_ui *ui);
 uint8_t eos_ui_note_of(uint8_t pad);
 uint16_t eos_ui_knob_param(uint8_t knob);

@@ -78,7 +78,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3a | `done` | `P2` | Song model: entries with repeats, transpose, scene and bars; bar-clock playback; song file format | openhands | `electribeos` | `eos_song.*`, `eos_patch.*`, `test/test_song.c`, `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A song plays its entries with repeats and transpose; the song file round trips | — | — |
 | P3.3b1 | `done` | `P2` | Song card path: `SONG_nnn.eosong` paths, save, load, has and map with the pattern's atomic and error rules | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A song saves to and loads from the card atomically; a bad or missing file leaves the live song alone | The chain move from Buffy is in. | — |
 | P3.3b2a | `done` | `P2` | Song recovery and erase: repair `SONG_nnn.bak`/`.tmp` and remove a song under the storage lock | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A backup with no live song is restored; a stale backup or temporary is removed; a song erases cleanly | — | — |
-| P3.3b2b | `ready` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | — | — | `eos_screen.c`, `eos_app_panel.c`, `eos_ui.*`, tests | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | Wire the song list and editor. |
+| P3.3b2b | `done` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | openhands | `electribeos` | `eos_screen.*`, `eos_app_panel.c`, `eos_ui.*`, `test/test_ui.c`, docs | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | — |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
@@ -754,3 +754,20 @@ Next action:
   all pass. `make -C test sanitize syntax kernel_syntax`: pass (2296 logic
   under ASan).
 - Not verified: no real card.
+
+## P3.3b2b evidence
+
+- `SHIFT + PATTERN_SET` toggles the LIBRARY songs list. It shows 32 slots
+  over two pages with occupancy from `eos_storage_song_map`.
+- `ENTER` loads the selected `SONG_nnn` into `g_chain_song` and opens the
+  chain editor; an empty slot starts a new song. `WRITE` saves the chain to
+  the selected slot; `PART_ERASE` removes an entry in the editor and erases
+  the selected song in the list; `EXIT` returns to the list.
+- `test_ui` covers the toggle, the slot reset and the 32-slot mapping. The
+  song file, save/load/erase and recovery are covered by `test_song`.
+- `make -C test clean test dsp`: 2304 logic, 64 queue and 217 render checks,
+  all pass. `make -C test sanitize syntax kernel_syntax`: pass (2301 logic
+  under ASan).
+- Not verified: no card and no LCD. The new app branches are compiled and the
+  screen is drawn, but no host route test drives load/save/erase through the
+  panel; the storage and UI pieces are tested separately.

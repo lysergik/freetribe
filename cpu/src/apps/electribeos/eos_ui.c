@@ -168,6 +168,27 @@ uint8_t eos_ui_slot_of(const t_eos_ui *ui) {
 }
 
 /**
+ * @brief   Song slot under the browser: 2 pages of 16 pads.
+ */
+uint8_t eos_ui_song_slot_of(const t_eos_ui *ui) {
+
+    uint32_t slot;
+
+    if (ui == 0) {
+        return 0;
+    }
+
+    slot = ((uint32_t)(ui->browse_page & 0x01u) * EOS_PAD_COUNT) +
+           (ui->browse_slot & 0x0fu);
+
+    if (slot >= EOS_SONG_MAX) {
+        slot = EOS_SONG_MAX - 1u;
+    }
+
+    return (uint8_t)slot;
+}
+
+/**
  * @brief   Sample slot under the sample list: 4 pages of 16 pads.
  */
 uint8_t eos_ui_sample_slot_of(const t_eos_ui *ui) {
@@ -744,6 +765,17 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         return false;
 
     case EOS_BTN_PATTERN_SET:
+
+        /* SHIFT + PATTERN_SET opens the song list; a plain press leaves it
+         * and toggles the pattern layer as before. */
+        if (ui->shift) {
+            ui->browse_songs = !ui->browse_songs;
+            ui->browse_page = 0;
+            ui->browse_slot = 0;
+            return true;
+        }
+
+        ui->browse_songs = false;
         ui->layer = (ui->layer == EOS_LAYER_PATTERN) ? EOS_LAYER_PERFORM
                                                      : EOS_LAYER_PATTERN;
         return false;

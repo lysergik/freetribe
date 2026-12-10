@@ -1035,11 +1035,37 @@ static void test_tap_tempo(void) {
 }
 
 
+static void test_song_list(void) {
+
+    t_eos_ui ui;
+    t_eos_pattern pattern;
+
+    memset(&ui, 0, sizeof(ui));
+    eos_patch_defaults(&pattern);
+
+    ui.shift = true;
+    check(eos_ui_button(&ui, &pattern, EOS_BTN_PATTERN_SET, true),
+          "shift pattern set handled", __LINE__);
+    check(ui.browse_songs, "shift pattern set opens songs", __LINE__);
+    check((ui.browse_page == 0u) && (ui.browse_slot == 0u),
+          "song list resets to slot 1", __LINE__);
+
+    ui.browse_page = 1;
+    ui.browse_slot = 3;
+    check(eos_ui_song_slot_of(&ui) == 19, "song slot is page 2 + pad 4",
+          __LINE__);
+
+    ui.shift = false;
+    (void)eos_ui_button(&ui, &pattern, EOS_BTN_PATTERN_SET, true);
+    check(!ui.browse_songs, "plain pattern set leaves the song list", __LINE__);
+}
+
 void run_ui(void) {
 
     test_ui();
     test_display();
     test_tap_tempo();
+    test_song_list();
 }
 
 
