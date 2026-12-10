@@ -53,10 +53,15 @@
 #include "eos_storage_fatfs.h"
 #include "eos_ui.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+/* 30 Hz: fast enough to see, slow enough to leave the loop alone. */
+#define EOS_PANEL_PAINT_HALF_MS 66u
+
 /*----- Static function prototypes -----------------------------------*/
 
-static void _paint_leds(void);
-static void _paint_display(void);
+static void _paint_leds(uint16_t elapsed_ms);
+static void _paint_display(uint16_t elapsed_ms);
 static void _paint_text_display(const t_eos_screen_status *status);
 static void _flush_gfx(void);
 static void _display_pixel(uint16_t x, uint16_t y, bool lit);
@@ -67,6 +72,16 @@ static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
 
+/*----- Static variable definitions ----------------------------------*/
+
+static uint32_t g_last_paint;
+static bool g_painted_once;
+static t_eos_gfx g_gfx;
+static t_eos_gfx g_gfx_shown;
+static bool g_gfx_valid;
+static bool g_clear_pending;
+static uint8_t g_painted_layer = 0xffu;
+
 /*----- Extern function implementations ------------------------------*/
 
 void eos_app_panel_attach(void) {
@@ -76,23 +91,44 @@ void eos_app_panel_attach(void) {
     ft_register_panel_callback(KNOB_EVENT, _knob_callback);
     ft_register_panel_callback(ENCODER_EVENT, _encoder_callback);
 
+    g_painted_once = false;
+    g_gfx_valid = false;
+    g_painted_layer = 0xffu;
+    g_clear_pending = false;
+
     eos_display_init(_display_pixel);
 }
 
-void eos_app_panel_paint(void) {
+void eos_app_panel_paint(uint32_t now_half_ms) {
 
-    _paint_leds();
+    uint32_t elapsed_half;
+    uint32_t tick_ms;
+
+    if (g_painted_once &&
+        ((uint32_t)(now_half_ms - g_last_paint) <
+         EOS_PANEL_PAINT_HALF_MS)) {
+        return;
+    }
+
+    elapsed_half = g_painted_once
+                       ? (uint32_t)(now_half_ms - g_last_paint)
+                       : 0u;
+
+    g_last_paint = now_half_ms;
+    g_painted_once = true;
+
+    tick_ms = elapsed_half / 2u;
+
+    if (tick_ms > 0xffffu) {
+        tick_ms = 0xffffu;
+    }
+
+    _paint_leds((uint16_t)tick_ms);
 }
 
 /*----- Static function implementations ------------------------------*/
 
-static t_eos_gfx g_gfx;
-static t_eos_gfx g_gfx_shown;
-static bool g_gfx_valid;
-static bool g_clear_pending;
-static uint8_t g_painted_layer = 0xffu;
-
-static void _paint_leds(void) {
+static void _paint_leds(uint16_t elapsed_ms) {
 
     t_eos_ui_leds leds;
     uint8_t pad;
@@ -125,7 +161,7 @@ static void _paint_leds(void) {
     ft_set_led(LED_PART_MUTE, g_ui.mute_armed);
     ft_set_led(LED_TOUCH_SCALE, leds.touch_led);
 
-    _paint_display();
+    _paint_display(elapsed_ms);
 }
 
 /**
@@ -135,10 +171,12 @@ static void _paint_leds(void) {
  * far plus a cursor, and the rest of the panel is the key legend, because
  * the pads type letters rather than play.
  */
-static void _paint_display(void) {
+static void _paint_display(uint16_t elapsed_ms) {
 
     t_eos_screen_status status;
     const volatile t_eos_playhead_state *playhead;
+
+    eos_screen_tick(&g_screen, elapsed_ms);
 
     playhead = eos_publish_playhead(&g_publish);
     status.bpm = g_pattern.bpm;
@@ -174,7 +212,6 @@ static void _paint_display(void) {
         g_screen.step = g_ui.lock_step;
     }
 
-    eos_screen_tick(&g_screen, 16u);
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &status, &g_gfx);
     _flush_gfx();
 }

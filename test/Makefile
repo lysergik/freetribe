@@ -30,6 +30,7 @@ SOURCES := test_eos.c \
            test_ui.c \
            test_screen.c \
            test_panel.c \
+           test_panel_led.c \
            test_actions.c \
            test_app_routes.c \
            test_record.c \
@@ -62,6 +63,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_storage.c \
            $(APP_DIR)/eos_app_panel.c \
            $(APP_DIR)/eos_app_sample.c \
+           ../cpu/src/kernel/service/svc_panel_led.c \
            ../cpu/src/kernel/device/dev_dsp_boot.c \
            ../cpu/src/kernel/device/dev_dsp_guard.c
 
@@ -165,6 +167,7 @@ KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
                   ../cpu/src/kernel/service/svc_dsp.c \
                   ../cpu/src/kernel/service/svc_panel.c \
+                  ../cpu/src/kernel/service/svc_panel_led.c \
                   ../cpu/src/user/usr_main.c \
                   ../cpu/src/api/freetribe.c \
                   ../cpu/src/apps/electribeos/eos_storage_fatfs.c \

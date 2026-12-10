@@ -105,7 +105,7 @@ bool app_init(void) {
     eos_app_panel_attach();
 
     _publish_all();
-    eos_app_panel_paint();
+    eos_app_panel_paint(clock_get());
 
     /* A pattern saved with sampler parts gets its samples back on boot. */
     eos_app_sample_import_pattern();
@@ -122,6 +122,8 @@ void app_run(void) {
     const volatile t_eos_playhead_state *state;
 
     if (++loops < EOS_PUBLISH_LOOPS) {
+        /* The panel runs on wall time, not on the publish cadence. */
+        eos_app_panel_paint(clock_get());
         return;
     }
 
@@ -216,7 +218,7 @@ void app_run(void) {
         }
     }
 
-    eos_app_panel_paint();
+    eos_app_panel_paint(clock_get());
 }
 
 /*----- Static function implementations ------------------------------*/

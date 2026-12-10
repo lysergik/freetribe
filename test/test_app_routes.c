@@ -70,6 +70,8 @@ bool g_playing;
 
 static void (*g_button_callback)(uint8_t, bool);
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+static uint32_t g_led_calls;
+static uint32_t g_pixel_calls;
 
 /*----- Static function implementations ------------------------------*/
 
@@ -95,6 +97,8 @@ void ft_set_led(t_led_index led_index, bool state) {
 
     (void)led_index;
     (void)state;
+
+    g_led_calls++;
 }
 
 void ft_print(char *text) {
@@ -117,6 +121,8 @@ void svc_display_put_pixel(u16 pos_x, u16 pos_y, bool state) {
     (void)pos_x;
     (void)pos_y;
     (void)state;
+
+    g_pixel_calls++;
 }
 
 t_ipc_status dev_dsp_ipc_transfer(u32 dsp_address, const u32 *buffer,
@@ -191,6 +197,47 @@ void run_app_routes(void) {
     g_mount_status = EOS_STORAGE_MOUNT_FAILED;
     eos_app_sample_import();
     CHECK_DIALOG(g_screen, "CARD ERROR", "CHECK THE CARD");
+
+    /* Paint at 30 Hz, skip unchanged LEDs, and use wall time. */
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_led_calls = 0;
+    g_pixel_calls = 0;
+
+    eos_app_panel_paint(0u);
+    check(g_led_calls > 0, "the first paint sends the LED state", __LINE__);
+    check(g_pixel_calls > 0, "the first paint sends the screen", __LINE__);
+
+    g_led_calls = 0;
+    g_pixel_calls = 0;
+    eos_app_panel_paint(20u);
+    check(g_led_calls == 0, "a paint inside the period is skipped", __LINE__);
+    check(g_pixel_calls == 0, "a skipped paint sends no pixels", __LINE__);
+
+    g_led_calls = 0;
+    g_pixel_calls = 0;
+    eos_app_panel_paint(66u);
+    check(g_led_calls > 0, "the next 30 Hz frame repaints the LEDs",
+          __LINE__);
+    check(g_pixel_calls == 0, "unchanged pixels are not resent", __LINE__);
+
+    eos_screen_toast(&g_screen, "WAIT");
+    g_ui.layer = EOS_LAYER_SEQUENCER;
+    g_led_calls = 0;
+    g_pixel_calls = 0;
+    eos_app_panel_paint(132u);
+    check(g_led_calls > 0, "a changed layer updates the LEDs", __LINE__);
+    check(g_pixel_calls > 0, "a changed layer updates the screen", __LINE__);
+    check(g_screen.toast_ms == 1467u,
+          "a toast loses the real 33 ms, not 16", __LINE__);
+
+    /* The half-millisecond clock wraps at 2^32; subtraction still works. */
+    eos_app_panel_paint(0xffffffe0u);
+    eos_screen_toast(&g_screen, "WRAP");
+    eos_app_panel_paint(0x00000060u);
+    check(g_screen.toast_ms == 1436u,
+          "a wrapped clock advances the toast by 64 ms", __LINE__);
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);

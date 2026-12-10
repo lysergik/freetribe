@@ -71,8 +71,9 @@ extern bool g_playing;
 /** Attach the four panel callbacks and the display pixel sink. */
 void eos_app_panel_attach(void);
 
-/** Paint the LEDs and the display from the current state. */
-void eos_app_panel_paint(void);
+/** Paint the LEDs and display from the current state, at most every 33 ms.
+ *  `now_half_ms` is the 500 us clock count, so it wraps at 2^32, not 2^31. */
+void eos_app_panel_paint(uint32_t now_half_ms);
 
 /** Import the selected part's WAV into its sample slot. */
 void eos_app_sample_import(void);

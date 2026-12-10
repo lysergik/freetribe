@@ -28,8 +28,9 @@
  * test_engine.c the voice and modulation logic, test_sample.c the sample
  * bank and WAV import, test_storage.c storage and patch sync, test_ui.c the
  * panel and display, test_screen.c the shell, test_panel.c the screen stack
- * mapping, test_actions.c the real knob, storage and sample messages,
- * test_app_routes.c the panel save, load and sample routes with no storage,
+ * mapping, test_panel_led.c the LED message cache, test_actions.c the real
+ * knob, storage and sample messages, test_app_routes.c the panel save, load
+ * and sample routes with no storage,
  * and test_proto.c the shared block ABI, publisher, patch file, live ring and
  * DSP request guard. A failure names its file and line.
  */
@@ -46,6 +47,7 @@ void run_engine(void);
 void run_ui(void);
 void run_screen(void);
 void run_panel(void);
+void run_panel_led(void);
 void run_actions(void);
 void run_app_routes(void);
 void run_record(void);
@@ -63,6 +65,7 @@ int main(void) {
     run_ui();
     run_screen();
     run_panel();
+    run_panel_led();
     run_actions();
     run_app_routes();
     run_record();

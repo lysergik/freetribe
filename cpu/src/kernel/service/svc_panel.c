@@ -88,7 +88,6 @@ typedef struct {
 
 /*----- Static variable definitions ----------------------------------*/
 
-static u8 g_led_current_brightness[LED_COUNT] = {0};
 
 static t_button_callback p_button_callback = NULL;
 static t_encoder_callback p_encoder_callback = NULL;
@@ -251,40 +250,6 @@ void svc_panel_set_trigger_mode(u8 mode)
 	msg[1] = mode;
 
 	dev_mcu_tx_enqueue(msg);
-}
-
-/**
- * Set LED.
- */
-void svc_panel_set_led(t_led_index led_index, u8 brightness)
-{
-	u8 mcu_msg[5] = {0, 0, 0, 0, 0};
-
-	mcu_msg[1] = led_index;
-	mcu_msg[2] = brightness;
-
-	dev_mcu_tx_enqueue(mcu_msg);
-	g_led_current_brightness[led_index] = brightness;
-}
-
-/**
- * Toggle LED.
- */
-/// TODO: Toggle to specific brightness.
-void svc_panel_toggle_led(t_led_index led_index)
-{
-	u8 mcu_msg[5] = {0, 0, 0, 0, 0};
-
-	mcu_msg[1] = led_index;
-
-	if (g_led_current_brightness[led_index] != 0) {
-		mcu_msg[2] = 0x00;
-	} else {
-		mcu_msg[2] = 0xff;
-	}
-
-	dev_mcu_tx_enqueue(mcu_msg);
-	g_led_current_brightness[led_index] = mcu_msg[2];
 }
 
 /*----- Static function implementations ------------------------------*/
