@@ -164,6 +164,10 @@ the suite.
   returning `FR_DISK_ERR` until reboot. The product loop calls
   `eos_storage_fatfs_poll_present()` once per pass, so it is the slot that is
   polled, not the volume that is assumed.
+* **A bad card says why.** The mount result is a status: no card, card not
+  FAT, or card error. A save, load or sample import shows the matching
+  dialog, so `FR_NO_FILESYSTEM` is never silently ignored. Recovery repairs
+  one backup or temporary per slot, not the first eight.
 * **Which slots are used** comes from one directory read
   (`eos_storage_pattern_map`), not 250 `f_stat` calls.
 

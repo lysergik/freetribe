@@ -45,7 +45,9 @@ typedef struct {
     int status;
 } t_file_stream;
 
-#define EOS_STORAGE_RECOVER_MAX 8
+/* One backup and one temporary per slot, so the directory the saver writes
+ * cannot exceed the arrays. */
+#define EOS_STORAGE_RECOVER_MAX EOS_STORAGE_PATTERN_SLOTS
 
 typedef struct {
     const t_eos_storage *storage;
@@ -113,6 +115,23 @@ bool eos_storage_free_space(const t_eos_storage *storage, void *ctx,
     }
 
     return true;
+}
+
+t_eos_storage_mount eos_storage_mount_status(bool present, int result) {
+
+    if (!present) {
+        return EOS_STORAGE_MOUNT_NO_CARD;
+    }
+
+    if (result == 0) {
+        return EOS_STORAGE_MOUNT_OK;
+    }
+
+    if (result == EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM) {
+        return EOS_STORAGE_MOUNT_NOT_FAT;
+    }
+
+    return EOS_STORAGE_MOUNT_FAILED;
 }
 
 int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
@@ -403,7 +422,9 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
 
 int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
-    t_recover state;
+    /* One recovery runs under the storage lock; keep the table off the task
+     * stack. */
+    static t_recover state;
     char path[EOS_STORAGE_PATH_LEN];
     char other[EOS_STORAGE_PATH_LEN];
     uint8_t i;
@@ -552,8 +573,9 @@ static void _map_visit(void *user, const char *name) {
 /**
  * @brief   Remember a backup or a temporary for eos_storage_recover().
  *
- * More than EOS_STORAGE_RECOVER_MAX of either is not repaired; that many
- * interrupted saves would mean the card is failing anyway.
+ * One backup and one temporary can exist per slot, so the array size is the
+ * slot count. A directory that still exceeds it is reported as an I/O error
+ * rather than half repaired.
  */
 static void _recover_visit(void *user, const char *name) {
 
@@ -567,9 +589,12 @@ static void _recover_visit(void *user, const char *name) {
     slot = _slot_of_suffixed(name, ".bak");
 
     if (slot >= 0) {
-        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
-            (state->backup_count < EOS_STORAGE_RECOVER_MAX)) {
-            state->backups[state->backup_count++] = (uint8_t)slot;
+        if (slot < EOS_STORAGE_PATTERN_SLOTS) {
+            if (state->backup_count < EOS_STORAGE_RECOVER_MAX) {
+                state->backups[state->backup_count++] = (uint8_t)slot;
+            } else {
+                state->status = EOS_STORAGE_E_IO;
+            }
         }
         return;
     }
@@ -577,9 +602,12 @@ static void _recover_visit(void *user, const char *name) {
     slot = _slot_of_suffixed(name, ".tmp");
 
     if (slot >= 0) {
-        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
-            (state->temp_count < EOS_STORAGE_RECOVER_MAX)) {
-            state->temps[state->temp_count++] = (uint8_t)slot;
+        if (slot < EOS_STORAGE_PATTERN_SLOTS) {
+            if (state->temp_count < EOS_STORAGE_RECOVER_MAX) {
+                state->temps[state->temp_count++] = (uint8_t)slot;
+            } else {
+                state->status = EOS_STORAGE_E_IO;
+            }
         }
     }
 }

@@ -21,7 +21,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1491 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Host logic (`make -C test`) | 1511 checks | Portable sequencing, formats, storage, UI model, shared layout |
 | Queue (`make -C test`) | 61 checks | Kernel user-event queue |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
@@ -44,7 +44,7 @@ count is needed, link here.
 | CPU app and panel | The app sources are syntax-checked; panel action routes are host-tested | `make -C test syntax`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
 | Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
 | UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
-| Storage | Save/load/recovery over a stream backend; atomic order modelled | `test_storage` | `BUILT-HOST` | SD card save, load and power cycle |
+| Storage | Save/load/recovery over a stream backend; mount status mapping, more than eight backups and the card dialogs are host-tested; atomic order modelled | `test_storage`, `test_actions` | `BUILT-HOST` | SD card mount, save, load and power cycle |
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |

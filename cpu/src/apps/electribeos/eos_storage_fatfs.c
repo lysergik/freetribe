@@ -48,6 +48,10 @@
 
 #define EOS_STORAGE_HANDLES 2
 
+/* eos_storage_mount_status maps this exact result. Keep it equal to FatFS. */
+typedef char eos_storage_no_filesystem_matches[
+    (FR_NO_FILESYSTEM == -EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM) ? 1 : -1];
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
@@ -59,6 +63,7 @@ typedef struct {
 
 static FATFS g_fatfs;
 static bool g_mounted;
+static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static t_eos_fatfs_file g_files[EOS_STORAGE_HANDLES];
 
 /*----- Static function prototypes -----------------------------------*/
@@ -107,13 +112,21 @@ int eos_storage_fatfs_mount(void) {
     knl_fs_lock();
 
     if (g_mounted) {
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
         knl_fs_unlock();
         return 0;
+    }
+
+    if (!dev_sdcard_present()) {
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        knl_fs_unlock();
+        return -(int)FR_NOT_READY;
     }
 
     result = f_mount(&g_fatfs, "", 1);
 
     if (result != FR_OK) {
+        g_mount_status = eos_storage_mount_status(true, -(int)result);
         knl_fs_unlock();
         return -(int)result;
     }
@@ -122,12 +135,14 @@ int eos_storage_fatfs_mount(void) {
 
     if ((result != FR_OK) && (result != FR_EXIST)) {
         (void)f_mount(NULL, "", 0);
+        g_mount_status = eos_storage_mount_status(true, -(int)result);
         knl_fs_unlock();
         return -(int)result;
     }
 
     memset(g_files, 0, sizeof(g_files));
     g_mounted = true;
+    g_mount_status = EOS_STORAGE_MOUNT_OK;
 
     /* A save interrupted by a power cut leaves a backup behind: settle it
      * before anything reads the directory. */
@@ -157,6 +172,8 @@ void eos_storage_fatfs_poll(bool present) {
             memset(g_files, 0, sizeof(g_files));
             g_mounted = false;
         }
+
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 
         knl_fs_unlock();
         return;
@@ -188,6 +205,11 @@ const t_eos_storage *eos_storage_fatfs(void) {
     }
 
     return &g_storage;
+}
+
+t_eos_storage_mount eos_storage_fatfs_status(void) {
+
+    return g_mount_status;
 }
 
 /*----- Static function implementations ------------------------------*/

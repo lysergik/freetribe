@@ -1693,6 +1693,8 @@ Every error is a dialog, not a serial line. The dialog is in section 3.10.
 | Error | Cause | What to do |
 | --- | --- | --- |
 | `NO CARD` | No card or no `/EOS` | Fit a FAT32 card |
+| `CARD NOT FAT` | The card has no FAT volume | Format it on a computer, then retry |
+| `CARD ERROR` | The card did not mount | Reinsert or replace the card |
 | `CARD FULL` | No space for the temporary | Delete a pattern or sample |
 | `WRITE ERROR` | Card removed or bad block | Reinsert, retry |
 | `BAD FILE` | Wrong magic, version or CRC | Keep the old pattern |
