@@ -600,12 +600,29 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   nothing (`eos_app_panel.c:354-380`). Encoder LEDs are never set. Done when
   the five encoders do what section 2.2 says and the moved encoder lights.
 
-- [ ] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
-  are stored but never read; the noise oscillator ignores pitch and shape;
-  Karplus ignores pitch, detune and glide; `WAVE` has no table selection
-  (`dsp/src/modules/electribeos/eos_dsp_osc.h:80-181`). Done when each
-  control in chapter 5 changes
-  the output, and the cost table still fits the 1.07 million cycle budget.
+- [x] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
+  are read; the noise oscillator reacts to pitch and shape; Karplus follows
+  pitch, detune and glide. `WAVE` still has no table selection because no
+  control selects a table; that belongs to `R13`. Done when each control
+  in chapter 5 changes the output, and the cost table still fits the 1.07
+  million cycle budget.
+
+  **Done.** `FM RATIO` scales the modulator phase from 0.5 to 8.0 times
+  the carrier. `OSC1 PHASE` sets the start phase of the voice. `OSC3 MODE`
+  multiplies the layer pitch by 0.5 for `SUB` and 1.4983071 for `FIFTH`,
+  after pitch and detune. Noise `SHAPE` is a one pole colour and `PITCH`
+  below the middle holds each white sample for up to eight frames; each
+  oscillator slot has its own noise state and colour filter. Karplus takes
+  its base period from OSC1 pitch and detune and divides it by the glide
+  factor only while the glide moves. The render suite grew from 168 to 188
+  checks, including Karplus pitch, detune and a slide. Measured at 32
+  voices, median of three runs each: default 1,812,645
+  (1,812,634..1,812,669), about 24,800 above the documented 1,787,800
+  baseline, 1.4% higher; OSC1 noise 1,836,900 (1,836,846..1,836,910),
+  24,255 above default; OSC1 Karplus 1,938,402 (1,938,227..1,938,414),
+  125,757 above default, about 3,900 a voice. `bench_dsp` gained
+  `BENCH_OSC=noise` and `BENCH_OSC=karplus` for those rows. No target code
+  ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
@@ -618,9 +635,8 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M8 LFO type, depth, sync and retrigger.** LFO1 is always a sine and
   LFO2 always a triangle; type and depth are ignored
   (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`).
-  A second LFO implementation in `eos_engine.c:700-760` is dead. Done when
-  all six shapes, depth, tempo sync, retrigger and fade work, and the dead
-  implementation is removed.
+  The dead CPU LFO copy was removed with `M20`. Done when
+  all six shapes, depth, tempo sync, retrigger and fade work.
 
 - [ ] **M9 Matrix editor and destinations.** Only cutoff, OSC1 pitch and
   amp level are applied; `PITCH EG` is never filled into the source array,
@@ -663,9 +679,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M14 Tempo, swing, metronome and count in.** There is no BPM display
   or numeric entry, tap accepts 3 seconds while the constant says 2, swing
   defaults to 50 and delays every odd step, and there is no metronome or
-  count in (`eos_ui.c:38-43`, `eos_seq.c:296-299`). Done when tempo is visible
-  and settable, swing defaults to straight, and the metronome and count in
-  are audible with a measured latency.
+  count in (`eos_ui.c:38-43`,
+  `common/apps/electribeos/eos_playhead.c:403`). Done when tempo is
+  visible and settable, swing defaults to straight, and the metronome and
+  count in are audible with a measured latency.
 
 - [ ] **M15 MIDI, USB and settings.** There is no MIDI clock, no channel
   editor, no program change handler, no settings file, and `svc_usb.c` is
@@ -695,15 +712,23 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M19 Sequencer data limits.** The lock ring holds 64 entries but a
   step can need 128, negative micro timing is clamped to zero, part length
   only grows, and probability, ratchet and tie have no input
-  (`eos_lock.c:151-158`, `eos_seq.c:301-318`, `eos_ui.c:959-963`). Done when
+  (`eos_lock.c:151-158`, `eos_ui.c:970-973`, `eos_ui.c:959-963`). Done when
   the limits match section 10, negative micro plays early, and length can
   shrink.
 
-- [ ] **M20 Dead code and file splits.** `eos_engine.c` is a second
+- [x] **M20 Dead code and file splits.** `eos_engine.c` was a second
   sequencer, voice pool and LFO implementation with a song bug; nothing
-  calls it. The DSP engine is split (item 18), the host suite is split (item
+  called it. The DSP engine is split (item 18), the host suite is split (item
   17) and the ARM app is split (item 19). Done when the duplicate is gone
   and the check counts and instruction counts hold.
+
+  **Done.** `eos_engine.c/.h`, its `eos_voice.c/.h` pool and the unused
+  `eos_seq.c` event sequencer are removed. `eos_seq.h` keeps the step and
+  part-pattern types, flags and `EOS_PROB_ALWAYS` that the UI, tests and
+  pattern code still use; the live playhead is `eos_playhead.c` on the DSP.
+  The host checks are still 1447, and the DSP source list and render path
+  are untouched. No new instruction count was measured for this removal,
+  and no target code was run.
 
 - [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
   visible unsaved mark, and no auto save; a chain load can discard work
@@ -819,8 +844,8 @@ the manual section it must satisfy and the measurement that proves it.
   a destructive action needs two confirmations, self test reports pass or
   fail per item, and a forced panic shows the log.
 
-- [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, FM ratio,
-  drum model, sample slice and noise colour. Measure each with
+- [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, drum model
+  and sample slice. Measure each with
   `make -C test bench_dsp` at the shipping cap (about 14; see Voice budget).
   Done when the chosen set fits the 1.07 million cycle budget at that cap, or
   the over budget models are voice modes with a measured cap (`M6`, `M24`).

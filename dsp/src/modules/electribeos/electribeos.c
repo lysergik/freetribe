@@ -276,16 +276,20 @@ static void _render(float *left, float *right) {
         }
 
         sample += _osc(type1, voice->phase1, g_part[part].c_shape1,
-                       voice->phase2, g_part[part].c_fm1, voice, part) *
+                       voice->phase2, g_part[part].c_fm1,
+                       g_part[part].c_fm_ratio1, g_part[part].c_pitch1, voice,
+                       0u) *
                   g_part[part].c_level1;
 
         sample += _osc(type2, voice->phase2, g_part[part].c_shape2,
-                       voice->phase1, g_part[part].c_fm2, voice, part) *
+                       voice->phase1, g_part[part].c_fm2,
+                       g_part[part].c_fm_ratio2, g_part[part].c_pitch2, voice,
+                       1u) *
                   g_part[part].c_level2;
 
         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
-        sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f,
-                       voice, part) *
+        sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f, 1.0f,
+                       g_part[part].c_pitch3, voice, 2u) *
                   g_part[part].c_level3;
 
         /* The glide factor starts at the previous note's ratio: below 1 for

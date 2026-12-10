@@ -78,7 +78,8 @@ static float _sine(float cycles) {
 }
 
 static float _osc(uint8_t type, float phase, float shape, float fm_phase,
-                  float fm_depth, t_voice *voice, uint8_t part) {
+                  float fm_depth, float fm_ratio, float noise_pitch,
+                  t_voice *voice, uint8_t slot) {
 
     float value = 0.0f;
     float sine;
@@ -106,8 +107,10 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
     case EOS_OSC_FM:
         /* The phase offset is in cycles, so the radians of a classic FM
-         * index are divided by two pi rather than multiplied back. */
-        value = _sine(phase + ((fm_depth * _sine(fm_phase)) * 0.15915494f));
+         * index are divided by two pi rather than multiplied back. The
+         * ratio scales the modulator's phase, not its output. */
+        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
+                               0.15915494f));
         break;
 
     case EOS_OSC_PHASE_DIST:
@@ -118,17 +121,40 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         value = _sine(phase + (0.9f * shape * phase * (1.0f - phase)));
         break;
 
-    case EOS_OSC_NOISE:
-        /* xorshift32, advanced once per call: a real white source with no DC
-         * offset. The old generator shifted the frame counter instead of
-         * mixing it, so it only moved every 256 frames and read as a slow
-         * ramp that a closed filter happily passed as DC. */
-        voice->noise ^= voice->noise << 13;
-        voice->noise ^= voice->noise >> 17;
-        voice->noise ^= voice->noise << 5;
+    case EOS_OSC_NOISE: {
 
-        value = ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
+        float white;
+        float coeff;
+        uint8_t hold = 1;
+
+        /* PITCH below the middle holds the white source for up to eight
+         * frames, which lowers the noise's centre; SHAPE is the one pole
+         * colour, dark at zero and open white at full. */
+        if (noise_pitch < 0.5f) {
+            hold = (uint8_t)(1u + (uint8_t)((0.5f - noise_pitch) * 14.0f));
+        }
+
+        voice->noise_hold[slot]++;
+
+        if (voice->noise_hold[slot] >= hold) {
+            voice->noise[slot] ^= voice->noise[slot] << 13;
+            voice->noise[slot] ^= voice->noise[slot] >> 17;
+            voice->noise[slot] ^= voice->noise[slot] << 5;
+            voice->noise_hold[slot] = 0;
+        }
+
+        white = ((float)(voice->noise[slot] >> 8) /
+                 (float)0x00800000u) - 1.0f;
+        coeff = shape;
+
+        if (coeff < 0.01f) {
+            coeff = 0.01f;
+        }
+
+        voice->noise_lp[slot] += (white - voice->noise_lp[slot]) * coeff;
+        value = voice->noise_lp[slot];
         break;
+    }
 
     case EOS_OSC_SAMPLE:
         /* Played once per frame from the render loop, so the position
@@ -138,9 +164,10 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
 
     case EOS_OSC_KARPLUS: {
 
-        uint16_t len = voice->karplus_len;
+        uint16_t len;
         uint16_t pos = voice->karplus_pos;
-        float frac = voice->karplus_frac;
+        float frac;
+        float taps = voice->karplus_base;
         float first;
         float second;
 
@@ -151,14 +178,31 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
          * dozens of times per lap on a short string: at C6 it took so much
          * out of every pass that the note was gone in a few milliseconds.
          * Mixing in an excitation that is always zero left a line that
-         * started empty empty for ever. */
-        if (len < 4u) {
-            len = 4u;
+         * started empty empty for ever.
+         *
+         * The period is the note's taps, divided by the glide factor. A
+         * slide changes the read distance over time, so the string follows
+         * the same glide as the other oscillators. */
+        if ((voice->glide > 0.01f) && (voice->glide != 1.0f)) {
+            taps /= voice->glide;
         }
 
-        if (len > (EOS_KARPLUS_TAPS - 2u)) {
-            len = EOS_KARPLUS_TAPS - 2u;
+        if (taps > (float)(EOS_KARPLUS_TAPS - 3)) {
+            taps = (float)(EOS_KARPLUS_TAPS - 3);
         }
+
+        if (taps < 4.0f) {
+            taps = 4.0f;
+        }
+
+        taps -= 0.5f;
+
+        if (taps < 4.0f) {
+            taps = 4.0f;
+        }
+
+        len = (uint16_t)taps;
+        frac = taps - (float)len;
 
         if (pos >= EOS_KARPLUS_TAPS) {
             pos = 0;
@@ -180,8 +224,6 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
         value = 0.0f;
         break;
     }
-
-    (void)part;
 
     return value;
 }

@@ -39,6 +39,8 @@
  *   BENCH_SAMPLE=1 ./bench_dsp        oscillator 1 becomes the sampler, fed a
  *                                     half second of PCM published the way the
  *                                     CPU publishes it
+ *   BENCH_OSC=noise ./bench_dsp       oscillator 1 becomes the noise source
+ *   BENCH_OSC=karplus ./bench_dsp     oscillator 1 becomes a plucked string
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -98,7 +100,8 @@ static void render(uint32_t frames);
 static void publish_rests(void);
 static bool publish_sample(uint8_t slot);
 static int filter_from_name(const char *name);
-static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample);
+static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample,
+                       uint8_t osc);
 static void start_voices(uint32_t voices);
 
 /*----- Extern function implementations ------------------------------*/
@@ -110,7 +113,9 @@ int main(void) {
     uint32_t blocks = BLOCKS_DEFAULT;
     uint8_t fx = EOS_FX_CHORUS;
     uint8_t filter = EOS_FILTER_LP;
+    uint8_t osc = EOS_OSC_ANALOG;
     const char *filter_name = "lp";
+    const char *osc_name = "analog";
     bool sample = false;
     bool mark = false;
     uint32_t i;
@@ -150,6 +155,20 @@ int main(void) {
         sample = strtoul(env, 0, 10) != 0u;
     }
 
+    if ((env = getenv("BENCH_OSC")) != 0) {
+
+        if (strcmp(env, "noise") == 0) {
+            osc = EOS_OSC_NOISE;
+        } else if (strcmp(env, "karplus") == 0) {
+            osc = EOS_OSC_KARPLUS;
+        } else {
+            printf("bench: no oscillator called '%s' (noise karplus)\n", env);
+            return 1;
+        }
+
+        osc_name = env;
+    }
+
     mark = (getenv("BENCH_MARK") != 0);
 
     g_shared = map_shared();
@@ -171,7 +190,7 @@ int main(void) {
     }
 
     for (i = 0; i < EOS_PART_COUNT; i++) {
-        setup_part((uint8_t)i, fx, filter, sample);
+        setup_part((uint8_t)i, fx, filter, sample, osc);
     }
 
     /* The master effect is part of the load: a hall on the whole bus costs
@@ -212,10 +231,11 @@ int main(void) {
     /* Both clocks, because a wall clock on a shared machine measures being
      * descheduled as often as it measures work: the CPU time is the one that
      * follows the instruction count. */
-    printf("voices=%u blocks=%u fx=%s filter=%s sample=%s ns_block=%.1f "
-           "cpu_ns_block=%.1f us_frame=%.4f realtime=%.2f%%\n",
+    printf("voices=%u blocks=%u fx=%s filter=%s sample=%s osc=%s "
+           "ns_block=%.1f cpu_ns_block=%.1f us_frame=%.4f "
+           "realtime=%.2f%%\n",
            voices, mark ? 1u : blocks, fx == EOS_FX_NONE ? "off" : "on",
-           filter_name, sample ? "on" : "off",
+           filter_name, sample ? "on" : "off", osc_name,
            ((finished - started) * 1.0e9) / (mark ? 1.0 : (double)blocks),
            ((cpu_finished - cpu_started) * 1.0e9) /
                (mark ? 1.0 : (double)blocks),
@@ -405,8 +425,8 @@ static void publish_rests(void) {
  * Every oscillator slot on, filter open, an insert effect and a full amp
  * envelope: the most a part can ask of a voice.
  */
-static void setup_part(uint8_t part, uint8_t fx, uint8_t filter,
-                       bool sample) {
+static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample,
+                       uint8_t osc) {
 
     uint16_t id = (uint16_t)((uint16_t)part << 8);
 
@@ -430,7 +450,7 @@ static void setup_part(uint8_t part, uint8_t fx, uint8_t filter,
         module_set_param((uint16_t)(id | EOS_P_SAMPLE_LOOP), EOS_PARAM_MAX);
     } else {
 
-        module_set_param((uint16_t)(id | EOS_P_OSC1_TYPE), EOS_OSC_ANALOG);
+        module_set_param((uint16_t)(id | EOS_P_OSC1_TYPE), osc);
         module_set_param((uint16_t)(id | EOS_P_OSC1_SHAPE), 300);
         module_set_param((uint16_t)(id | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
     }

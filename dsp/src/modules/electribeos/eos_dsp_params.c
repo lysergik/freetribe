@@ -162,15 +162,30 @@ void eos_dsp_cache_part(uint8_t part) {
     p->c_osc1 = (uint8_t)p->param[EOS_P_OSC1_TYPE];
     p->c_osc2 = (uint8_t)p->param[EOS_P_OSC2_TYPE];
     p->c_osc3 = (uint8_t)p->param[EOS_P_OSC3_TYPE];
+    p->c_osc3_mode = (uint8_t)p->param[EOS_P_OSC3_MODE];
     p->c_filter = (uint8_t)p->param[EOS_P_FILTER_TYPE];
     p->c_loop = (uint8_t)((p->param[EOS_P_SAMPLE_LOOP] != 0u) ? 1u : 0u);
 
     p->c_shape1 = (float)p->param[EOS_P_OSC1_SHAPE] / (float)EOS_PARAM_MAX;
     p->c_fm1 = (float)p->param[EOS_P_OSC1_FM_DEPTH] / (float)EOS_PARAM_MAX;
+    p->c_fm_ratio1 =
+        0.5f + ((float)p->param[EOS_P_OSC1_FM_RATIO] /
+                (float)EOS_PARAM_MAX * 7.5f);
+    p->c_pitch1 =
+        (float)p->param[EOS_P_OSC1_PITCH] / (float)EOS_PARAM_MAX;
+    p->c_phase1 =
+        (float)p->param[EOS_P_OSC1_PHASE] / (float)EOS_PARAM_MAX;
     p->c_level1 = (float)p->param[EOS_P_OSC1_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_shape2 = (float)p->param[EOS_P_OSC2_SHAPE] / (float)EOS_PARAM_MAX;
     p->c_fm2 = (float)p->param[EOS_P_OSC2_FM_DEPTH] / (float)EOS_PARAM_MAX;
+    p->c_fm_ratio2 =
+        0.5f + ((float)p->param[EOS_P_OSC2_FM_RATIO] /
+                (float)EOS_PARAM_MAX * 7.5f);
+    p->c_pitch2 =
+        (float)p->param[EOS_P_OSC2_PITCH] / (float)EOS_PARAM_MAX;
     p->c_level2 = (float)p->param[EOS_P_OSC2_LEVEL] / (float)EOS_PARAM_MAX;
+    p->c_pitch3 =
+        (float)p->param[EOS_P_OSC3_PITCH] / (float)EOS_PARAM_MAX;
     p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
 }

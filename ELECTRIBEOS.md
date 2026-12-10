@@ -255,7 +255,7 @@ scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, and every size and offset in the
 shared block pinned against `EOS_SHARED_VERSION`.
 
-Another 168 checks build the real DSP engine for the host, map the shared
+Another 188 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -268,8 +268,11 @@ negative filter envelope amount closing the filter evenly in octaves across
 its whole attack and holding it closed, a noise source that steps as far
 from sample to sample as it is loud and carries no offset, so a closed
 low pass silences it, a wavetable shape walking the fundamental into its
-third harmonic, FM adding sidebands without moving the note, phase
-distortion changing the waveform and not the pitch, and a plucked string
+third harmonic, FM adding sidebands without moving the note, the FM ratio
+changing the sidebands, a half cycle phase start changing the first
+samples, noise colour and pitch changing the source, karplus pitch, detune
+and glide moving the string, OSC3 mode moving the layer, phase distortion
+changing the waveform and not the pitch, and a plucked string
 whose loop is the note's own period to a fraction of a sample, measured
 from its own autocorrelation: at C6 the period comes out 45.89 samples
 against 45.87 asked for, and at A2 436.36 against 436.36, which a whole
@@ -305,8 +308,9 @@ by single stepping it:
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 The table is the series of measurements that got here, each taken on the build
-that made it rather than on today's. The default patch measures about 1,787,800
-now, and varies by up to about 300 between runs as later code moves around
+that made it rather than on today's. The default patch measured about
+1,787,800 before M6 and 1,812,645 after, and varies by up to about 300
+between runs as later code moves around
 in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
@@ -314,7 +318,13 @@ engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 (item 5) then took it to 1,787,807, 1.0% lower again. The envelope file
 (item 18) leaves it at 1,787,866, 13 above the 1,787,853 baseline and inside
 the roughly 300 instruction spread; the first five run set measured
-1,787,802. All are five run medians.
+1,787,802. All are five run medians. The oscillator controls (M6) then took
+the default patch to 1,812,645 (median of three, 1,812,634..1,812,669),
+about 24,800 above it, 1.4% higher. With oscillator 1 switched to noise the
+same load is 1,836,900 (median of three, 1,836,846..1,836,910), 24,255 above
+the default; switched to Karplus it is 1,938,402 (1,938,227..1,938,414),
+125,757 above the default, about 3,900 a voice. Those rows come from
+`BENCH_OSC`, which the benchmark records.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -479,14 +489,15 @@ after it rather than with the loop's first frame.
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
-is 1.07 million cycles. The default patch asks for 1.79 million
-instructions, so 32 voices are 1.7 times over budget, and the ladder and
-sampler patch asks for 2.00 million, which is 1.9 times. Both are before the
-floating point: 17.6% of the default block is float on a core with no FPU,
+is 1.07 million cycles. The default patch asked for 1.79 million
+instructions before M6 and now asks for 1.81 million, so 32 voices are about
+1.7 times over budget; the ladder and sampler patch asked for 2.00 million,
+which is 1.9 times. Both are before the floating point: 17.6% of the
+default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
 At one instruction per cycle the budget covers (1.07 million - 280 thousand
-fixed) / 47.1 thousand a voice, about sixteen voices on the default patch and
+fixed) / 47.9 thousand a voice, about sixteen voices on the default patch and
 about fourteen on the ladder and sampler one, against eight and a half at the
 start. Fourteen is the number to plan against, and the next thing that moves
 it is the fixed point envelopes rather than either of the two costs that
@@ -708,10 +719,10 @@ part changes, `eos_sync` pushes that part's stored parameters and the
 master effect settings to the engine, so what the pattern holds is what the
 DSP plays.
 
-`eos_seq.c`, `eos_voice.c` and `eos_engine.c` are the earlier CPU-clocked
-implementation. They still compile into the app but nothing calls them now
-that the playhead lives on the DSP; they are kept for their parameter and
-voice-budget helpers until the next cleanup.
+The earlier CPU-clocked sequencer, voice pool and engine (`eos_seq.c`,
+`eos_voice.c` and `eos_engine.c`) are gone; nothing called them after the
+playhead moved to the DSP. `eos_seq.h` remains because it holds the step
+fields, flags and part length that the UI, storage and DSP share.
 
 Patterns are saved to and loaded from the SD card through `eos_storage` and
 its FatFS backend (`/EOS/PAT_nnn.eospat`). The PATTERN layer is a browser

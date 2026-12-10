@@ -95,10 +95,12 @@ typedef struct {
     uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
-    uint32_t noise;   ///< State of the noise source, never zero.
-    uint16_t karplus_len;   ///< Delay taps, which sets the string's pitch.
-    float karplus_frac;     ///< The rest of the period, in samples.
+    uint32_t noise[3];   ///< State of each slot's noise source, never zero.
+    uint16_t karplus_len;   ///< Delay taps at note start.
+    float karplus_base;     ///< Period taps at note start, before glide.
     float karplus_fb;       ///< Loop feedback, scaled to the string's length.
+    float noise_lp[3];      ///< One pole colour state for each noise slot.
+    uint8_t noise_hold[3];  ///< Frames since each noise slot last stepped.
     float gain;
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
@@ -132,14 +134,21 @@ typedef struct {
     uint8_t c_osc1;    ///< Oscillator 1 type.
     uint8_t c_osc2;    ///< Oscillator 2 type.
     uint8_t c_osc3;    ///< Oscillator 3 type.
+    uint8_t c_osc3_mode; ///< 0 track, 1 sub, 2 fifth.
     uint8_t c_filter;  ///< Filter model.
     uint8_t c_loop;    ///< Sampler loops rather than a one shot.
     float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
     float c_fm1;
+    float c_fm_ratio1; ///< FM ratio, 0.5..8.
+    float c_pitch1;    ///< 0..1 pitch control, for the noise rate.
+    float c_phase1;    ///< 0..1 start phase.
     float c_level1;
     float c_shape2;
     float c_fm2;
+    float c_fm_ratio2;
+    float c_pitch2;
     float c_level2;
+    float c_pitch3;
     float c_level3;
     float c_pan;
 } t_part;

@@ -101,6 +101,7 @@ static void setup_saw_part(void);
 static void setup_noise_part(void);
 static uint32_t osc_crossings(uint8_t type, uint16_t shape);
 static void setup_fm_part(uint16_t depth);
+static void setup_osc3_part(uint16_t mode);
 static void setup_karplus_part(void);
 static float mean_of(uint32_t from, uint32_t to);
 static float mean_abs_delta_of(uint32_t from, uint32_t to);
@@ -642,6 +643,127 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* M6: the FM ratio moves the modulator, so the same depth makes a
+     * different spectrum at the two ends of the ratio. */
+    {
+        setup(0xffffu, 60);
+        setup_fm_part(EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_RATIO), 0);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        keep();
+
+        setup(0xffffu, 60);
+        setup_fm_part(EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(5000);
+
+        CHECK(difference_of(500, 3000) > 0.005f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* M6: OSC1 PHASE offsets the start of the carrier, so two notes with
+     * the same pitch do not have the same first samples. The offset is half
+     * a cycle: a full cycle is the same waveform again. */
+    {
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE),
+                         EOS_OSC_ANALOG);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PHASE), 0);
+        g_written = 0;
+        start_transport();
+        render(3000);
+        keep();
+
+        setup(0xffffu, 60);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE),
+                         EOS_OSC_ANALOG);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PHASE),
+                         EOS_PARAM_MAX / 2);
+        g_written = 0;
+        start_transport();
+        render(3000);
+
+        CHECK(difference_of(0, 2000) > 0.01f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* M6: noise SHAPE is a one pole colour and PITCH holds the source, so
+     * both controls change the high frequency content. */
+    {
+        float dark;
+        float white;
+        float held;
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        dark = mean_abs_delta_of(1000, 11000);
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        white = mean_abs_delta_of(1000, 11000);
+
+        setup(0xffffu, 60);
+        setup_noise_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE),
+                         EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH), 0);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        held = mean_abs_delta_of(1000, 11000);
+
+        CHECK(white > dark * 2.0f);
+        CHECK(white > held * 1.5f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* M6: OSC3 MODE moves the whole layer. */
+    {
+        uint32_t track;
+        uint32_t sub;
+        uint32_t fifth;
+
+        setup(0xffffu, 60);
+        setup_osc3_part(0);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        track = crossings_of(500, 3000);
+
+        setup(0xffffu, 60);
+        setup_osc3_part(1);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        sub = crossings_of(500, 3000);
+
+        setup(0xffffu, 60);
+        setup_osc3_part(2);
+        g_written = 0;
+        start_transport();
+        render(5000);
+        fifth = crossings_of(500, 3000);
+
+        CHECK(track > 8u);
+        CHECK(sub < (track * 3u) / 4u);
+        CHECK(fifth > (track * 5u) / 4u);
+        CHECK(bounded(0, g_written));
+    }
+
     /* The plucked string: excited at the note, ringing, and dying away
      * rather than sitting at one level or running away. */
     {
@@ -738,6 +860,76 @@ int main(void) {
 
         CHECK(fabsf(c6_period - 45.87f) < 0.08f);
         CHECK(fabsf(a2_period - 436.36f) < 0.08f);
+        CHECK(bounded(0, g_written));
+    }
+
+    /* M6: OSC1 pitch and detune set the string's period, and a slide bends
+     * it. A string that ignored them would stay at C4's 183.5 samples. */
+    {
+        float plain;
+        float up;
+        float detuned;
+        float early_period;
+        float late_period;
+        static const uint8_t slide_notes[2] = {60, 48};
+        static const uint8_t slide_flags[2] = {
+            EOS_DSP_STEP_ACTIVE,
+            EOS_DSP_STEP_ACTIVE | EOS_DSP_STEP_SLIDE};
+
+        setup(0xffffu, 60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH),
+                         EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_DETUNE),
+                         EOS_PARAM_MAX / 2);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        plain = period_of(2000, 10000, 183.5f);
+
+        setup(0xffffu, 60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH),
+                         EOS_PARAM_MAX);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_DETUNE),
+                         EOS_PARAM_MAX / 2);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        up = period_of(2000, 10000, 45.87f);
+
+        setup(0xffffu, 60);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_PITCH),
+                         EOS_PARAM_MAX / 2);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_DETUNE),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        detuned = period_of(2000, 10000, 163.46f);
+
+        CHECK(fabsf(plain - 183.5f) < 1.0f);
+        CHECK(up < plain * 0.3f);
+        CHECK(up > plain * 0.2f);
+        CHECK(detuned < plain * 0.95f);
+        CHECK(detuned > plain * 0.85f);
+
+        setup_steps(0xffffu, 20000u, slide_notes, slide_flags, 2);
+        setup_karplus_part();
+        module_set_param((uint16_t)((0u << 8) | EOS_P_GLIDE), EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(64000);
+
+        /* From C4 at the start of the slide to C3 at the end. A period
+         * near 261 Hz would mean the string ignored the glide. */
+        early_period = period_of(36200, 38200, 184.2f);
+        late_period = period_of(62000, 64000, 366.9f);
+
+        CHECK(early_period > 182.0f);
+        CHECK(early_period < 190.0f);
+        CHECK(fabsf(late_period - 366.9f) < 1.5f);
         CHECK(bounded(0, g_written));
     }
 
@@ -1440,6 +1632,21 @@ static void setup_fm_part(uint16_t depth) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/** Oscillator three alone, in one of its three pitch modes. */
+static void setup_osc3_part(uint16_t mode) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_PITCH),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_DETUNE),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_MODE), mode);
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 
