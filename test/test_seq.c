@@ -203,57 +203,39 @@ static void test_lock_modes(void) {
 
 static void test_chain(void) {
 
-    static t_eos_pattern pattern;
+    t_eos_song song;
     t_eos_chain_run run;
 
-    eos_patch_defaults(&pattern);
-    pattern.chain_active = 1;
-    pattern.chain_length = 3;
-    pattern.chain[0].pattern = 10;
-    pattern.chain[0].bars = 1;
-    pattern.chain[1].pattern = 11;
-    pattern.chain[1].bars = 2;
-    pattern.chain[2].pattern = 12;
-    pattern.chain[2].bars = 1;
+    eos_song_init(&song);
+    song.length = 3;
+    song.entry[0].pattern = 10;
+    song.entry[0].bars = 1;
+    song.entry[1].pattern = 11;
+    song.entry[1].bars = 2;
+    song.entry[2].pattern = 12;
+    song.entry[2].bars = 1;
 
     eos_chain_start(&run);
     check(run.active, "chain starts", __LINE__);
+    check(eos_chain_tick(&run, &song, 0) == -1, "first bar holds", __LINE__);
+    check(eos_chain_tick(&run, &song, 8) == -1, "mid bar holds", __LINE__);
+    check(eos_chain_tick(&run, &song, 16) == 11, "advance to slot 11", __LINE__);
+    check(eos_chain_tick(&run, &song, 32) == -1, "second bar of entry 1", __LINE__);
+    check(eos_chain_tick(&run, &song, 48) == 12, "advance to slot 12", __LINE__);
+    check(eos_chain_tick(&run, &song, 64) == 10, "chain wraps", __LINE__);
 
-    /* The starting bar plays out. */
-    check(eos_chain_tick(&run, &pattern, 0) == -1, "first bar holds", __LINE__);
-    check(eos_chain_tick(&run, &pattern, 8) == -1, "mid bar holds", __LINE__);
+    eos_song_clear(&song);
+    check(eos_chain_tick(&run, &song, 80) == -1, "an empty song holds", __LINE__);
 
-    /* One bar of entry 0, so the next boundary moves on. */
-    check(eos_chain_tick(&run, &pattern, 16) == 11, "advance to slot 11",
-          __LINE__);
-
-    /* Entry 1 lasts two bars: hold, then advance. */
-    check(eos_chain_tick(&run, &pattern, 32) == -1, "second bar of entry 1",
-          __LINE__);
-    check(eos_chain_tick(&run, &pattern, 48) == 12, "advance to slot 12",
-          __LINE__);
-
-    /* Entry 2 lasts one bar, then the chain wraps. */
-    check(eos_chain_tick(&run, &pattern, 64) == 10, "chain wraps", __LINE__);
-
-    /* An inactive chain or pattern never advances. */
-    pattern.chain_active = 0;
-    check(eos_chain_tick(&run, &pattern, 80) == -1, "inactive chain holds",
-          __LINE__);
+    song.length = 1;
+    song.entry[0].pattern = 10;
+    song.entry[0].bars = 0;
+    eos_chain_start(&run);
+    check(eos_chain_tick(&run, &song, 0) == -1, "zero bars first bar", __LINE__);
+    check(eos_chain_tick(&run, &song, 16) == 10, "zero bars is one bar", __LINE__);
 
     eos_chain_stop(&run);
-    pattern.chain_active = 1;
-    check(eos_chain_tick(&run, &pattern, 96) == -1, "stopped chain holds",
-          __LINE__);
-
-    /* A zero bar count means one bar, not a skipped entry. */
-    eos_chain_start(&run);
-    pattern.chain[0].bars = 0;
-    pattern.chain_length = 1;
-    check(eos_chain_tick(&run, &pattern, 0) == -1, "zero bars first bar",
-          __LINE__);
-    check(eos_chain_tick(&run, &pattern, 16) == 10, "zero bars is one bar",
-          __LINE__);
+    check(eos_chain_tick(&run, &song, 96) == -1, "stopped chain holds", __LINE__);
 }
 
 

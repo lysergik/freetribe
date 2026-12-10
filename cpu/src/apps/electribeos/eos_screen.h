@@ -37,6 +37,7 @@
 
 #include "eos_gfx.h"
 #include "eos_patch.h"
+#include "eos_song.h"
 #include "eos_ui.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -77,6 +78,7 @@ typedef struct {
     bool dirty; ///< The live pattern has unsaved edits.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Storage occupancy.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
+    const t_eos_song *song; ///< Chain source, or NULL.
 } t_eos_screen_status;
 
 typedef struct {

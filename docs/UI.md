@@ -557,8 +557,8 @@ These need a decision before the UI work is considered settled:
 - The input indices for `MAIN` and `INSERT` encoders.
 - Scenes are **8**. This document, the manual, the control map and the scene
   model agree, and no document says 16 any more (decision 0002).
-- Whether a chain belongs to a pattern, a song or the project. The target is
-  the project, because loading a pattern must not replace the chain.
+- Where a saved song lives. The chain now belongs to the song, but the card
+  path for song files and the project file that collects them are not built.
 - Whether the home grid shows 16 parts as 4 by 4 cells with a meter or a
   larger selected-part panel with a smaller grid. The 4 by 4 grid is the
   default because it preserves the performance overview.

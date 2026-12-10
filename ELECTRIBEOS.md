@@ -251,7 +251,7 @@ boot image and below the sample arena at 16 MiB.
 Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
 newer writer can add sections without breaking older readers. After the CRC
 passes, the loader checks the values that reach the engine or name a slot:
-MIDI channel, pad, scale, root, step fields, locks, master values and chain
+MIDI channel, pad, scale, root, step fields, locks and master values
 slots. A well-formed file with one of these out of range returns a distinct
 error, and the live pattern stays. Fields it can repair safely, such as BPM,
 engine, parameter values, pattern length and play mode, are clamped; scene
@@ -666,8 +666,9 @@ Verified on host:
 * transport stop: every active voice enters release, so no note outlives STOP
 * chaining: the starting bar plays out, per-entry bar counts hold and
   advance, the chain wraps, and zero bars means one bar
-* chain editing: SHIFT + pad appends a slot, SHIFT + ENTER toggles chaining,
-  SHIFT + BAR_1..4 sets the last entry's bar count, PART_ERASE clears it
+* chain editing: SHIFT + pad appends a slot to the song, SHIFT + BAR_1..4
+  sets its bar count, GATE_ARP runs the song chain and SHIFT + GATE_ARP
+  clears it
 * sample range: SAMPLE_START/SAMPLE_END trim playback, a loop wraps inside
   the trimmed range, and a one shot stops at its end
 * GATE_ARP: arms and disarms, and retriggers the pads that are down on each

@@ -39,6 +39,7 @@
 #include "freetribe.h"
 
 #include "eos_app.h"
+#include "eos_chain.h"
 #include "eos_display.h"
 #include "eos_gfx.h"
 #include "eos_panel_actions.h"
@@ -108,6 +109,11 @@ static bool g_paste_pending;
 static bool g_slot_clear_pending;
 static bool g_init_pending;
 
+/* The browser chain edits this song; the live pattern no longer owns it. */
+t_eos_song g_chain_song;
+static t_eos_chain_run g_chain_run;
+static bool g_chain_on;
+
 /* The snapshot and the clipboard are two full patterns in external RAM. The
  * budget keeps a future change from growing them without a decision. */
 typedef char eos_app_history_fits_budget[
@@ -116,6 +122,9 @@ typedef char eos_app_history_fits_budget[
 /*----- Extern function implementations ------------------------------*/
 
 void eos_app_panel_attach(void) {
+
+    g_ui.chain = &g_chain_song;
+    eos_song_init(&g_chain_song);
 
     ft_register_panel_callback(BUTTON_EVENT, _button_callback);
     ft_register_panel_callback(TRIGGER_EVENT, _trigger_callback);
@@ -425,6 +434,7 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.playing = g_playing;
     status.recording = g_ui.recording;
     status.dirty = (g_unsaved != 0);
+    status.song = &g_chain_song;
 
     if (eos_ui_naming(&g_ui)) {
         g_gfx_valid = false;
@@ -794,20 +804,27 @@ static void _button_callback(uint8_t index, bool state) {
 
     case EOS_BTN_GATE_ARP:
 
-        /* In the browser the key runs the chain; SHIFT clears it. */
+        /* In the browser the key runs the song chain; SHIFT clears it. */
         if (state && (g_screen.kind == EOS_SCREEN_PATTERN)) {
 
             if (g_ui.shift) {
 
-                if (eos_ui_chain_clear(&g_ui, &g_pattern)) {
-                    _mark_unsaved();
-                    eos_screen_toast(&g_screen, "CHAIN CLEARED");
-                }
-            } else if (eos_ui_chain_toggle(&g_ui, &g_pattern)) {
-                _mark_unsaved();
-                eos_screen_toast(&g_screen,
-                                 g_pattern.chain_active ? "CHAIN ON"
-                                                        : "CHAIN OFF");
+                eos_song_clear(&g_chain_song);
+                eos_chain_stop(&g_chain_run);
+                g_chain_on = false;
+                eos_screen_toast(&g_screen, "CHAIN CLEARED");
+            } else if (g_chain_on) {
+
+                eos_chain_stop(&g_chain_run);
+                g_chain_on = false;
+                eos_screen_toast(&g_screen, "CHAIN OFF");
+            } else if (g_chain_song.length > 0u) {
+
+                eos_chain_start(&g_chain_run);
+                g_chain_on = true;
+                eos_screen_toast(&g_screen, "CHAIN ON");
+            } else {
+                eos_screen_toast(&g_screen, "NO ENTRIES");
             }
             return;
         }
@@ -1003,6 +1020,15 @@ static void _record_result(uint8_t step) {
         g_screen.step = step;
         _mark_unsaved();
     }
+}
+
+int16_t eos_app_chain_tick(uint32_t step) {
+
+    if (!g_chain_on) {
+        return -1;
+    }
+
+    return eos_chain_tick(&g_chain_run, &g_chain_song, step);
 }
 
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {

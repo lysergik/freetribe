@@ -214,54 +214,6 @@ uint16_t eos_ui_knob_param(uint8_t knob) {
     return eos_ui_knob_param_for(0, knob);
 }
 
-static bool _chain_append(t_eos_pattern *pattern, uint8_t slot) {
-
-    if ((pattern == 0) || (pattern->chain_length >= EOS_CHAIN_MAX)) {
-        return false;
-    }
-
-    pattern->chain[pattern->chain_length].pattern = slot;
-    pattern->chain[pattern->chain_length].bars = 1;
-    pattern->chain_length++;
-    pattern->chain_active = 1;
-
-    return true;
-}
-
-static void _chain_clear(t_eos_pattern *pattern) {
-
-    if (pattern == 0) {
-        return;
-    }
-
-    pattern->chain_length = 0;
-    pattern->chain_active = 0;
-}
-
-bool eos_ui_chain_toggle(t_eos_ui *ui, t_eos_pattern *pattern) {
-
-    if ((ui == 0) || (pattern == 0) ||
-        (ui->layer != EOS_LAYER_PATTERN)) {
-        return false;
-    }
-
-    pattern->chain_active = pattern->chain_active ? 0 : 1;
-
-    return true;
-}
-
-bool eos_ui_chain_clear(t_eos_ui *ui, t_eos_pattern *pattern) {
-
-    if ((ui == 0) || (pattern == 0) ||
-        (ui->layer != EOS_LAYER_PATTERN)) {
-        return false;
-    }
-
-    _chain_clear(pattern);
-
-    return true;
-}
-
 bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                       uint16_t value) {
 
@@ -989,9 +941,8 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
 
             /* SHIFT + bar sets the length of the last chain entry; a plain
              * bar still picks a browser page. */
-            if (ui->shift && (pattern != 0) && (pattern->chain_length > 0)) {
-                pattern->chain[pattern->chain_length - 1u].bars =
-                    (uint8_t)(bar + 1u);
+            if (ui->shift && (ui->chain != 0) && (ui->chain->length > 0u)) {
+                eos_song_set_bars(ui->chain, (uint8_t)(bar + 1u));
                 return true;
             }
 
@@ -1040,8 +991,8 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
 
         /* SHIFT + pad chains the selected slot, a plain pad picks it. */
         if (ui->shift) {
-            return _chain_append(pattern, (uint8_t)((ui->browse_page * 16u) +
-                                                    pad));
+            return eos_song_append(ui->chain,
+                                   (uint8_t)((ui->browse_page * 16u) + pad), 1);
         }
 
         ui->browse_slot = pad;

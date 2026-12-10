@@ -385,9 +385,6 @@ static void test_patch_roundtrip(void) {
     source.pattern[3].steps[127].locks[1].param = EOS_P_RESONANCE;
     source.pattern[3].steps[127].locks[1].value = 300;
 
-    source.chain_length = 2;
-    source.chain[0].pattern = 1;
-    source.chain[0].bars = 8;
 
     memset(&memory, 0, sizeof(memory));
     memory.data = file;
@@ -547,12 +544,6 @@ static void test_patch_validate(void) {
     pattern.scale = EOS_SCALE_COUNT - 1;
     pattern.master[EOS_M_FX_TYPE] = EOS_FX_COUNT - 1;
     pattern.master[EOS_M_FX_MIX] = EOS_PARAM_MAX;
-    pattern.chain_length = 1;
-    pattern.chain[0].pattern = EOS_PATTERN_SLOTS - 1;
-    pattern.chain[0].bars = 255;
-    pattern.chain_active = 1;
-    CHECK(eos_patch_validate(&pattern));
-    CHECK(_patch_read_result(&pattern) == 0);
 
     /* A field that reaches the engine or names a slot is refused by the
      * read, not clamped. The parser still repairs fields it can clamp
@@ -650,13 +641,8 @@ static void test_patch_validate(void) {
     CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
 
     eos_patch_defaults(&pattern);
-    pattern.chain_active = 2;
-    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
 
     eos_patch_defaults(&pattern);
-    pattern.chain_length = 1;
-    pattern.chain[0].pattern = EOS_PATTERN_SLOTS;
-    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
 
     /* The parser normalises some fields; the validator still rejects a raw
      * struct that carries them out of range. */
@@ -693,8 +679,6 @@ static void test_patch_validate(void) {
     CHECK(!eos_patch_validate(&pattern));
 
     eos_patch_defaults(&pattern);
-    pattern.chain_length = EOS_CHAIN_MAX + 1;
-    CHECK(!eos_patch_validate(&pattern));
 
     eos_patch_defaults(&pattern);
     pattern.pattern[0].steps[0].lock_count = 1;

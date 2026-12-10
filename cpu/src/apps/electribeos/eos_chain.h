@@ -32,7 +32,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "eos_patch.h"
+#include "eos_song.h"
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -52,11 +52,11 @@ void eos_chain_stop(t_eos_chain_run *run);
  * @brief   Advance the chain when a bar boundary arrives.
  *
  * @param[in,out] run       Chain position.
- * @param[in]     pattern   Pattern holding the chain.
+ * @param[in]     song      Song holding the entry list.
  * @param[in]     step      Absolute step from the playhead.
  * @return  Pattern slot to load, or -1 when nothing changes this bar.
  */
-int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_pattern *pattern,
+int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_song *song,
                        uint32_t step);
 
 /*----- End of file --------------------------------------------------*/

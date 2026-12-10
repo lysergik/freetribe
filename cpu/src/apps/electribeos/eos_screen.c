@@ -1285,17 +1285,20 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
     uint8_t pos = 0;
     uint8_t i;
     uint8_t playing = 0;
+    uint8_t count = (status->song != 0) ? status->song->length : 0u;
+
+    (void)pattern;
 
     _append(line, &pos, "SONG ");
     _append_num(line, &pos, (uint16_t)(screen->song + 1u), 2);
     _append(line, &pos, " CHAIN ");
-    _append_num(line, &pos, pattern->chain_length, 2);
+    _append_num(line, &pos, count, 2);
     _append(line, &pos, " BAR ");
     _append_num(line, &pos, (uint16_t)(status->bar + 1u), 2);
     _header(gfx, line);
 
-    if (pattern->chain_length > 0u) {
-        playing = (uint8_t)(status->bar % pattern->chain_length);
+    if (count > 0u) {
+        playing = (uint8_t)(status->bar % count);
     }
 
     for (i = 0; i < 4u; i++) {
@@ -1303,7 +1306,7 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
         int16_t y = (int16_t)(12 + (i * 10));
         uint8_t entry = (uint8_t)(screen->entry + i);
 
-        if (entry >= pattern->chain_length) {
+        if ((status->song == 0) || (entry >= count)) {
             break;
         }
 
@@ -1315,9 +1318,10 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
         _append_num(line, &pos, (uint16_t)(entry + 1u), 2);
         _append(line, &pos, " A");
         _append_num(line, &pos,
-                    (uint16_t)((pattern->chain[entry].pattern % 16u) + 1u), 2);
+                    (uint16_t)((status->song->entry[entry].pattern % 16u) + 1u),
+                    2);
         _append(line, &pos, " BARS ");
-        _append_num(line, &pos, pattern->chain[entry].bars, 1);
+        _append_num(line, &pos, status->song->entry[entry].bars, 1);
 
         if (entry == playing) {
             eos_gfx_text_inv(gfx, 1, y, line, 1);
@@ -1326,7 +1330,7 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
     }
 
-    if (pattern->chain_length == 0u) {
+    if (count == 0u) {
         eos_gfx_text(gfx, 1, 14, "NO ENTRIES", 1);
     }
 

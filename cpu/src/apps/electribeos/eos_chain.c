@@ -57,25 +57,25 @@ void eos_chain_stop(t_eos_chain_run *run) {
     run->active = false;
 }
 
-int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_pattern *pattern,
+int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_song *song,
                        uint32_t step) {
 
     uint32_t bar;
     uint8_t length;
     uint8_t bars;
 
-    if ((run == 0) || (pattern == 0) || (!run->active)) {
+    if ((run == 0) || (song == 0) || (!run->active)) {
         return -1;
     }
 
-    length = pattern->chain_length;
+    length = song->length;
 
-    if ((pattern->chain_active == 0) || (length == 0)) {
+    if (length == 0) {
         return -1;
     }
 
-    if (length > EOS_CHAIN_MAX) {
-        length = EOS_CHAIN_MAX;
+    if (length > EOS_SONG_ENTRIES) {
+        length = EOS_SONG_ENTRIES;
     }
 
     if (run->index >= length) {
@@ -99,7 +99,7 @@ int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_pattern *pattern,
     run->last_bar = bar;
     run->bars_played++;
 
-    bars = pattern->chain[run->index].bars;
+    bars = song->entry[run->index].bars;
 
     if (bars == 0) {
         bars = 1;
@@ -112,7 +112,7 @@ int16_t eos_chain_tick(t_eos_chain_run *run, const t_eos_pattern *pattern,
     run->bars_played = 0;
     run->index = (uint8_t)((run->index + 1u) % length);
 
-    return (int16_t)pattern->chain[run->index].pattern;
+    return (int16_t)song->entry[run->index].pattern;
 }
 
 /*----- End of file --------------------------------------------------*/

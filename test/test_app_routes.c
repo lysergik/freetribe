@@ -1007,20 +1007,30 @@ void run_app_routes(void) {
     check(g_pattern.bpm == 100, "a copy leaves the snapshot alone", __LINE__);
     g_ui.shift = false;
 
-    /* Chain editing has a control again in the browser. */
+    /* Chain editing edits the song, not the pattern. */
+    eos_song_init(&g_chain_song);
+    g_chain_song.length = 2;
+    g_chain_song.entry[0].pattern = 10;
+    g_chain_song.entry[0].bars = 1;
+    g_chain_song.entry[1].pattern = 11;
+    g_chain_song.entry[1].bars = 1;
+
     g_ui.shift = false;
-    g_pattern.chain_active = 0;
-    g_pattern.chain_length = 2;
     g_button_callback(EOS_BTN_GATE_ARP, true);
     g_button_callback(EOS_BTN_GATE_ARP, false);
-    check(g_pattern.chain_active == 1, "GATE_ARP starts the chain", __LINE__);
+    check(eos_app_chain_tick(0) == -1, "the chain waits for a bar", __LINE__);
+    check(eos_app_chain_tick(16) == 11, "GATE_ARP runs the song chain",
+          __LINE__);
+
     g_button_callback(EOS_BTN_GATE_ARP, true);
     g_button_callback(EOS_BTN_GATE_ARP, false);
-    check(g_pattern.chain_active == 0, "a second press stops it", __LINE__);
+    check(eos_app_chain_tick(32) == -1, "a second press stops it", __LINE__);
+
     g_ui.shift = true;
     g_button_callback(EOS_BTN_GATE_ARP, true);
-    check(g_pattern.chain_length == 0, "SHIFT + GATE_ARP clears the chain",
+    check(g_chain_song.length == 0, "SHIFT + GATE_ARP clears the chain",
           __LINE__);
+    g_button_callback(EOS_BTN_GATE_ARP, false);
     g_ui.shift = false;
 
     g_ram_present = false;

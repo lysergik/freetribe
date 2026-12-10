@@ -36,6 +36,7 @@
 
 static t_eos_gfx g_gfx;
 static t_eos_pattern g_pattern;
+static t_eos_song g_song;
 static t_eos_ui g_ui;
 static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
@@ -694,11 +695,12 @@ static void _setup(void) {
     g_pattern.pattern[0].steps[0].gate = 50;
     g_pattern.pattern[0].steps[0].prob = EOS_PROB_ALWAYS;
     g_pattern.pattern[0].steps[0].ratchet = 1;
-    g_pattern.chain_length = 2;
-    g_pattern.chain[0].pattern = 0;
-    g_pattern.chain[0].bars = 4;
-    g_pattern.chain[1].pattern = 4;
-    g_pattern.chain[1].bars = 2;
+    eos_song_init(&g_song);
+    g_song.length = 2;
+    g_song.entry[0].pattern = 0;
+    g_song.entry[0].bars = 4;
+    g_song.entry[1].pattern = 4;
+    g_song.entry[1].bars = 2;
 
     g_status.bpm = 120;
     g_status.scene = 0;
@@ -710,6 +712,7 @@ static void _setup(void) {
     g_status.dirty = false;
     g_status.bank_map[0] = 0x25u; /* slots 0, 2 and 5 */
     g_status.bank_map_valid = true;
+    g_status.song = &g_song;
 }
 
 static void _draw(uint8_t kind) {

@@ -63,7 +63,6 @@ uint8_t g_dirty;
 uint8_t g_unsaved;
 bool g_playing;
 
-static t_eos_chain_run g_chain;
 static uint32_t g_gate_step;
 static t_eos_scene_ctx g_scene;
 static uint8_t g_scene_index;
@@ -90,7 +89,6 @@ bool app_init(void) {
     eos_live_init(&eos_shared_cpu()->live);
     eos_ui_init(&g_ui);
     eos_screen_init(&g_screen);
-    eos_chain_start(&g_chain);
     eos_scene_init(&g_scene, g_pattern.scene);
     g_scene_index = 0;
     g_scene_from = 0;
@@ -205,7 +203,7 @@ void app_run(void) {
             }
         }
 
-        chained = eos_chain_tick(&g_chain, &g_pattern, state->step);
+        chained = eos_app_chain_tick(state->step);
 
         if (chained >= 0) {
 

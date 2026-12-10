@@ -36,6 +36,7 @@ SOURCES := test_eos.c \
            test_record.c \
            test_step.c \
            test_proto.c \
+           test_song.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
            $(SHARED_DIR)/eos_live.c \
@@ -43,6 +44,7 @@ SOURCES := test_eos.c \
            $(SHARED_DIR)/eos_sample_bank.c \
            $(SHARED_DIR)/eos_sample_arena.c \
            $(SHARED_DIR)/eos_wav.c \
+           $(SHARED_DIR)/eos_song.c \
            $(APP_DIR)/eos_publish.c \
            $(APP_DIR)/eos_lock.c \
            $(APP_DIR)/eos_ui.c \

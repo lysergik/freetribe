@@ -42,6 +42,7 @@
 /*----- Extern function prototypes -----------------------------------*/
 
 void run_proto(void);
+void run_song(void);
 void run_seq(void);
 void run_engine(void);
 void run_ui(void);
@@ -60,6 +61,7 @@ void run_sample(void);
 int main(void) {
 
     run_proto();
+    run_song();
     run_seq();
     run_engine();
     run_ui();

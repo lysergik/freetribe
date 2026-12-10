@@ -713,32 +713,28 @@ static void test_ui(void) {
     eos_ui_button(&ui, &pattern, EOS_BTN_GATE_ARP, true);
     check(!ui.gate_arp, "gate arp disarms", __LINE__);
 
-    /* Chaining: SHIFT + pad appends the slot, PART_ERASE clears it. */
+    /* Chaining: SHIFT + pad appends to the song, SHIFT + BAR sets bars. */
+    t_eos_song song;
+
+    eos_song_init(&song);
     ui.layer = EOS_LAYER_PATTERN;
     ui.browse_page = 0;
+    ui.chain = &song;
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, true);
-    check(eos_ui_pad(&ui, &pattern, 4, true), "chain append changes pattern",
+    check(eos_ui_pad(&ui, &pattern, 4, true), "chain append changes the song",
           __LINE__);
-    check(pattern.chain_length == 1, "one chain entry", __LINE__);
-    check(pattern.chain[0].pattern == 4, "chained slot recorded", __LINE__);
-    check(pattern.chain[0].bars == 1, "chain entry is one bar", __LINE__);
-    check(pattern.chain_active == 1, "chaining switches on", __LINE__);
+    check(song.length == 1, "one chain entry", __LINE__);
+    check(song.entry[0].pattern == 4, "chained slot recorded", __LINE__);
+    check(song.entry[0].bars == 1, "chain entry is one bar", __LINE__);
 
     /* SHIFT + BAR sets how long that entry lasts. */
     check(eos_ui_button(&ui, &pattern, EOS_BTN_BAR_2, true),
-          "bar count edit changes the pattern", __LINE__);
-    check(pattern.chain[0].bars == 3, "three bars on the last entry",
-          __LINE__);
-    check(ui.browse_page == 0, "bar count does not move the browser",
-          __LINE__);
+          "bar count edit changes the song", __LINE__);
+    check(song.entry[0].bars == 3, "three bars on the last entry", __LINE__);
+    check(ui.browse_page == 0, "bar count does not move the browser", __LINE__);
 
-    check(eos_ui_chain_toggle(&ui, &pattern), "the chain toggles",
-          __LINE__);
-    check(pattern.chain_active == 0, "the toggle stops chaining", __LINE__);
-
-    check(eos_ui_chain_clear(&ui, &pattern), "the chain clears", __LINE__);
-    check(pattern.chain_length == 0, "clear removes the entries", __LINE__);
-    check(pattern.chain_active == 0, "clear stops chaining", __LINE__);
+    eos_song_clear(&song);
+    check(song.length == 0, "clear removes the entries", __LINE__);
 
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
     eos_ui_button(&ui, &pattern, EOS_BTN_EXIT, true);

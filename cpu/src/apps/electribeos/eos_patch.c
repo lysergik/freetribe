@@ -94,7 +94,6 @@ static void _write_master(t_writer *w, const t_eos_pattern *pattern);
 static void _write_parts(t_writer *w, const t_eos_pattern *pattern);
 static void _write_patterns(t_writer *w, const t_eos_pattern *pattern);
 static void _write_scenes(t_writer *w, const t_eos_pattern *pattern);
-static void _write_chain(t_writer *w, const t_eos_pattern *pattern);
 static void _write_payload(t_writer *w, const t_eos_pattern *pattern);
 
 static void _read_meta(t_reader *r, t_eos_pattern *pattern);
@@ -102,7 +101,6 @@ static void _read_master(t_reader *r, t_eos_pattern *pattern);
 static void _read_parts(t_reader *r, t_eos_pattern *pattern);
 static void _read_patterns(t_reader *r, t_eos_pattern *pattern);
 static void _read_scenes(t_reader *r, t_eos_pattern *pattern);
-static void _read_chain(t_reader *r, t_eos_pattern *pattern);
 
 static uint16_t _part_mask(void);
 static void _copy_name(char *dest, uint32_t size, const char *src);
@@ -204,8 +202,6 @@ void eos_patch_defaults(t_eos_pattern *pattern) {
         eos_scene_defaults(&pattern->scene[i], i);
     }
 
-    pattern->chain_length = 0;
-    pattern->chain_active = 0;
 }
 
 uint16_t eos_patch_get(const t_eos_part_patch *part, uint16_t param) {
@@ -250,9 +246,7 @@ bool eos_patch_validate(const t_eos_pattern *pattern) {
     if ((pattern->bpm < 20u) || (pattern->bpm > 300u) ||
         (pattern->swing > 100u) ||
         (pattern->root >= EOS_ROOT_COUNT) ||
-        (pattern->scale >= EOS_SCALE_COUNT) ||
-        (pattern->chain_length > EOS_CHAIN_MAX) ||
-        (pattern->chain_active > 1u)) {
+        (pattern->scale >= EOS_SCALE_COUNT)) {
         return false;
     }
 
@@ -336,12 +330,6 @@ bool eos_patch_validate(const t_eos_pattern *pattern) {
                     return false;
                 }
             }
-        }
-    }
-
-    for (i = 0; i < pattern->chain_length; i++) {
-        if (pattern->chain[i].pattern >= EOS_PATTERN_SLOTS) {
-            return false;
         }
     }
 
@@ -518,10 +506,6 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
 
         case EOS_TAG_SCENES:
             _read_scenes(&reader, pattern);
-            break;
-
-        case EOS_TAG_CHAIN:
-            _read_chain(&reader, pattern);
             break;
 
         default:
@@ -861,24 +845,6 @@ static void _write_scenes(t_writer *w, const t_eos_pattern *pattern) {
     }
 }
 
-static void _write_chain(t_writer *w, const t_eos_pattern *pattern) {
-
-    uint8_t length = pattern->chain_length;
-    uint8_t i;
-
-    uint32_t section = 2u + ((uint32_t)length * 2u);
-
-    _write_section_header(w, EOS_TAG_CHAIN, section);
-
-    _wr_u8(w, length);
-    _wr_u8(w, pattern->chain_active);
-
-    for (i = 0; i < length; i++) {
-        _wr_u8(w, pattern->chain[i].pattern);
-        _wr_u8(w, pattern->chain[i].bars);
-    }
-}
-
 static void _write_payload(t_writer *w, const t_eos_pattern *pattern) {
 
     _write_meta(w, pattern);
@@ -886,7 +852,6 @@ static void _write_payload(t_writer *w, const t_eos_pattern *pattern) {
     _write_parts(w, pattern);
     _write_patterns(w, pattern);
     _write_scenes(w, pattern);
-    _write_chain(w, pattern);
 }
 
 static void _read_meta(t_reader *r, t_eos_pattern *pattern) {
@@ -1050,25 +1015,6 @@ static void _read_scenes(t_reader *r, t_eos_pattern *pattern) {
         _rd_bytes(r, scene->trim, EOS_PART_COUNT);
         _rd_bytes(r, scene->name, EOS_SCENE_NAME_LEN);
         scene->name[EOS_SCENE_NAME_LEN - 1] = '\0';
-    }
-}
-
-static void _read_chain(t_reader *r, t_eos_pattern *pattern) {
-
-    uint8_t length = _rd_u8(r);
-    uint8_t active = _rd_u8(r);
-    uint8_t i;
-
-    if (length > EOS_CHAIN_MAX) {
-        length = EOS_CHAIN_MAX;
-    }
-
-    pattern->chain_length = length;
-    pattern->chain_active = active;
-
-    for (i = 0; i < length; i++) {
-        pattern->chain[i].pattern = _rd_u8(r);
-        pattern->chain[i].bars = _rd_u8(r);
     }
 }
 

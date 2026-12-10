@@ -25,9 +25,10 @@
  * @brief   Project data model and the EOSP pattern file format.
  *
  * Everything a musician programs lives in one t_eos_pattern: part patches,
- * per part step data, scenes, chain and master effect settings. Patterns are
+ * per part step data, scenes and master effect settings. Patterns are
  * written to SD one file at a time, so RAM only ever holds the one being
- * edited. Files are streamed, never buffered whole.
+ * edited. Files are streamed, never buffered whole. The running order is a
+ * song (eos_song.h), so a pattern no longer carries a chain.
  */
 
 #ifndef EOS_PATCH_H
@@ -47,7 +48,7 @@
 #define EOS_FILE_MAGIC1 'O'
 #define EOS_FILE_MAGIC2 'S'
 #define EOS_FILE_MAGIC3 'P'
-#define EOS_FILE_VERSION 1
+#define EOS_FILE_VERSION 2
 
 /** Pattern slots the browser, chain and storage address. */
 #define EOS_PATTERN_SLOTS 250
@@ -80,7 +81,7 @@ enum eos_section_tag {
     EOS_TAG_PARTS = 3,
     EOS_TAG_PATTERNS = 4,
     EOS_TAG_SCENES = 5,
-    EOS_TAG_CHAIN = 6
+    EOS_TAG_CHAIN = 6 /* v1 only; skipped when read. */
 };
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -99,11 +100,6 @@ typedef struct {
 } t_eos_part_patch;
 
 typedef struct {
-    uint8_t pattern;
-    uint8_t bars;
-} t_eos_chain_entry;
-
-typedef struct {
     char name[EOS_PATTERN_NAME_LEN];
     uint16_t bpm;
     uint8_t swing;
@@ -114,10 +110,7 @@ typedef struct {
     t_eos_part_patch part[EOS_PART_COUNT];
     t_eos_part_pattern pattern[EOS_PART_COUNT];
     t_eos_scene scene[EOS_SCENE_COUNT];
-    t_eos_chain_entry chain[EOS_CHAIN_MAX];
-    uint8_t chain_length;
-    uint8_t chain_active;
-    uint8_t reserved[2];
+    uint8_t reserved[4];
 } t_eos_pattern;
 
 /** Byte sink used by the writer. Returns 0 on success. */

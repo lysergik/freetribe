@@ -36,6 +36,7 @@
 
 #include "eos_patch.h"
 #include "eos_proto.h"
+#include "eos_song.h"
 
 /*----- Macros -------------------------------------------------------*/
 
@@ -112,6 +113,7 @@ typedef struct {
     uint8_t scene;        ///< 0..EOS_SCENE_COUNT-1.
     uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
     uint8_t browse_slot;  ///< 0..15 inside the page.
+    t_eos_song *chain;    ///< Song the browser chain edits, or NULL.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Occupancy, one bit per slot.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
     uint8_t sample_page;  ///< 0..3, each page is 16 sample slots.
@@ -222,11 +224,7 @@ bool eos_ui_copy_scene(t_eos_ui *ui, const t_eos_pattern *pattern);
 /** Paste the copied scene onto the selected scene. */
 bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern);
 
-/** Turn the pattern chain on or off. Only does anything in the browser. */
-bool eos_ui_chain_toggle(t_eos_ui *ui, t_eos_pattern *pattern);
 
-/** Remove every chain entry and stop chaining. */
-bool eos_ui_chain_clear(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /** Character the pad types on a name page, or 0 when there is none. */
 char eos_ui_name_char(uint8_t page, uint8_t pad);

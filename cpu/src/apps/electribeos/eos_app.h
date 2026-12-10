@@ -43,6 +43,7 @@
 
 #include "eos_patch.h"
 #include "eos_publish.h"
+#include "eos_song.h"
 #include "eos_screen.h"
 #include "eos_ui.h"
 
@@ -62,6 +63,9 @@
 
 /** The live pattern: what the panel edits and the DSP plays. */
 extern t_eos_pattern g_pattern;
+
+/** The song the browser chain edits and the transport follows. */
+extern t_eos_song g_chain_song;
 
 /** The publisher into the shared block. */
 extern t_eos_publish g_publish;
@@ -89,6 +93,9 @@ void eos_app_panel_attach(void);
 /** Paint the LEDs and display from the current state, at most every 33 ms.
  *  `now_half_ms` is the 500 us clock count, so it wraps at 2^32, not 2^31. */
 void eos_app_panel_paint(uint32_t now_half_ms);
+
+/** Advance the song chain at a step. Returns the slot to load, or -1. */
+int16_t eos_app_chain_tick(uint32_t step);
 
 /** Import the selected part's WAV into its sample slot. */
 void eos_app_sample_import(void);

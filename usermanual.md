@@ -1365,9 +1365,11 @@ A pattern owns the part sounds, the steps, the 8 scenes, the tempo, the
 swing and the sample slot numbers. It does not own the WAV files. A pattern
 copied to another card needs the samples; `CARD > COLLECT` copies them. `M22`.
 
-Today the chain is stored inside each pattern, so loading the next pattern
-replaces the chain. The target stores the chain with the project and the
-song, not with the pattern. `M16`, `R8`.
+The chain belongs to the song, so loading the next pattern keeps the running
+order. A song file (`.eossong`) writes its entries, bar counts, transpose and
+scene and reads them back; the card path and the project that collects songs
+are the next step. The target stores the chain with the song, not with the
+pattern. `M16`, `R8`.
 
 ### 11.7 Format versions
 
