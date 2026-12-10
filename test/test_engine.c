@@ -527,6 +527,11 @@ static void test_scenes(void) {
     eos_scene_select(&ctx, 0, 0);
     CHECK(eos_scene_fading(&ctx) == false);
     CHECK(eos_scene_gain(&ctx, 3) == 255);
+
+    /* The target scene's trim scales the part gain. */
+    scenes[0].trim[3] = 128;
+    CHECK(eos_scene_gain(&ctx, 3) == 128);
+    scenes[0].trim[3] = 255;
 }
 
 

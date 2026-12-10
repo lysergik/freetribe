@@ -40,6 +40,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests | — | — |
 | P2.4 | `done` | SOUND pages with graph | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_param.c`, `eos_param.h`, `eos_ui.c`, `eos_ui.h`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_actions.c`, `test/test_step.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Six pages, eight cells and a graph; every parameter has one home | — | — |
 | P2.5 | `done` | LIBRARY patterns with occupancy and safe load | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load | — | — |
+| P2.6 | `done` | Scene overlay: mute, solo, trim, scene select and fade while the transport runs | openhands | `electribeos` | `eos_ui`, `eos_panel_actions`, `electribeos.c`, tests | Pads mute, SHIFT + pad solos, LEVEL trims, bars select and the fade uses the trim | — | — |
 
 ## P1.1 evidence
 
@@ -410,6 +411,17 @@ merge. No document conflict was left open; the merge needed none.
 - Host-only. No panel packet, encoder or pad has been read on a board, and
   audio has not run while a panel edit was made. The task stays `blocked` on
   that observation.
+
+## P2.6 evidence
+
+- `SHIFT` + pad in the scene layer now toggles solo; a plain pad still mutes.
+- The last knob is the selected part's trim while the scene layer is armed,
+  and the trim is applied during the four-step fade and on live edits.
+- Scene selection by bar was already in place; the engine test now covers
+  trim scaling.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1638 logic,
+  61 queue and 188 render checks, all pass.
+- Host-only: no panel or LCD run. The Phase 1 exit gate is still open.
 
 ## Claim template
 

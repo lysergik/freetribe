@@ -190,6 +190,21 @@ void run_actions(void) {
           __LINE__);
     check(!screen.overlay, "the performance knob shows no overlay", __LINE__);
 
+    /* With the scene layer armed the last knob trims the selected part. */
+    eos_screen_init(&screen);
+    eos_ui_init(&ui);
+    ui.layer = EOS_LAYER_PERFORM;
+    ui.mute_armed = true;
+    ui.part = 2;
+    ui.scene = 1;
+    eos_panel_knob(&screen, &ui, &pattern, EOS_KNOB_COUNT - 1u, 64, &result);
+    check(result.handled && result.dirty,
+          "the scene trim is handled as a pattern edit", __LINE__);
+    check(pattern.scene[1].trim[2] == 64, "the scene trim is stored",
+          __LINE__);
+    check(screen.overlay && (strcmp(screen.overlay_title, "SCENE TRIM") == 0),
+          "the scene trim names the overlay", __LINE__);
+
     /* An empty knob cell does nothing. */
     eos_screen_init(&screen);
     eos_ui_init(&ui);

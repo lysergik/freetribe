@@ -73,6 +73,16 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
         return;
     }
 
+    /* In the scene layer the last knob is the selected part's trim. */
+    if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed &&
+        (ui->scene < EOS_SCENE_COUNT) && (index == (EOS_KNOB_COUNT - 1u))) {
+        pattern->scene[ui->scene].trim[ui->part] = value;
+        eos_screen_overlay(screen, "SCENE TRIM", value, EOS_GAIN_UNITY);
+        out->handled = true;
+        out->dirty = true;
+        return;
+    }
+
     param = eos_ui_knob_param_for(ui->part_page, index);
 
     /* The first two knobs are the performance controls while that mode is

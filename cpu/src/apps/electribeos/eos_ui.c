@@ -977,7 +977,11 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
     case EOS_LAYER_PERFORM:
 
         if (ui->mute_armed) {
-            eos_scene_toggle_mute(&pattern->scene[ui->scene], pad);
+            if (ui->shift) {
+                eos_scene_toggle_solo(&pattern->scene[ui->scene], pad);
+            } else {
+                eos_scene_toggle_mute(&pattern->scene[ui->scene], pad);
+            }
             return true;
         }
 

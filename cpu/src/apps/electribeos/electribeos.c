@@ -164,11 +164,11 @@ void app_run(void) {
                 uint8_t from =
                     eos_scene_part_audible(&g_pattern.scene[g_scene_from],
                                            part)
-                        ? EOS_GAIN_UNITY
+                        ? g_pattern.scene[g_scene_from].trim[part]
                         : 0u;
                 uint8_t to = eos_scene_part_audible(
                                  &g_pattern.scene[g_scene_index], part)
-                                 ? EOS_GAIN_UNITY
+                                 ? g_pattern.scene[g_scene_index].trim[part]
                                  : 0u;
 
                 g_gain[part] = eos_scene_mix_gain(from, to, blend);
@@ -248,6 +248,22 @@ static void _publish_all(void) {
         eos_publish_pattern(&g_publish, &g_pattern, gate_mask);
         eos_publish_mod(&g_publish, &g_pattern);
         eos_publish_params(&g_publish, &g_pattern);
+
+        /* A trim edit while the scene layer is armed must reach the DSP
+         * without waiting for the next scene change. */
+        if (!g_fade_active && g_ui.mute_armed) {
+            uint8_t part;
+
+            for (part = 0; part < EOS_PART_COUNT; part++) {
+                g_gain[part] = eos_scene_part_audible(
+                                   &g_pattern.scene[g_scene_index], part)
+                                   ? g_pattern.scene[g_scene_index].trim[part]
+                                   : 0u;
+            }
+
+            eos_publish_gain(&g_publish, g_gain);
+        }
+
         g_dirty = 0;
     }
 

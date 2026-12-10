@@ -93,6 +93,17 @@ static void test_ui(void) {
     check(!eos_scene_part_audible(&pattern.scene[ui.scene], 3),
           "part 3 muted", __LINE__);
 
+    /* SHIFT + pad solos the part, and a second press clears it. */
+    ui.shift = true;
+    check(eos_ui_pad(&ui, &pattern, 3, true), "shift pad solos", __LINE__);
+    check((pattern.scene[ui.scene].solo & (1u << 3)) != 0,
+          "part 3 is soloed", __LINE__);
+    check(!eos_scene_part_audible(&pattern.scene[ui.scene], 4),
+          "the other parts are not audible", __LINE__);
+    eos_ui_pad(&ui, &pattern, 3, true);
+    check(pattern.scene[ui.scene].solo == 0, "the solo clears", __LINE__);
+    ui.shift = false;
+
     /* PERFORM bars pick the scene, SHIFT reaches the second bank. */
     eos_ui_button(&ui, &pattern, EOS_BTN_BAR_0, true);
     check(ui.scene == 0, "bar 0 is scene 0", __LINE__);

@@ -1404,9 +1404,8 @@ The scene screen uses the home grid in section 3.3; the pad LEDs show the mutes.
 
 A muted part is dark. A soloed part is blue. The scene name is on row 1.
 
-Today the scene fade is fixed at four steps and ignores the trim. Solo
-has no control. The scene count is 8; `ELECTRIBEOS-CONTROLS.md` still says
-16. `M13`.
+The scene fade is four steps. The selected part's `LEVEL` knob sets its
+trim while the mute layer is armed. The scene count is 8.
 
 ### 12.2 Scene copy and clear
 
