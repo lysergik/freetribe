@@ -137,6 +137,7 @@ typedef struct {
     uint8_t c_osc3_mode; ///< 0 track, 1 sub, 2 fifth.
     uint8_t c_filter;  ///< Filter model.
     uint8_t c_loop;    ///< Sampler loops rather than a one shot.
+    uint8_t c_special; ///< Bit per slot: FM, noise or Karplus on that slot.
     float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
     float c_fm1;
     float c_fm_ratio1; ///< FM ratio, 0.5..8.

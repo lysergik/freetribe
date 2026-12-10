@@ -1,0 +1,350 @@
+From 4d134cafcb365201165c3199d6e17dd8374ab945 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Wed, 9 Dec 2026 16:14:46 +0000
+Subject: [PATCH] Measure the Q12 filter alone
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The filter state alone measures a 2,054,228 median at 32 voices, above
+the 1,787,853 baseline, and float instructions fall to 298,018. Keep it
+out of the main line; the branch is for target measurement.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ dsp/src/modules/electribeos/electribeos.c    |  11 +-
+ dsp/src/modules/electribeos/eos_dsp.h        |   7 +-
+ dsp/src/modules/electribeos/eos_dsp_filter.h |  35 +++---
+ dsp/src/modules/electribeos/eos_dsp_fixed.h  | 117 +++++++++++++++++++
+ dsp/src/modules/electribeos/eos_dsp_params.c |   4 +
+ dsp/src/modules/electribeos/eos_dsp_voice.c  |   7 +-
+ 6 files changed, 156 insertions(+), 25 deletions(-)
+ create mode 100644 dsp/src/modules/electribeos/eos_dsp_fixed.h
+
+diff --git a/dsp/src/modules/electribeos/electribeos.c b/dsp/src/modules/electribeos/electribeos.c
+index dfa1d51..592a090 100644
+--- a/dsp/src/modules/electribeos/electribeos.c
++++ b/dsp/src/modules/electribeos/electribeos.c
+@@ -48,6 +48,7 @@
+ #include "types.h"
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_filter.h"
+ #include "eos_dsp_osc.h"
+ #include "eos_dsp_tables.h"
+@@ -213,7 +214,6 @@ static void _render(float *left, float *right) {
+     uint8_t part;
+     float sum_l = 0.0f;
+     float sum_r = 0.0f;
+-    float fgain;
+     float pitch_scale = 1.0f;
+ 
+     memset(bus, 0, sizeof(bus));
+@@ -315,12 +315,11 @@ static void _render(float *left, float *right) {
+          * enough to run per sample per voice, so it is refreshed once per
+          * control period: 750 times a second per voice instead of 48000. */
+         if ((g_frame_count & (EOS_FILTER_EG_CHUNK - 1u)) == 0u) {
+-            voice->fgain = eos_env_filter_gain(g_part[part].cutoff_g,
+-                                               voice->famount, voice->fenv);
++            voice->fgain_q = eos_q12_from_float(
++                eos_env_filter_gain(g_part[part].cutoff_g, voice->famount,
++                                    voice->fenv));
+         }
+ 
+-        fgain = voice->fgain;
+-
+         if (voice->pstage == ENV_ATTACK) {
+             voice->penv += voice->patk;
+ 
+@@ -426,7 +425,7 @@ static void _render(float *left, float *right) {
+             voice->phase3 -= 1.0f;
+         }
+ 
+-        sample = _filter(voice, part, sample, fgain);
++        sample = _filter(voice, part, sample);
+ 
+         bus[part] += sample * voice->env * voice->gain;
+     }
+diff --git a/dsp/src/modules/electribeos/eos_dsp.h b/dsp/src/modules/electribeos/eos_dsp.h
+index b5682ea..f98810d 100644
+--- a/dsp/src/modules/electribeos/eos_dsp.h
++++ b/dsp/src/modules/electribeos/eos_dsp.h
+@@ -89,8 +89,8 @@ typedef struct {
+     float decay_step;
+     float sustain;
+     float release_step;
+-    float low;
+-    float band;
++    int16_t low;          ///< Q12 filter state.
++    int16_t band;         ///< Q12 filter state.
+     t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
+     uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
+     float karplus[EOS_KARPLUS_TAPS];
+@@ -109,7 +109,7 @@ typedef struct {
+     float fsus;
+     float frel;
+     float famount;    ///< -1..1 from FILTER_EG_AMOUNT.
+-    float fgain;      ///< Filter coefficient after the envelope.
++    int16_t fgain_q;  ///< Q12 filter coefficient after the envelope.
+     uint8_t fstage;
+     float penv;       ///< Pitch envelope, 0..1.
+     float patk;
+@@ -123,6 +123,7 @@ typedef struct {
+     uint16_t param[EOS_PART_PARAM_COUNT];
+     float cutoff_g;
+     float cutoff_damp;
++    int16_t cutoff_damp_q; ///< The same damping in Q12.
+     float amp;
+     uint8_t last_note; ///< Note the part played last, for SLIDE.
+     uint8_t have_last;
+diff --git a/dsp/src/modules/electribeos/eos_dsp_filter.h b/dsp/src/modules/electribeos/eos_dsp_filter.h
+index 62488ff..d290c9a 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_filter.h
++++ b/dsp/src/modules/electribeos/eos_dsp_filter.h
+@@ -35,42 +35,51 @@
+ /*----- Includes -----------------------------------------------------*/
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_sat.h"
+ 
+ /*----- Static function implementations ------------------------------*/
+ 
+-static float _filter(t_voice *voice, uint8_t part, float input, float g) {
++static float _filter(t_voice *voice, uint8_t part, float input) {
+ 
+-    float damp = g_part[part].cutoff_damp;
+-    float high;
++    int32_t in = eos_q12_from_float(input);
++    int32_t low = voice->low;
++    int32_t band = voice->band;
++    int32_t g = voice->fgain_q;
++    int32_t damp = g_part[part].cutoff_damp_q;
++    int32_t high;
+ 
+-    voice->low += g * voice->band;
+-    high = input - voice->low - (damp * voice->band);
+-    voice->band += g * high;
++    low += eos_q12_mul(g, band);
++    high = eos_q12_sat16(in - low - eos_q12_mul(damp, band));
++    band += eos_q12_mul(g, high);
++
++    voice->low = eos_q12_sat16(low);
++    voice->band = eos_q12_sat16(band);
+ 
+     switch (g_part[part].c_filter) {
+ 
+     case EOS_FILTER_HP:
+-        return high;
++        return eos_q12_to_float(eos_q12_sat16(high));
+ 
+     case EOS_FILTER_BP:
+-        return voice->band;
++        return eos_q12_to_float(voice->band);
+ 
+     case EOS_FILTER_NOTCH:
+-        return high + voice->low;
++        return eos_q12_to_float(eos_q12_sat16(high + voice->low));
+ 
+     case EOS_FILTER_LADDER:
+-        return eos_ladder_sat(voice->low * 1.5f);
++        return eos_ladder_sat(eos_q12_to_float(voice->low) * 1.5f);
+ 
+     case EOS_FILTER_ACID:
+-        return voice->low + (voice->band * 0.3f);
++        return eos_q12_to_float(
++            eos_q12_sat16(voice->low + eos_q12_mul(1229, voice->band)));
+ 
+     case EOS_FILTER_COMB:
+-        return input - voice->band;
++        return eos_q12_to_float(eos_q12_sat16(in - voice->band));
+ 
+     case EOS_FILTER_LP:
+     default:
+-        return voice->low;
++        return eos_q12_to_float(voice->low);
+     }
+ }
+ 
+diff --git a/dsp/src/modules/electribeos/eos_dsp_fixed.h b/dsp/src/modules/electribeos/eos_dsp_fixed.h
+new file mode 100644
+index 0000000..5d4dd6c
+--- /dev/null
++++ b/dsp/src/modules/electribeos/eos_dsp_fixed.h
+@@ -0,0 +1,117 @@
++/*----------------------------------------------------------------------
++
++                     This file is part of ElectribeOS
++
++                    A clean-room Electribe 2 firmware.
++
++  ElectribeOS is free software: you can redistribute it and/or modify it
++ under the terms of the GNU Affero General Public License as published by
++   the Free Software Foundation, either version 3 of the License, or
++                  (at your option) any later version.
++
++        ElectribeOS is distributed in the hope that it will be useful,
++       but WITHOUT ANY WARRANTY; without even the implied warranty of
++        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++          See the GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++ along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++----------------------------------------------------------------------*/
++
++/**
++ * @file    eos_dsp_fixed.h
++ *
++ * @brief   The fixed point forms the envelopes and filter use.
++ *
++ * The DSP has no FPU, so the per voice stages keep their state as integers
++ * and convert once at the edges: Q31 for the 0..1 envelopes, Q12 for the
++ * filter state and coefficients.
++ */
++
++#ifndef EOS_DSP_FIXED_H
++#define EOS_DSP_FIXED_H
++
++/*----- Includes -----------------------------------------------------*/
++
++#include <stdint.h>
++
++/*----- Macros -------------------------------------------------------*/
++
++/** 1.0 in Q31. */
++#define EOS_Q31_ONE 2147483647
++
++/** 1.0 in Q12, and the range of the 16 bit filter state. */
++#define EOS_Q12_ONE 4096
++#define EOS_Q12_MAX 32767
++#define EOS_Q12_MIN (-32768)
++
++/*----- Functions ----------------------------------------------------*/
++
++/** Clamp a Q12 value to the range a signed 16 bit sample can hold. */
++static inline int16_t eos_q12_sat16(int32_t value) {
++
++    if (value > EOS_Q12_MAX) {
++        return EOS_Q12_MAX;
++    }
++
++    if (value < EOS_Q12_MIN) {
++        return EOS_Q12_MIN;
++    }
++
++    return (int16_t)value;
++}
++
++/** Convert a float to Q12, rounded and clamped. */
++static inline int16_t eos_q12_from_float(float value) {
++
++    float scaled = value * (float)EOS_Q12_ONE;
++
++    if (scaled >= (float)EOS_Q12_MAX) {
++        return EOS_Q12_MAX;
++    }
++
++    if (scaled <= (float)EOS_Q12_MIN) {
++        return EOS_Q12_MIN;
++    }
++
++    return (int16_t)((scaled >= 0.0f) ? (scaled + 0.5f) : (scaled - 0.5f));
++}
++
++/** Convert a Q12 value to a float. */
++static inline float eos_q12_to_float(int16_t value) {
++
++    return (float)value * (1.0f / (float)EOS_Q12_ONE);
++}
++
++/** Multiply two Q12 values with rounding to the nearest LSB. */
++static inline int32_t eos_q12_mul(int32_t a, int32_t b) {
++
++    return (a * b + (EOS_Q12_ONE / 2)) >> 12;
++}
++
++/** Convert a float to Q31, rounded and clamped. */
++static inline int32_t eos_q31_from_float(float value) {
++
++    float scaled = value * 2147483648.0f;
++
++    if (scaled >= (float)EOS_Q31_ONE) {
++        return EOS_Q31_ONE;
++    }
++
++    if (scaled <= -2147483648.0f) {
++        return -2147483647 - 1;
++    }
++
++    return (int32_t)((scaled >= 0.0f) ? (scaled + 0.5f) : (scaled - 0.5f));
++}
++
++/** Convert a Q31 value to a float. */
++static inline float eos_q31_to_float(int32_t value) {
++
++    return (float)value * (1.0f / 2147483648.0f);
++}
++
++/*----- End of file --------------------------------------------------*/
++
++#endif /* EOS_DSP_FIXED_H */
+diff --git a/dsp/src/modules/electribeos/eos_dsp_params.c b/dsp/src/modules/electribeos/eos_dsp_params.c
+index e0dc560..dc8e79f 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_params.c
++++ b/dsp/src/modules/electribeos/eos_dsp_params.c
+@@ -34,6 +34,7 @@
+ #include <stdint.h>
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_tables.h"
+ #include "eos_fx_engine.h"
+ 
+@@ -85,6 +86,9 @@ void eos_dsp_apply_cutoff(uint8_t part, int32_t cutoff) {
+     if (g_part[part].cutoff_damp < 0.05f) {
+         g_part[part].cutoff_damp = 0.05f;
+     }
++
++    g_part[part].cutoff_damp_q =
++        eos_q12_from_float(g_part[part].cutoff_damp);
+ }
+ 
+ void eos_dsp_update_coefficients(uint8_t part) {
+diff --git a/dsp/src/modules/electribeos/eos_dsp_voice.c b/dsp/src/modules/electribeos/eos_dsp_voice.c
+index c824425..84c3b24 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_voice.c
++++ b/dsp/src/modules/electribeos/eos_dsp_voice.c
+@@ -36,6 +36,7 @@
+ #include <string.h>
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_tables.h"
+ #include "eos_glide.h"
+ #include "eos_mod.h"
+@@ -261,8 +262,8 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+     voice->age = ++g_voice_age;
+     voice->gate_frames = gate_frames;
+     voice->env = 0.0f;
+-    voice->low = 0.0f;
+-    voice->band = 0.0f;
++    voice->low = 0;
++    voice->band = 0;
+     voice->karplus_pos = 0;
+     voice->gain = (float)vel / 127.0f;
+ 
+@@ -331,7 +332,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+ 
+         voice->fenv = 0.0f;
+         voice->fstage = ENV_ATTACK;
+-        voice->fgain = g_part[part].cutoff_g;
++        voice->fgain_q = eos_q12_from_float(g_part[part].cutoff_g);
+         voice->fsus = eos_dsp_param_norm(part, EOS_P_FILTER_SUSTAIN);
+         voice->fatk = 1.0f / ((fatk_ms / 1000.0f) * sr);
+         voice->fdec = (1.0f - voice->fsus) /
+-- 
+2.47.3
+

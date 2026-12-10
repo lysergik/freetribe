@@ -1,8 +1,21 @@
-# TODO
+# TODO — detailed engineering ledger
 
-In the order they should be done. Each item says why it is here and what
-makes it done; a number without a measurement behind it does not belong in
-this file.
+Status: historical detail and defect archive
+Owner: integrator
+Last reviewed: 2026-12-09
+
+This file is not the order of work. The only order is
+[`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
+[`docs/TASKS.md`](docs/TASKS.md); the evidence ledger is
+[`docs/STATUS.md`](docs/STATUS.md).
+
+The numbered items, `M` register and `R` register below are kept because they
+contain useful engineering detail and acceptance notes. They are historical
+labels, not a second roadmap. Do not add a new order here, and do not copy a
+status claim from here into another document.
+
+Each item says why it existed and what made it done; a number without a
+measurement behind it does not belong in this file.
 
 ## P0 gates
 
@@ -31,8 +44,8 @@ evidence, because nothing in this repository has run on an Electribe 2.
 - [ ] A full 128 by 64 frame renders in under 16 ms and a full dirty frame
       flushes in under 32 ms.
 
-The ordered list below is the engineering work; the gates above are what a
-release depends on.
+The ordered list below is the historical engineering record. The current
+order and the release gates are in `docs/ROADMAP.md`.
 
 ## Voice budget
 
@@ -152,8 +165,9 @@ operations, so at 5 cycles per float operation the break-even is about
 both the host count and the float count. The combined variant is not a
 candidate. The closed filter RMS moved to 0.00116 against the 0.00379 test
 bound, so the response is not identical. Item 4 is blocked on a target
-measurement of `experiment/item4-filter`; `experiment/item4-envelope` and
-`experiment/item4-fixed` are kept for reference.
+measurement of the archived Q12 filter patch. The Q31 envelope and combined
+experiments are archived as rejected evidence; all three experiment branches
+have been deleted.
 
 ## 5. Table the last control rate library calls — done
 
@@ -506,8 +520,8 @@ stack walk, held keys, the modal dialog and clearing a dialog stack.
 `test_actions.c` adds 105 checks for the real panel routes: the part, master,
 lock, step-detail and performance knob paths, the three encoders and their
 exact overlays, every save and load result, and every sample import result.
-The host suite is 1447 checks (1055 + 392), the render checks are still 168,
-and the full suite passes.
+The host suite has grown since this note; the current counts are in
+`docs/STATUS.md`. The render suite is separate.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
@@ -623,6 +637,17 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   1,889,355 (1,889,287..1,889,478), 125,898 above it, about 3,930 a
   voice. `bench_dsp` gained `BENCH_OSC=noise` and `BENCH_OSC=karplus` for
   those rows. No target code ran.
+
+  **Ported 2026-12-09.** The common/special split from the freebuff
+  experiment is on the integration branch: analog, wavetable and phase
+  distortion stay in an inlined `_osc_common`, while FM, noise and Karplus
+  take `_osc_special`, selected by a cached `c_special` mask. The host suite
+  passes 1519 logic checks, 61 queue checks and 188 render checks, plus ASan,
+  UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
+  same host, moved from a 148,845 ns/block median before the split to
+  139,372 ns/block after, about 6.4% lower. The instruction count was not
+  re-recorded: `icount` stopped after 800 instructions on this host, so the
+  1,763,457 figure above is pre-port. No target code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only

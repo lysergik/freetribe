@@ -1,8 +1,17 @@
-# ElectribeOS audit and suggested changes
+# ElectribeOS code audit — 2026-12-09
+
+Status: archived audit; not current status or order
+Owner: code audit
+Last reviewed: 2026-12-09
 
 Audit date: 2026-12-09
 Repository: `/workspace/project/freetribe`
 Scope: architecture, shared-memory ABI, DSP render path, CPU/DSP boot and command path, sequencer, parameter locks, samples, storage, patch format, panel/UI, tests and build.
+
+This audit is kept as history. Current status is in
+[`docs/STATUS.md`](../STATUS.md); the order is
+[`docs/ROADMAP.md`](../ROADMAP.md). Line numbers are from the audited tree and
+will drift.
 
 This started as a suggestion document; the implementation status at the end records what has since changed. Line numbers are from the audited tree and will drift as code moves; the named functions and symbols are the durable references.
 

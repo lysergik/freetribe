@@ -13,6 +13,28 @@ kernel underneath comes from [freetribe](https://github.com/vanasoft23/freetribe
 (hardware bring-up, HostDMA, shared memory IPC, FatFS, USB), and everything
 above it - the pattern engine, sound engine, editor and file formats - is new.
 
+## Start here
+
+The repository has several audiences. Read the document that owns your
+question, not all of them:
+
+| Question | Document |
+| --- | --- |
+| Why does this instrument exist, and what is it not? | [docs/PRODUCT.md](docs/PRODUCT.md) |
+| How should the screen and controls behave? | [docs/UI.md](docs/UI.md) |
+| What is proven, and what is only host-tested? | [docs/STATUS.md](docs/STATUS.md) |
+| What order should work be done in? | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Who is working on what? | [docs/TASKS.md](docs/TASKS.md) |
+| How do several agents work without collisions? | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
+| What does every physical control do? | [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) |
+| How is the system built and measured? | [ELECTRIBEOS.md](ELECTRIBEOS.md) |
+| What is the player-facing manual? | [usermanual.md](usermanual.md) |
+
+`main` is the legacy upstream branch. `electribeos` is the integration branch;
+feature branches start from it and pull requests target it. The two histories
+are unrelated, so a pull request from `electribeos` to `main` is rejected by
+GitHub until a history bridge is deliberately made.
+
 ## What it does
 
 | | |
@@ -104,8 +126,8 @@ kernel carries the DSP image inside it.
 **Host tests** need nothing but a C compiler:
 
 ```sh
-make -C test            # 1519 checks: sequencer, editor, formats, storage, screen, queue
-make -C test dsp        # 188 checks: the sound engine, rendered on the host
+make -C test            # host logic: sequencer, editor, formats, storage, screen, queue
+make -C test dsp        # rendered DSP suite: the sound engine on the host
 make -C test sanitize   # all three suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
 make -C test bench      # time a 128 frame block at a chosen load
@@ -124,60 +146,43 @@ plucked string to a hundredth of a sample. Everything runs on every push.
 
 ## Documentation
 
-* [ELECTRIBEOS.md](ELECTRIBEOS.md) - architecture, pattern and file formats, test
-  coverage, progress and every bug the tests have caught
-* [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) - the full control map:
-  every knob, button and layer, and the order they are laid out in
-* [usermanual.md](usermanual.md) - the product manual: the visual UI grammar,
-  every screen and input, patterns, songs and projects, the sound engine,
-  samples, MIDI parameters and the workflows
-* [TODO.md](TODO.md) - release gates and ordered work
-* [AGENTS.md](AGENTS.md) - the rules and commands for working on the code,
-  human or otherwise
-* [SKILLS.md](SKILLS.md) - recipes for the changes that come up often
+The full map is [docs/README.md](docs/README.md). The short version:
+
+| Document | Role |
+| --- | --- |
+| [docs/PRODUCT.md](docs/PRODUCT.md) | Why the instrument exists, its pillars and non-goals |
+| [docs/UI.md](docs/UI.md) | The screen-first interaction design and UI acceptance |
+| [docs/STATUS.md](docs/STATUS.md) | What is proven, what is host-only, what is unverified |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | The only order of work and the release gates |
+| [docs/TASKS.md](docs/TASKS.md) | Active task claims and file ownership |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | How several agents work without collisions |
+| [ELECTRIBEOS.md](ELECTRIBEOS.md) | Architecture, memory map, file formats and cost model |
+| [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) | The physical control contract |
+| [usermanual.md](usermanual.md) | The player-facing target manual |
+| [TODO.md](TODO.md) | Detailed historical engineering ledger |
+| [AGENTS.md](AGENTS.md) | The short operating rules and build commands |
+| [SKILLS.md](SKILLS.md) | Repeatable recipes |
 
 ## Status
 
-The portable implementation and host render suites are substantial and useful,
-but they do not establish target readiness. The ARM kernel and the DSP now
-cross-link. Nothing has booted on an Electribe 2 yet.
+The host suites are substantial: portable sequencing, storage, file formats,
+the screen shell and the DSP render path are covered, and the target sources
+are syntax-checked. The ARM kernel and the DSP cross-link. **Nothing has
+booted or run on an Electribe 2.**
 
-Verified today:
+That distinction is the whole status. [docs/STATUS.md](docs/STATUS.md) is the
+only evidence ledger; it records each area as `SPEC`, `BUILT-HOST`, `WIRED`,
+`TARGET-VERIFIED`, `BLOCKED` or `DEFERRED`. A host test is not a hardware
+test, and a green suite is not a release claim.
 
-- Host sequencing, editor, format, storage, and shared-layout checks.
-- DSP algorithm and rendered-output checks on the host compiler.
-- ASan/UBSan host coverage and target-source syntax checks.
-- Instruction-count and host timing estimates for selected DSP patches.
-- The kernel task plane, storage layer and DSP channel parse against stub
-  headers built from the real `FreeRTOSConfig.h`.
-- The ARM kernel and the DSP cross-link with Debian's `arm-none-eabi-gcc`
-  12.2.1 and Analog Devices' `bfin-elf-gcc` 2014R1: `kernel.bin` 1,094,181
-  bytes, `dsp.elf` 163,119 bytes, `boot.ldr` 44,932 bytes. That run used the
-  Debian packages unpacked on a host; the Dockerfile itself has not been
-  built here.
+The voice budget is 32 slots but about 14 voices at the current assumptions.
+Do not describe 32 voices as a shipping capability. The 400 MHz clock and the
+one-instruction-per-cycle model are still assumptions; the measurements in
+[ELECTRIBEOS.md](ELECTRIBEOS.md) are host proxies until a board reports its
+own cycle count.
 
-Not verified today:
-
-- Flashing, boot and any behaviour on the device; the Dockerfile itself.
-- BF527 clock, cycle cost, cache behavior, codec timing, or audio overrun margin.
-- Shared-memory cache/coherency behavior between both processors.
-- SD-card save/load/power-cycle/WAV-import behavior on hardware.
-- Panel encoders and hardware-specific control mappings.
-- USB/MIDI end-to-end behavior.
-- ARM stack and heap high-water marks.
-
-Host instruction counts remain an estimate of embedded cost, not an embedded
-measurement. The 400 MHz clock, one-instruction-per-cycle model, float-cycle
-cost, 32-voice capacity, and worst-case patch voice counts are assumptions until
-replaced with BF527 cycle-counter measurements taken at 48 kHz.
-
-The ladder-and-sampler benchmark is reported at roughly 2.00 million host
-instructions for 128 frames; the measured host patch costs and assumptions are
-documented in [ELECTRIBEOS.md](ELECTRIBEOS.md). Do not translate those numbers
-into a hardware voice count or release claim.
-
-No release date or firmware-ready claim is supported until the P0 gates in
-[TODO.md](TODO.md) have recorded hardware evidence.
+No release date or firmware-ready claim is supported until the gates in
+[docs/ROADMAP.md](docs/ROADMAP.md) have hardware evidence.
 
 ## Licence
 

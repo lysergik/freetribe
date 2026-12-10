@@ -1,0 +1,369 @@
+From 4473cb949bb66825467f42897795e75a31ced0c3 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Wed, 9 Dec 2026 19:26:28 +0000
+Subject: [PATCH] Recover the oscillator cost by splitting the common path
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The special models made every oscillator call keep more values live, which
+cost 107 thousand instructions a block. A small inlined common path and a
+separate special-model path put the default patch back at the baseline with
+all five controls still working.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ ELECTRIBEOS.md                               | 16 ++--
+ TODO.md                                      | 20 ++---
+ dsp/src/modules/electribeos/electribeos.c    | 46 +++++++----
+ dsp/src/modules/electribeos/eos_dsp.h        |  8 +-
+ dsp/src/modules/electribeos/eos_dsp_osc.h    | 82 +++++++++++++-------
+ dsp/src/modules/electribeos/eos_dsp_params.c | 37 +++++++--
+ 6 files changed, 138 insertions(+), 71 deletions(-)
+
+diff --git a/ELECTRIBEOS.md b/ELECTRIBEOS.md
+index 1cc5023..71bab8d 100644
+--- a/ELECTRIBEOS.md
++++ b/ELECTRIBEOS.md
+@@ -479,17 +479,15 @@ after it rather than with the loop's first frame.
+ ### Does it fit
+ 
+ With the two assumptions above a frame is 8,333 cycles and a 128 frame block
+-is 1.07 million cycles. The default patch asks for 1.89 million
+-instructions at 32 voices, so it is 1.8 times over budget, and the ladder and
+-sampler patch asks for 2.09 million, which is 2.0 times. Both are before the
+-floating point: 16.8% of the default block is float on a core with no FPU,
++is 1.07 million cycles. The default patch asks for 1.79 million
++instructions at 32 voices, so it is 1.7 times over budget, and the ladder and
++sampler patch asks for 1.91 million, which is 1.8 times. Both are before the
++floating point: 17.8% of the default block is float on a core with no FPU,
+ where each one is several cycles of library code rather than one.
+ 
+-At 14 voices, the planning cap, the default patch is 1,049,836 instructions
+-and fits the block with about 20 thousand to spare. The ladder and sampler
+-patch is 1,136,175 and does not, as it did not before the oscillator controls
+-(1,085,139 at the same count). Fourteen is the number to plan against, and
+-the next thing that moves
++At 14 voices, the planning cap, the default patch is 1,002,782 instructions
++and the ladder and sampler patch is 1,056,900; both fit the block. Fourteen
++is the number to plan against, and the next thing that moves
+ it is the fixed point envelopes rather than either of the two costs that
+ used to dominate a patch. That model flatters the engine, because it prices a float
+ multiply the same as an integer one: at even five cycles a float operation
+diff --git a/TODO.md b/TODO.md
+index 8612243..bc02863 100644
+--- a/TODO.md
++++ b/TODO.md
+@@ -622,15 +622,17 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
+   three modes, the noise colour, Karplus pitch and detune, and the Karplus
+   slide. All 197 render checks and all 1508 host checks pass.
+ 
+-  The cost rose and is recorded: the default patch is 1,894,602
+-  instructions at 32 voices against 1,787,803 before, and 1,049,836 at 14
+-  voices against 1,000,490. The ladder and sampler patch is 2,088,030 at 32
+-  and 1,136,175 at 14, against 1,085,139 at 14 before. The default patch
+-  still fits the 1.07 million cycle block at the 14 voice planning cap, by
+-  about 20 thousand instructions; the ladder and sampler patch was already
+-  over the block at that cap before this change. The increase is in the
+-  render loop, not in a new per sample library call. Nothing here has run
+-  on target, and no cross toolchain is on this machine.
++  The cost was recovered: the default patch is 1,787,707 instructions at 32
++  voices against 1,787,803 before, and 1,002,782 at 14 voices against
++  1,000,490. The ladder and sampler patch is 1,907,193 at 32 and 1,056,900
++  at 14, against 1,085,139 at 14 before. Both patches fit the 1.07 million
++  cycle block at the 14 voice planning cap. The first cut of this item cost
++  1,894,602 at 32 voices because the extra arguments and the larger
++  oscillator frame made the render loop keep more values across each call.
++  Splitting the analog, wavetable and phase distortion shapes from FM, noise
++  and Karplus, and inlining the common shape call, is what took the cost
++  back. Nothing here has run on target, and no cross toolchain is on this
++  machine.
+ 
+ - [ ] **M7 Filter models.** All seven models are output variants of one
+   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
+diff --git a/dsp/src/modules/electribeos/electribeos.c b/dsp/src/modules/electribeos/electribeos.c
+index 21e5d27..299eb54 100644
+--- a/dsp/src/modules/electribeos/electribeos.c
++++ b/dsp/src/modules/electribeos/electribeos.c
+@@ -278,22 +278,40 @@ static void _render(float *left, float *right) {
+         /* The FM ratio scales the modulator phase before the call, and the
+          * noise colour is one coefficient per part: neither adds a
+          * parameter to a call made three times per voice per frame. */
+-        sample += _osc(type1, voice->phase1, g_part[part].c_shape1,
+-                       voice->phase2, g_part[part].c_fm1,
+-                       g_part[part].c_ratio1, g_part[part].c_noise1,
+-                       voice, part) *
+-                  g_part[part].c_level1;
+-
+-        sample += _osc(type2, voice->phase2, g_part[part].c_shape2,
+-                       voice->phase1, g_part[part].c_fm2,
+-                       g_part[part].c_ratio2, g_part[part].c_noise2,
+-                       voice, part) *
+-                  g_part[part].c_level2;
++        /* The common shapes take a phase and a shape; the special models
++         * take the extra state they need. A part on an analog oscillator
++         * stays on the short call. */
++        if ((g_part[part].c_special & 0x01u) != 0u) {
++            sample += _osc_special(type1, voice->phase1,
++                                   g_part[part].c_shape1, voice->phase2,
++                                   g_part[part].c_fm1, 0, voice, part) *
++                      g_part[part].c_level1;
++        } else {
++            sample += _osc_common(type1, voice->phase1,
++                                  g_part[part].c_shape1) *
++                      g_part[part].c_level1;
++        }
++
++        if ((g_part[part].c_special & 0x02u) != 0u) {
++            sample += _osc_special(type2, voice->phase2,
++                                   g_part[part].c_shape2, voice->phase1,
++                                   g_part[part].c_fm2, 1, voice, part) *
++                      g_part[part].c_level2;
++        } else {
++            sample += _osc_common(type2, voice->phase2,
++                                  g_part[part].c_shape2) *
++                      g_part[part].c_level2;
++        }
+ 
+         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
+-        sample += _osc(type3, voice->phase3, 0.5f, voice->phase1, 0.0f,
+-                       1.0f, g_part[part].c_noise3, voice, part) *
+-                  g_part[part].c_level3;
++        if ((g_part[part].c_special & 0x04u) != 0u) {
++            sample += _osc_special(type3, voice->phase3, 0.5f,
++                                   voice->phase1, 0.0f, 2, voice, part) *
++                      g_part[part].c_level3;
++        } else {
++            sample += _osc_common(type3, voice->phase3, 0.5f) *
++                      g_part[part].c_level3;
++        }
+ 
+         /* The glide factor starts at the previous note's ratio: below 1 for
+          * a slide up, above 1 for a slide down, so it has to walk towards 1
+diff --git a/dsp/src/modules/electribeos/eos_dsp.h b/dsp/src/modules/electribeos/eos_dsp.h
+index 8788427..895aae6 100644
+--- a/dsp/src/modules/electribeos/eos_dsp.h
++++ b/dsp/src/modules/electribeos/eos_dsp.h
+@@ -138,6 +138,7 @@ typedef struct {
+     uint8_t c_osc3;    ///< Oscillator 3 type.
+     uint8_t c_filter;  ///< Filter model.
+     uint8_t c_loop;    ///< Sampler loops rather than a one shot.
++    uint8_t c_special; ///< Bit per slot: FM, noise or Karplus on that slot.
+     float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
+     float c_fm1;
+     float c_level1;
+@@ -146,11 +147,8 @@ typedef struct {
+     float c_level2;
+     float c_level3;
+     float c_pan;
+-    float c_ratio1;   ///< FM ratio for oscillator 1, 1.0 at the centre.
+-    float c_ratio2;   ///< FM ratio for oscillator 2.
+-    float c_noise1;   ///< Noise colour coefficient per oscillator slot.
+-    float c_noise2;
+-    float c_noise3;
++    float c_ratio[3]; ///< FM ratio per slot, 1.0 at the centre.
++    float c_noise[3]; ///< Noise colour coefficient per slot.
+ } t_part;
+ 
+ /*----- Extern variable definitions ----------------------------------*/
+diff --git a/dsp/src/modules/electribeos/eos_dsp_osc.h b/dsp/src/modules/electribeos/eos_dsp_osc.h
+index 46f079f..aad32f6 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_osc.h
++++ b/dsp/src/modules/electribeos/eos_dsp_osc.h
+@@ -24,9 +24,14 @@
+  *
+  * @brief   The per-sample oscillator shapes, compiled into the render unit.
+  *
+- * `_osc` runs once per oscillator per voice per frame, so it is kept in the
+- * same translation unit as the render loop. The table and its setup are in
+- * `eos_dsp_osc.c`; this header only holds the shapes and the Karplus read.
++ * `_osc_common` and `_osc_special` run once per oscillator per voice per
++ * frame, so they stay in the same translation unit as the render loop. The
++ * analog, wavetable and phase distortion shapes are the common path; FM,
++ * noise and Karplus need extra state and live in their own function, so the
++ * common path does not keep their registers live.
++ *
++ * The table and its setup are in `eos_dsp_osc.c`; this header holds the
++ * shapes and the Karplus read.
+  */
+ 
+ #ifndef EOS_DSP_OSC_H
+@@ -77,9 +82,15 @@ static float _sine(float cycles) {
+     return g_sine[index] + ((g_sine[index + 1u] - g_sine[index]) * frac);
+ }
+ 
+-static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+-                  float fm_depth, float fm_ratio, float noise_coef,
+-                  t_voice *voice, uint8_t part) {
++/**
++ * @brief   The shapes that need nothing but a phase and a shape control.
++ *
++ * FM, noise and Karplus are in `_osc_special`; this function stays small so
++ * a part on an analog or wavetable oscillator pays as little as it did
++ * before the special models grew their controls.
++ */
++static inline __attribute__((always_inline)) float
++_osc_common(uint8_t type, float phase, float shape) {
+ 
+     float value = 0.0f;
+     float sine;
+@@ -105,13 +116,6 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+                 (_sine(3.0f * phase) * shape);
+         break;
+ 
+-    case EOS_OSC_FM:
+-        /* The phase offset is in cycles, so the radians of a classic FM
+-         * index are divided by two pi rather than multiplied back. */
+-        value = _sine(phase + ((fm_depth * _sine(fm_phase * fm_ratio)) *
+-                              0.15915494f));
+-        break;
+-
+     case EOS_OSC_PHASE_DIST:
+         /* The phase is bent inside each cycle, so the note keeps its pitch
+          * and the waveform gets sharper. Scaling the phase by a factor, as
+@@ -120,6 +124,38 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+         value = _sine(phase + (0.9f * shape * phase * (1.0f - phase)));
+         break;
+ 
++    case EOS_OSC_SAMPLE:
++        /* Played once per frame from the render loop, so the position
++         * advances once. */
++    default:
++        value = 0.0f;
++        break;
++    }
++
++    return value;
++}
++
++/**
++ * @brief   FM, noise and Karplus, which keep state or take a ratio.
++ *
++ * `slot` picks the cached FM ratio and noise colour; the part holds them.
++ */
++static float _osc_special(uint8_t type, float phase, float shape,
++                          float fm_phase, float fm_depth, uint8_t slot,
++                          t_voice *voice, uint8_t part) {
++
++    float value = 0.0f;
++
++    switch (type) {
++
++    case EOS_OSC_FM:
++        /* The phase offset is in cycles, so the radians of a classic FM
++         * index are divided by two pi rather than multiplied back. */
++        value = _sine(phase + ((fm_depth *
++                                _sine(fm_phase * g_part[part].c_ratio[slot])) *
++                               0.15915494f));
++        break;
++
+     case EOS_OSC_NOISE:
+         /* xorshift32, advanced once per call: a real white source with no DC
+          * offset. The old generator shifted the frame counter instead of
+@@ -130,20 +166,18 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+         voice->noise ^= voice->noise << 5;
+ 
+         value = ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
+-        voice->noise_lp += noise_coef * (value - voice->noise_lp);
++        voice->noise_lp +=
++            g_part[part].c_noise[slot] * (value - voice->noise_lp);
+         value = voice->noise_lp;
+         break;
+ 
+-    case EOS_OSC_SAMPLE:
+-        /* Played once per frame from the render loop, so the position
+-         * advances once. */
+-        value = 0.0f;
+-        break;
+-
+     case EOS_OSC_KARPLUS: {
+ 
+         uint16_t len;
+         uint16_t pos = voice->karplus_pos;
++        float frac;
++        float first;
++        float second;
+ 
+         /* A glide walks the loop length, which moves the pitch, and stops on
+          * the target. It only moves while a slide is sounding. */
+@@ -165,11 +199,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+         }
+ 
+         len = voice->karplus_len;
+-        float frac = voice->karplus_frac;
+-        float first;
+-        float second;
+-
+-        (void)part;
++        frac = voice->karplus_frac;
+ 
+         /* Karplus-Strong: averaging two neighbouring taps damps the top of
+          * the string as the wave travels, so the pluck darkens and settles
+@@ -208,7 +238,7 @@ static float _osc(uint8_t type, float phase, float shape, float fm_phase,
+         break;
+     }
+ 
+-    (void)part;
++    (void)shape;
+ 
+     return value;
+ }
+diff --git a/dsp/src/modules/electribeos/eos_dsp_params.c b/dsp/src/modules/electribeos/eos_dsp_params.c
+index a806251..a936194 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_params.c
++++ b/dsp/src/modules/electribeos/eos_dsp_params.c
+@@ -167,6 +167,26 @@ void eos_dsp_cache_part(uint8_t part) {
+     p->c_filter = (uint8_t)p->param[EOS_P_FILTER_TYPE];
+     p->c_loop = (uint8_t)((p->param[EOS_P_SAMPLE_LOOP] != 0u) ? 1u : 0u);
+ 
++    p->c_special = 0;
++
++    if ((p->param[EOS_P_OSC1_TYPE] == EOS_OSC_FM) ||
++        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_NOISE) ||
++        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_KARPLUS)) {
++        p->c_special |= 0x01u;
++    }
++
++    if ((p->param[EOS_P_OSC2_TYPE] == EOS_OSC_FM) ||
++        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_NOISE) ||
++        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_KARPLUS)) {
++        p->c_special |= 0x02u;
++    }
++
++    if ((p->param[EOS_P_OSC3_TYPE] == EOS_OSC_FM) ||
++        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_NOISE) ||
++        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_KARPLUS)) {
++        p->c_special |= 0x04u;
++    }
++
+     p->c_shape1 = (float)p->param[EOS_P_OSC1_SHAPE] / (float)EOS_PARAM_MAX;
+     p->c_fm1 = (float)p->param[EOS_P_OSC1_FM_DEPTH] / (float)EOS_PARAM_MAX;
+     p->c_level1 = (float)p->param[EOS_P_OSC1_LEVEL] / (float)EOS_PARAM_MAX;
+@@ -176,14 +196,15 @@ void eos_dsp_cache_part(uint8_t part) {
+     p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
+     p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
+ 
+-    p->c_ratio1 = _fm_ratio(p->param[EOS_P_OSC1_FM_RATIO]);
+-    p->c_ratio2 = _fm_ratio(p->param[EOS_P_OSC2_FM_RATIO]);
+-    p->c_noise1 = _noise_coef(p->param[EOS_P_OSC1_SHAPE],
+-                              p->param[EOS_P_OSC1_PITCH]);
+-    p->c_noise2 = _noise_coef(p->param[EOS_P_OSC2_SHAPE],
+-                              p->param[EOS_P_OSC2_PITCH]);
+-    p->c_noise3 = _noise_coef((uint16_t)(EOS_PARAM_MAX / 2),
+-                              p->param[EOS_P_OSC3_PITCH]);
++    p->c_ratio[0] = _fm_ratio(p->param[EOS_P_OSC1_FM_RATIO]);
++    p->c_ratio[1] = _fm_ratio(p->param[EOS_P_OSC2_FM_RATIO]);
++    p->c_ratio[2] = 1.0f;
++    p->c_noise[0] = _noise_coef(p->param[EOS_P_OSC1_SHAPE],
++                                p->param[EOS_P_OSC1_PITCH]);
++    p->c_noise[1] = _noise_coef(p->param[EOS_P_OSC2_SHAPE],
++                                p->param[EOS_P_OSC2_PITCH]);
++    p->c_noise[2] = _noise_coef((uint16_t)(EOS_PARAM_MAX / 2),
++                                p->param[EOS_P_OSC3_PITCH]);
+ }
+ 
+ float eos_dsp_param_norm(uint8_t part, uint16_t index) {
+-- 
+2.47.3
+
