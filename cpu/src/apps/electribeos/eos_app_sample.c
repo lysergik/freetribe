@@ -172,8 +172,31 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     storage->close(file);
 
+    /* Refuse geometry the bank cannot play before the old sample is touched.
+     * A file that needs more room than the arena has must not unregister the
+     * sample it was going to replace. */
+    if ((info.frames == 0) ||
+        (info.frames > EOS_SAMPLE_MAX_FRAMES) ||
+        ((info.channels != 1) && (info.channels != 2)) ||
+        (info.rate == 0)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_BAD_WAV);
+            ft_print("sample: wav too long");
+        }
+        return;
+    }
+
     bytes = (uint32_t)info.frames * info.channels * 2u;
     bytes = (bytes + 3u) & ~3u;
+
+    if (bytes > (EOS_SAMPLE_ARENA_BYTES - 4u)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen,
+                                     EOS_PANEL_SAMPLE_NO_MEMORY);
+            ft_print("sample: arena full");
+        }
+        return;
+    }
 
     /* Allocate beside the old block first, so a failed upload leaves the
      * current sample usable. Only when the arena has no room do we give up
@@ -226,6 +249,19 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     }
 
     (void)had_old;
+
+    /* The header must describe exactly the bytes the link accepted. A short,
+     * odd or over-long upload is not registered. */
+    if ((eos_sample_bytes(&header) != bytes) ||
+        (header.frames != info.frames) ||
+        (header.channels != info.channels) ||
+        (header.rate != info.rate)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_REGISTER);
+            ft_print("sample: header mismatch");
+        }
+        return;
+    }
 
     if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
                              &header, offset)) {

@@ -43,6 +43,9 @@ void eos_sample_registry_init(t_eos_sample_registry *registry);
 /** Bytes needed for a header's PCM, rounded up to a word. */
 uint32_t eos_sample_bytes(const t_eos_sample_header *header);
 
+/** True when a published entry is playable and stays inside the arena. */
+bool eos_sample_entry_valid(const t_eos_sample_entry *entry);
+
 /**
  * @brief   Find room for a sample in the arena.
  *

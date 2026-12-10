@@ -123,7 +123,7 @@ int eos_wav_parse(t_eos_wav_read read, void *ctx, t_eos_wav_info *info) {
                 return -6;
             }
 
-            if (size == 0) {
+            if ((size == 0) || ((size & 1u) != 0)) {
                 return -6;
             }
 
@@ -199,12 +199,31 @@ int eos_wav_import(t_eos_wav_read read, void *ctx, t_eos_sample_send send,
 
         word_count = 0;
 
-        for (uint32_t i = 0; i + 3u < wanted; i += 4u) {
-            words[word_count] =
-                (uint32_t)buffer[i] | ((uint32_t)buffer[i + 1] << 8) |
-                ((uint32_t)buffer[i + 2] << 16) |
-                ((uint32_t)buffer[i + 3] << 24);
-            word_count++;
+        {
+            uint32_t i = 0;
+
+            for (; i + 3u < wanted; i += 4u) {
+                words[word_count] =
+                    (uint32_t)buffer[i] | ((uint32_t)buffer[i + 1] << 8) |
+                    ((uint32_t)buffer[i + 2] << 16) |
+                    ((uint32_t)buffer[i + 3] << 24);
+                word_count++;
+            }
+
+            /* Mono with an odd frame count ends in a half word. Pad the last
+             * word with zeros, as eos_sample_upload does, or the final sample
+             * never reaches DSP memory. */
+            if (i < wanted) {
+
+                uint32_t word = 0;
+
+                for (uint32_t b = 0; (b < 4u) && ((i + b) < wanted); b++) {
+                    word |= (uint32_t)buffer[i + b] << (b * 8u);
+                }
+
+                words[word_count] = word;
+                word_count++;
+            }
         }
 
         if (!send(send_ctx, dsp_address + uploaded, words,

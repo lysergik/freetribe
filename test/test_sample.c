@@ -368,6 +368,7 @@ static uint32_t _make_wav(uint8_t *out, uint32_t frames, uint8_t channels,
 static uint32_t g_wav_sent_bytes;
 static uint32_t g_wav_words;
 static uint32_t g_wav_first_word;
+static uint32_t g_wav_last_word;
 
 static bool _wav_sink(void *ctx, uint32_t address, const uint32_t *words,
                       uint16_t count) {
@@ -377,6 +378,10 @@ static bool _wav_sink(void *ctx, uint32_t address, const uint32_t *words,
 
     if (g_wav_words == 0) {
         g_wav_first_word = words[0];
+    }
+
+    if (count > 0) {
+        g_wav_last_word = words[count - 1];
     }
 
     g_wav_words += count;
@@ -439,6 +444,15 @@ static void test_wav(void) {
     check(eos_wav_parse(_mem_read, &source, &info) == -3, "bad riff refused",
           __LINE__);
 
+    /* A 16 bit data chunk always has an even byte count. */
+    length = _make_wav(wav, 1000, 1, 16, 0);
+    _put_le32(&wav[40], 2001u);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == -6,
+          "odd data byte count refused", __LINE__);
+
     /* Import streams the PCM and produces a header that matches it. */
     length = _make_wav(wav, 1000, 1, 16, 0);
 
@@ -464,7 +478,30 @@ static void test_wav(void) {
     check((g_wav_first_word & 0xffffu) == 0u, "first sample packed", __LINE__);
     check((g_wav_first_word >> 16) == 11u, "second sample packed", __LINE__);
 
+    /* Three mono frames are six bytes: the last sample shares its word with
+     * a zero pad, and the import still reports the file's data bytes. */
+    length = _make_wav(wav, 3, 1, 16, 0);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    g_wav_words = 0;
+    g_wav_sent_bytes = 0;
+
+    check(eos_wav_import(_mem_read, &source, _wav_sink, 0, 0x3000, 0, "wav",
+                         &header) == 6,
+          "odd frame import reports its data bytes", __LINE__);
+    check(header.frames == 3, "odd frame import frames", __LINE__);
+    check(g_wav_words == 2, "the last half word is padded and sent",
+          __LINE__);
+    check(g_wav_sent_bytes == 8, "padded sink bytes", __LINE__);
+    check((g_wav_last_word & 0xffffu) == 22u, "last sample is packed",
+          __LINE__);
+    check((g_wav_last_word >> 16) == 0u, "the pad is zero", __LINE__);
+
     /* A byte budget truncates the import. */
+    length = _make_wav(wav, 1000, 1, 16, 0);
+    source.data = wav;
+    source.length = length;
     source.pos = 0;
     g_wav_words = 0;
     check(eos_wav_import(_mem_read, &source, _wav_sink, 0, 0x2000, 800, "wav",
@@ -710,12 +747,145 @@ static void test_sample_range(void) {
           "a zero end reads the whole sample", __LINE__);
 }
 
+static void test_sample_arena_bounds(void) {
+
+    static t_eos_sample_registry registry;
+    static t_eos_sample_bank bank;
+    static int16_t arena[64];
+    t_eos_sample_header header;
+    t_eos_sample_entry valid;
+    t_eos_sample_entry *entry;
+    uint32_t i;
+
+    memset(&header, 0, sizeof(header));
+    header.magic = EOS_SAMPLE_MAGIC;
+    header.version = EOS_SAMPLE_VERSION;
+    header.channels = 1;
+    header.rate = 48000;
+    header.frames = 16;
+    header.loop_end = 16;
+    header.root_note = 60;
+
+    eos_sample_registry_init(&registry);
+
+    /* The byte count refuses geometry the engine cannot play. */
+    header.frames = EOS_SAMPLE_MAX_FRAMES;
+    header.channels = 2;
+    check(eos_sample_bytes(&header) == EOS_SAMPLE_MAX_FRAMES * 4u,
+          "the largest sample has a byte count", __LINE__);
+    header.channels = 1;
+    header.frames = 0;
+    check(eos_sample_bytes(&header) == 0, "an empty sample has no bytes",
+          __LINE__);
+    header.frames = EOS_SAMPLE_MAX_FRAMES + 1u;
+    check(eos_sample_bytes(&header) == 0, "an over-long sample has no bytes",
+          __LINE__);
+    check(!eos_sample_register(&registry, 0, &header, 4u),
+          "an over-long sample is refused", __LINE__);
+    header.frames = 16;
+    header.channels = 3;
+    check(eos_sample_bytes(&header) == 0, "a bad channel count has no bytes",
+          __LINE__);
+
+    /* A header that the bank could not play is refused at register. */
+    header.channels = 1;
+    header.rate = 0;
+    check(!eos_sample_register(&registry, 0, &header, 4u),
+          "zero rate refused", __LINE__);
+    header.rate = 48000;
+    header.loop_end = 17;
+    check(!eos_sample_register(&registry, 0, &header, 4u),
+          "loop past frames refused", __LINE__);
+    header.loop_end = 16;
+    header.magic = 0;
+    check(!eos_sample_register(&registry, 0, &header, 4u),
+          "bad magic refused", __LINE__);
+    header.magic = EOS_SAMPLE_MAGIC;
+    header.version = 0;
+    check(!eos_sample_register(&registry, 0, &header, 4u),
+          "bad version refused", __LINE__);
+    header.version = EOS_SAMPLE_VERSION;
+    check(!eos_sample_register(&registry, 0, &header, 6u),
+          "unaligned offset refused", __LINE__);
+    check(!eos_sample_register(&registry, 0, &header,
+                               EOS_SAMPLE_ARENA_BYTES - 16u),
+          "range past the arena refused", __LINE__);
+
+    /* The last word-aligned range ends exactly at the arena limit. */
+    {
+        t_eos_sample_registry edge;
+
+        eos_sample_registry_init(&edge);
+        check(eos_sample_register(&edge, 0, &header,
+                                  EOS_SAMPLE_ARENA_BYTES -
+                                      eos_sample_bytes(&header)),
+              "the last word-aligned range is accepted", __LINE__);
+    }
+
+    /* A valid entry applies; a corrupt published entry clears the bank slot
+     * and is counted rather than read. */
+    for (i = 0; i < 16; i++) {
+        arena[2 + i] = (int16_t)(i * 100);
+    }
+
+    check(eos_sample_register(&registry, 0, &header, 4u),
+          "valid entry registers", __LINE__);
+
+    memset(&valid, 0, sizeof(valid));
+    valid.offset = 4u;
+    valid.frames = 16u;
+    valid.rate = 48000u;
+    valid.loop_end = 16u;
+    valid.channels = 1u;
+    valid.used = 1u;
+
+    eos_sample_bank_init(&bank);
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 1u,
+          "valid entry applies", __LINE__);
+    check(bank.rejected == 0u, "a valid entry is not refused", __LINE__);
+    check(eos_sample_bank_used(&bank, 0), "valid slot is used", __LINE__);
+
+    entry = &registry.entry[0];
+
+    *entry = valid;
+    entry->offset = EOS_SAMPLE_ARENA_BYTES - 16u;
+    registry.seq++;
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 0u,
+          "an entry past the arena is not applied", __LINE__);
+    check(bank.rejected == 1u, "an entry past the arena is counted",
+          __LINE__);
+    check(!eos_sample_bank_used(&bank, 0), "the stale slot is cleared",
+          __LINE__);
+
+    *entry = valid;
+    entry->rate = 0;
+    registry.seq++;
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 0u,
+          "a zero rate entry is not applied", __LINE__);
+    check(bank.rejected == 2u, "a zero rate entry is counted", __LINE__);
+
+    *entry = valid;
+    entry->loop_end = 17u;
+    registry.seq++;
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 0u,
+          "a bad loop entry is not applied", __LINE__);
+    check(bank.rejected == 3u, "a bad loop entry is counted", __LINE__);
+
+    *entry = valid;
+    entry->channels = 3u;
+    registry.seq++;
+    check(eos_sample_bank_apply(&bank, &registry, arena) == 0u,
+          "a bad channel entry is not applied", __LINE__);
+    check(bank.rejected == 4u, "a bad channel entry is counted", __LINE__);
+}
+
 
 void run_sample(void) {
 
     test_sample();
     test_sample_bank();
     test_sample_arena();
+    test_sample_arena_bounds();
     test_wav();
     test_seek();
     test_sample_empty_range();

@@ -55,7 +55,8 @@ typedef struct {
 
 typedef struct {
     t_eos_sample_slot slot[EOS_SAMPLE_BANK_SLOTS];
-    uint32_t epoch; ///< Bumped whenever a slot changes.
+    uint32_t epoch;    ///< Bumped whenever a slot changes.
+    uint32_t rejected; ///< Registry entries refused since the last init.
 } t_eos_sample_bank;
 
 /**
