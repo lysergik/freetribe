@@ -32,12 +32,17 @@
 
 /*----- Includes -----------------------------------------------------*/
 
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include "test_host.h"
 
 #include "freetribe.h"
 
 #include "dev_dsp_ipc.h"
 #include "eos_app.h"
+#include "eos_live.h"
+#include "eos_shared.h"
 #include "eos_storage_fatfs.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -67,12 +72,14 @@ t_eos_ui g_ui;
 t_eos_screen g_screen;
 uint8_t g_dirty;
 uint8_t g_unsaved;
-bool g_playing;
 
 static t_eos_shared g_shared;
+bool g_playing;
 
 static void (*g_button_callback)(uint8_t, bool);
 static void (*g_trigger_callback)(uint8_t, uint8_t, bool);
+static void (*g_knob_callback)(uint8_t, uint8_t);
+static void (*g_encoder_callback)(uint8_t, uint8_t);
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
@@ -86,6 +93,48 @@ static void _clear_dialogs(t_eos_screen *screen) {
     }
 }
 
+static volatile t_eos_shared *_map_cpu_shared(void) {
+
+    long page = sysconf(_SC_PAGESIZE);
+    size_t length;
+    void *mapped;
+
+    if (page <= 0) {
+        return NULL;
+    }
+
+    length = (sizeof(t_eos_shared) + (size_t)page - 1u) & ~((size_t)page - 1u);
+
+    mapped = mmap((void *)(uintptr_t)EOS_SHARED_CPU_BASE, length,
+                  PROT_READ | PROT_WRITE,
+                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+
+    if (mapped == MAP_FAILED) {
+        return NULL;
+    }
+
+    memset(mapped, 0, length);
+
+    return (volatile t_eos_shared *)mapped;
+}
+
+static void _reset_panel_state(void) {
+
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    eos_patch_defaults(&g_pattern);
+
+    g_ui.layer = EOS_LAYER_PERFORM;
+    g_ui.part = 0;
+    g_ui.browse_slot = 0;
+    g_ui.shift = false;
+    g_ui.recording = false;
+    g_ui.mute_armed = false;
+    g_dirty = 0;
+    g_unsaved = 0;
+    g_playing = false;
+}
+
 /*----- Extern function implementations ------------------------------*/
 
 /* The target services, reduced to what these routes read or write. */
@@ -96,6 +145,10 @@ void ft_register_panel_callback(t_panel_event event, void *callback) {
         g_button_callback = (void (*)(uint8_t, bool))callback;
     } else if (event == TRIGGER_EVENT) {
         g_trigger_callback = (void (*)(uint8_t, uint8_t, bool))callback;
+    } else if (event == KNOB_EVENT) {
+        g_knob_callback = (void (*)(uint8_t, uint8_t))callback;
+    } else if (event == ENCODER_EVENT) {
+        g_encoder_callback = (void (*)(uint8_t, uint8_t))callback;
     }
 }
 
@@ -166,7 +219,6 @@ void run_app_routes(void) {
     g_ui.browse_slot = 0;
     g_ui.shift = false;
     g_dirty = 0;
-    g_unsaved = 0;
     g_playing = false;
 
     eos_app_panel_attach();
@@ -179,12 +231,137 @@ void run_app_routes(void) {
         return;
     }
 
-    check(g_trigger_callback != NULL,
-          "the app registers its trigger callback", __LINE__);
+    check(g_trigger_callback != NULL, "the app registers its pad callback",
+          __LINE__);
+    check(g_knob_callback != NULL, "the app registers its knob callback",
+          __LINE__);
+    check(g_encoder_callback != NULL, "the app registers its encoder callback",
+          __LINE__);
 
-    if (g_trigger_callback == NULL) {
-        eos_display_init(NULL);
-        return;
+    /* PLAY and STOP are the transport the main loop publishes to the DSP. */
+    g_button_callback(EOS_BTN_PLAY, true);
+    check(g_playing, "PLAY starts the transport", __LINE__);
+    g_button_callback(EOS_BTN_PLAY, false);
+    g_button_callback(EOS_BTN_STOP, true);
+    check(!g_playing, "STOP stops the transport", __LINE__);
+    g_button_callback(EOS_BTN_STOP, false);
+
+    /* Every button reaches the app callback and leaves a valid screen. */
+    {
+        uint8_t button;
+
+        for (button = 0; button <= EOS_BTN_IFX_ON; button++) {
+            _reset_panel_state();
+            g_button_callback(button, true);
+            g_button_callback(button, false);
+            _clear_dialogs(&g_screen);
+            check(g_screen.kind < EOS_SCREEN_COUNT,
+                  "every button route leaves a valid screen", __LINE__);
+        }
+    }
+
+    _reset_panel_state();
+    g_button_callback(EOS_BTN_SHIFT, true);
+    check(g_ui.shift, "SHIFT is held", __LINE__);
+    g_button_callback(EOS_BTN_SHIFT, false);
+    check(!g_ui.shift, "SHIFT is released", __LINE__);
+
+    _reset_panel_state();
+    g_button_callback(EOS_BTN_PART_NEXT, true);
+    check(g_ui.part == 1u, "PART_NEXT advances the part", __LINE__);
+    g_button_callback(EOS_BTN_PART_NEXT, false);
+
+    _reset_panel_state();
+    g_button_callback(EOS_BTN_SEQUENCER, true);
+    check((g_ui.layer == EOS_LAYER_SEQUENCER) &&
+              (g_screen.kind == EOS_SCREEN_STEPS),
+          "SEQUENCER opens the sequence screen", __LINE__);
+    g_button_callback(EOS_BTN_SEQUENCER, false);
+
+    _reset_panel_state();
+    g_button_callback(EOS_BTN_KEYBOARD, true);
+    check(g_ui.layer == EOS_LAYER_PART,
+          "KEYBOARD opens the part layer", __LINE__);
+    g_button_callback(EOS_BTN_KEYBOARD, false);
+
+    /* Every pad reaches the pattern browser and the sequencer editor. */
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_screen.kind = EOS_SCREEN_PATTERN;
+    {
+        uint8_t pad;
+
+        for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
+            g_ui.browse_page = 0;
+            g_trigger_callback(pad, 100, true);
+            check(g_screen.slot == pad,
+                  "a pattern pad selects its slot", __LINE__);
+            g_trigger_callback(pad, 100, false);
+        }
+    }
+
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_SEQUENCER;
+    g_screen.kind = EOS_SCREEN_STEPS;
+    {
+        uint8_t pad;
+
+        for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
+            g_trigger_callback(pad, 100, true);
+            check(g_screen.step < EOS_MAX_STEPS,
+                  "a sequence pad selects a step", __LINE__);
+            g_trigger_callback(pad, 100, false);
+        }
+    }
+
+    /* KEYBOARD pads publish live notes through the shared ring. */
+    {
+        volatile t_eos_shared *shared = _map_cpu_shared();
+
+#if !defined(__SANITIZE_ADDRESS__)
+        check(shared != NULL, "the CPU shared block maps for the live ring",
+              __LINE__);
+#endif
+
+        if (shared != NULL) {
+            _reset_panel_state();
+            eos_live_init(&shared->live);
+            g_ui.layer = EOS_LAYER_PART;
+            g_screen.kind = EOS_SCREEN_PARAM;
+            g_trigger_callback(0, 100, true);
+            check(eos_live_pending(&shared->live) == 1u,
+                  "a KEYBOARD pad publishes a note on", __LINE__);
+            g_trigger_callback(0, 100, false);
+            check(eos_live_pending(&shared->live) == 2u,
+                  "a KEYBOARD pad publishes a note off", __LINE__);
+        }
+    }
+
+    /* Every knob and encoder reaches its route on a sound page. */
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PART;
+    g_screen.kind = EOS_SCREEN_PARAM;
+    {
+        uint8_t knob;
+
+        for (knob = 0; knob < EOS_KNOB_COUNT; knob++) {
+            g_knob_callback(knob, 255);
+            check(g_screen.kind < EOS_SCREEN_COUNT,
+                  "every knob route leaves a valid screen", __LINE__);
+        }
+    }
+
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PART;
+    g_screen.kind = EOS_SCREEN_PARAM;
+    {
+        uint8_t encoder;
+
+        for (encoder = 0; encoder <= 4u; encoder++) {
+            g_encoder_callback(encoder, 255);
+            check(g_screen.kind < EOS_SCREEN_COUNT,
+                  "every encoder route leaves a valid screen", __LINE__);
+        }
     }
 
     /* WRITE on a non-FAT card: the save route shows the mount reason. */
@@ -195,23 +372,11 @@ void run_app_routes(void) {
 
     /* ENTER with no card: the load route shows the mount reason. */
     eos_screen_init(&g_screen);
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_unsaved = 0;
     g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
     g_button_callback(EOS_BTN_ENTER, true);
     CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
-
-    /* A dirty pattern asks before a load; EXIT keeps it. */
-    eos_screen_init(&g_screen);
-    eos_ui_init(&g_ui);
-    g_ui.layer = EOS_LAYER_PATTERN;
-    g_unsaved = 1;
-    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
-    g_button_callback(EOS_BTN_ENTER, true);
-    CHECK_DIALOG(g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
-    g_button_callback(EOS_BTN_ENTER, false);
-    g_button_callback(EOS_BTN_EXIT, true);
-    check(g_unsaved == 1, "EXIT keeps the dirty pattern", __LINE__);
-    check(!g_screen.dialog_open, "EXIT closes the load dialog", __LINE__);
-    g_button_callback(EOS_BTN_EXIT, false);
 
     /* SHIFT + WRITE imports a sample through the same mount gate. */
     eos_screen_init(&g_screen);
@@ -268,6 +433,21 @@ void run_app_routes(void) {
     check(g_screen.toast_ms == 1436u,
           "a wrapped clock advances the toast by 64 ms", __LINE__);
 
+    /* A dirty pattern asks before a load; EXIT keeps it. */
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_unsaved = 1;
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_button_callback(EOS_BTN_ENTER, true);
+    CHECK_DIALOG(g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
+    g_button_callback(EOS_BTN_ENTER, false);
+    g_button_callback(EOS_BTN_EXIT, true);
+    check(g_unsaved == 1, "EXIT keeps the dirty pattern", __LINE__);
+    check(!g_screen.dialog_open, "EXIT closes the load dialog", __LINE__);
+    g_button_callback(EOS_BTN_EXIT, false);
+
+
     /* A pattern edit marks the state unsaved; a layer switch does not. */
     eos_screen_init(&g_screen);
     g_ui.layer = EOS_LAYER_PERFORM;
@@ -313,6 +493,7 @@ void run_app_routes(void) {
           "a recorded step marks the pattern unsaved", __LINE__);
     g_trigger_callback(0, 100, false);
     check(g_unsaved == 1, "releasing the pad keeps the edit", __LINE__);
+
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);

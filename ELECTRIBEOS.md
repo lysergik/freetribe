@@ -292,7 +292,7 @@ and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
-Another 211 checks build the real DSP engine for the host, map the shared
+Another 217 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,

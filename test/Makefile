@@ -80,6 +80,7 @@ test: test_eos test_uevent
 DSP_MODULE := $(wildcard ../dsp/src/modules/electribeos/*.c)
 
 DSP_LIBS := $(SHARED_DIR)/eos_playhead.c \
+            $(APP_DIR)/eos_publish.c \
             $(SHARED_DIR)/eos_fx_engine.c \
             $(SHARED_DIR)/eos_fx.c \
             $(SHARED_DIR)/eos_live.c \

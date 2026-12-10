@@ -31,6 +31,10 @@ This board holds the work that is ready or in progress. The order comes from
 | P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
+| P1.4 | `blocked` | Pattern playback: CPU publishes the pattern, DSP playhead walks it, panel PLAY and STOP drive it | openhands | `electribeos` | `common/apps/electribeos/eos_publish.*`, `eos_playhead.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_dsp.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: publish and playhead agree on step and frame, and the panel PLAY/STOP routes set the transport; board: a pattern walks and a pad sounds on the instrument | `No Electribe 2 board; no pattern has played and no pad has sounded.` | Play a pattern on the instrument and record the step and the audio. |
+| P1.5 | `blocked` | Panel input reaches the real callbacks without blocking audio | openhands | `electribeos` | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
+| P1.6 | `blocked` | Save, load and power-cycle one pattern on the SD card | — | — | `eos_storage.*`, `eos_app_panel.c`, `test/test_storage.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: save/load and a failed save keep the old pattern; board: a saved pattern survives a power cycle | `No SD card and no board power-cycle run.` | Save a pattern on a card, power-cycle the instrument and load it. |
+| P1.7 | `blocked` | Import one WAV, assign it, play it, reboot and play it again | — | — | `eos_wav.*`, `eos_app_sample.c`, `eos_sample_arena.*`, `test/test_sample.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: import, registry and assignment bounds pass; board: the assigned WAV plays before and after a reboot | `No board, no card and no sample arena run on target.` | Import a WAV, assign it, play it, reboot and play it again. |
 | P2.1 | `done` | Implement the UI frame contract | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract | — | — |
 | P2.2 | `done` | PERFORM grid with live data | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live | — | — |
 | P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests | — | — |
@@ -295,7 +299,7 @@ merge. No document conflict was left open; the merge needed none.
   matrix route and sample start graph pixels, plus a one-home check for all
   60 part parameters.
 - `make -C test clean test dsp sanitize syntax kernel_syntax`: 1773 logic,
-  64 queue and 211 render checks, all pass under ASan and UBSan; both syntax
+  64 queue and 217 render checks, all pass under ASan and UBSan; both syntax
   passes are clean.
 - Docs updated: `docs/UI.md` (graph detail), `usermanual.md` (graph and the
   fixed knobs), `docs/STATUS.md` (1773 and the UI rows) and `ELECTRIBEOS.md`
@@ -319,11 +323,11 @@ merge. No document conflict was left open; the merge needed none.
   occupancy appears at once.
 - Tests cover the pattern grid's occupancy, dirty state and bank letter, the
   LED mirror, and the dirty-load prompt and cancel.
-- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1807 logic,
-  64 queue and 211 render checks, all pass under ASan and UBSan; both syntax
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1901 logic,
+  64 queue and 217 render checks, all pass under ASan and UBSan; both syntax
   passes are clean.
 - Docs updated: `docs/UI.md` (detail and safe load), `usermanual.md` (3.6 and
-  the safe load), `docs/STATUS.md` (1807 and the UI rows) and `ELECTRIBEOS.md`
+  the safe load), `docs/STATUS.md` (1901 and the UI rows) and `ELECTRIBEOS.md`
   (visual shell and suite description).
 - Not target-verified: no card, LCD or panel has run this.
 - Merged into `electribeos` in the P2 consolidation.
@@ -371,6 +375,41 @@ merge. No document conflict was left open; the merge needed none.
   this change makes the cadence time-based and removes duplicate LED
   messages, so it is not a measured CPU reduction.
 - Not target-verified: no panel, display or MCU has run this code.
+
+## P1.4 evidence
+
+- The host DSP suite now links `eos_publish.c` and drives the real CPU
+  publisher into the real DSP consumer. `test_cpu_publish` publishes a four
+  step editor pattern, parameters, unity gain and the transport, then checks
+  that the playhead starts, crosses a step boundary and produces bounded
+  audio. It publishes STOP and checks the playhead stops.
+- `test_app_routes` drives the real panel callback: PLAY sets the transport
+  flag and STOP clears it. The main loop publishes that flag with
+  `eos_publish_playing`.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1657 logic,
+  64 queue and 217 render checks, all pass.
+- Host-only. No pattern has played on a board, no pad has sounded and the
+  target cycle budget is unchanged. The task stays `blocked` on the board
+  observation.
+
+## P1.5 evidence
+
+- `test_app_routes` registers and drives all four panel callbacks: button,
+  trigger, knob and encoder. It presses and releases every button from
+  RECORD through IFX ON and checks that each route leaves a valid screen.
+- It checks SHIFT hold/release, PART_NEXT, SEQUENCER, KEYBOARD, all sixteen
+  pattern pads, all sixteen sequencer pads and the KEYBOARD pad live-note
+  ring. It drives every knob and encoder index.
+- The KEYBOARD test maps the CPU shared block at its target address so the
+  real `eos_live_note_on` and `eos_live_note_off` run. ASan cannot place a
+  fixed mapping there, so that one check is skipped under ASan; the route is
+  still exercised in the normal host build.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1750 logic,
+  64 queue and 217 render checks, all pass. ASan and UBSan pass with 1747
+  logic checks.
+- Host-only. No panel packet, encoder or pad has been read on a board, and
+  audio has not run while a panel edit was made. The task stays `blocked` on
+  that observation.
 
 ## Claim template
 
