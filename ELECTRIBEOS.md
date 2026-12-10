@@ -142,10 +142,10 @@ the suite.
   a stray temporary. Backends without a rename still work and are simply not
   atomic, which `eos_storage_is_atomic()` says out loud.
 * **Recovery collects first, then repairs.** `eos_storage_recover()` lists
-  the directory into a small array of at most eight backups and eight
-  temporaries and only then renames or unlinks; FatFS says nothing about
-  what happens to `f_readdir` when the directory it is walking changes
-  underneath it. Orphaned temporaries are removed, an orphaned backup takes
+  the directory into a small array of eight backups and eight temporaries,
+  repairs that batch, and lists again until neither remains; FatFS says
+  nothing about what happens to `f_readdir` when the directory it is walking
+  changes underneath it. Orphaned temporaries are removed, an orphaned backup takes
   the pattern's name, a stale one goes, and erasing a slot removes its
   temporary and backup as well, so recovery cannot bring an erased pattern
   back. When the pattern is missing and the backup is the only copy, a save
@@ -166,8 +166,10 @@ the suite.
   polled, not the volume that is assumed.
 * **A bad card says why.** The mount result is a status: no card, card not
   FAT, or card error. A save, load or sample import shows the matching
-  dialog, so `FR_NO_FILESYSTEM` is never silently ignored. Recovery repairs
-  one backup or temporary per slot, not the first eight.
+  dialog, so `FR_NO_FILESYSTEM` is never silently ignored. Recovery repeats
+  in passes of eight until no backup or temporary remains, so a ninth or
+  later one is repaired too; a repair that fails fails the mount and shows
+  `CARD ERROR`.
 * **Which slots are used** comes from one directory read
   (`eos_storage_pattern_map`), not 250 `f_stat` calls.
 

@@ -908,11 +908,11 @@ the manual section it must satisfy and the measurement that proves it.
   Pattern, song and project files carry a version and a CRC. The loader
   accepts the current version and one older, migrates it, and refuses a newer
   file with `FILE VERSION`. A shared struct change bumps the ABI on both
-  processors. Recovery repairs at most eight backups or temporaries; raise
-  the limit or report the overflow. Done when a fixture of every supported
-  version loads, a power cut between writes leaves the old file readable, a
-  newer file is refused without a crash, a ninth backup is reported, and a
-  card pull during playback leaves the project loadable.
+  processors. Recovery repeats in passes until no backup or temporary
+  remains, and a failed repair is reported. Done when a fixture of every
+  supported version loads, a power cut between writes leaves the old file
+  readable, a newer file is refused without a crash, a ninth backup is
+  repaired, and a card pull during playback leaves the project loadable.
 
 - [ ] **R20 Revamp tests and documents.** Host render tests for every screen,
   workflow tests for chapters 3, 11, 13 and 14, cost measurements for R13 to

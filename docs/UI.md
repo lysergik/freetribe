@@ -409,7 +409,8 @@ this table.
 | Record | `REC` in status, blinking record dot, step appears on write |
 | Save | Toast `SAVED`; dialog on failure with the reason |
 | Load | Toast `LOADED`; dirty load asks first; corrupt file keeps the old pattern |
-| Card missing | `NO CARD` dialog, `RUNNING IN MEMORY` in the title |
+| Card missing | `NO CARD` dialog, `INSERT A CARD` in the body |
+| Card not FAT | `CARD NOT FAT` dialog, `FORMAT ON A PC` in the body |
 | Sample missing | `MISSING` in the list, dialog on open, silent part is explained |
 | DSP fault | `DSP FAULT` in the status row and a boot/panic screen |
 | Queue drop | Counter in the diagnostics page; never silent |

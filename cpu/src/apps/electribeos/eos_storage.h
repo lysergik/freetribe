@@ -170,11 +170,14 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
  * A save moves the old file to `PAT_nnn.bak`, renames the temporary over the
  * real name and then removes the backup. If the power goes between those
  * steps, the slot is left with a backup and no pattern, or with both. This
- * walks the directory once and repairs what it finds: a backup with no
- * pattern takes its place, a backup beside a pattern is stale and goes.
+ * lists the directory in batches of eight and repairs what it finds: a
+ * backup with no pattern takes its place, a backup beside a pattern is stale
+ * and goes. It repeats until neither remains, so a ninth entry is repaired
+ * too.
  *
  * Returns EOS_STORAGE_OK, EOS_STORAGE_E_ARG when the backend cannot list,
- * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read.
+ * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read
+ * or a repair failed.
  */
 int eos_storage_recover(const t_eos_storage *storage, void *ctx);
 

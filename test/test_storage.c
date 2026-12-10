@@ -780,6 +780,29 @@ static void test_storage(void) {
         check(erased_all, "all ten recovered slots erased", __LINE__);
     }
 
+    /* A repair that fails is an I/O error, not silent success. */
+    {
+        char path[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+
+        check(eos_storage_save_pattern(&storage, 0, 30, &saved) == 0,
+              "slot 30 saves before the failed repair", __LINE__);
+        eos_storage_path(path, sizeof(path), 30);
+        eos_storage_backup_path(backup, sizeof(backup), 30);
+        check(_ram_rename(0, path, backup) == 0,
+              "slot 30 becomes a backup", __LINE__);
+
+        g_ram_rename_fails = true;
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_E_IO,
+              "a failed repair is an I/O error", __LINE__);
+        g_ram_rename_fails = false;
+
+        check(_ram_remove(0, backup) == 0, "slot 30 backup is removed",
+              __LINE__);
+        check(!g_ram[_ram_bak_slot(30)].used,
+              "slot 30 is clean for the next test", __LINE__);
+    }
+
     /* A card with no room is refused before anything is written. */
     {
         t_eos_pattern newer;

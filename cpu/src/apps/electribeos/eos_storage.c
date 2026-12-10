@@ -45,14 +45,15 @@ typedef struct {
     int status;
 } t_file_stream;
 
-/* One backup and one temporary per slot, so the directory the saver writes
- * cannot exceed the arrays. */
-#define EOS_STORAGE_RECOVER_MAX EOS_STORAGE_PATTERN_SLOTS
+/* One pass repairs at most this many of each; a directory with more is
+ * listed again after the first batch is repaired. */
+#define EOS_STORAGE_RECOVER_MAX 8
+
+/* At eight per pass, 64 passes cover a backup and a temporary in every one
+ * of the 250 slots. */
+#define EOS_STORAGE_RECOVER_PASSES 64
 
 typedef struct {
-    const t_eos_storage *storage;
-    void *ctx;
-    int status;
     uint8_t backups[EOS_STORAGE_RECOVER_MAX];
     uint8_t temps[EOS_STORAGE_RECOVER_MAX];
     uint8_t backup_count;
@@ -422,12 +423,9 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
 
 int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
-    /* One recovery runs under the storage lock; keep the table off the task
-     * stack. */
-    static t_recover state;
     char path[EOS_STORAGE_PATH_LEN];
     char other[EOS_STORAGE_PATH_LEN];
-    uint8_t i;
+    uint8_t pass;
 
     if ((storage == NULL) || (storage->list == NULL) ||
         (storage->rename == NULL) || (storage->remove == NULL) ||
@@ -435,46 +433,50 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
         return EOS_STORAGE_E_ARG;
     }
 
-    state.storage = storage;
-    state.ctx = ctx;
-    state.status = 0;
-    state.backup_count = 0;
-    state.temp_count = 0;
+    /* Collect, repair, and repeat: more entries than one batch are listed
+     * again after the first batch is repaired. Never rename or unlink while
+     * f_readdir walks the same directory; FatFS promises nothing about it. */
+    for (pass = 0; pass < EOS_STORAGE_RECOVER_PASSES; pass++) {
 
-    /* One pass to collect, then repair with the directory closed: renaming
-     * or unlinking while f_readdir walks the same directory is not
-     * something FatFS promises anything about. */
-    if (storage->list(ctx, _recover_visit, &state) != 0) {
-        return EOS_STORAGE_E_IO;
-    }
+        t_recover state = {0};
+        uint8_t i;
 
-    for (i = 0; i < state.temp_count; i++) {
-
-        eos_storage_temp_path(other, sizeof(other), state.temps[i]);
-
-        if (storage->exists(ctx, other) &&
-            (storage->remove(ctx, other) != 0)) {
-            state.status = EOS_STORAGE_E_IO;
+        if (storage->list(ctx, _recover_visit, &state) != 0) {
+            return EOS_STORAGE_E_IO;
         }
-    }
 
-    for (i = 0; i < state.backup_count; i++) {
+        if ((state.backup_count == 0) && (state.temp_count == 0)) {
+            return EOS_STORAGE_OK;
+        }
 
-        eos_storage_path(path, sizeof(path), state.backups[i]);
-        eos_storage_backup_path(other, sizeof(other), state.backups[i]);
+        for (i = 0; i < state.temp_count; i++) {
 
-        if (!storage->exists(ctx, path)) {
+            eos_storage_temp_path(other, sizeof(other), state.temps[i]);
 
-            if (storage->rename(ctx, other, path) != 0) {
-                state.status = EOS_STORAGE_E_IO;
+            if (storage->exists(ctx, other) &&
+                (storage->remove(ctx, other) != 0)) {
+                return EOS_STORAGE_E_IO;
             }
+        }
 
-        } else if (storage->remove(ctx, other) != 0) {
-            state.status = EOS_STORAGE_E_IO;
+        for (i = 0; i < state.backup_count; i++) {
+
+            eos_storage_path(path, sizeof(path), state.backups[i]);
+            eos_storage_backup_path(other, sizeof(other), state.backups[i]);
+
+            if (!storage->exists(ctx, path)) {
+
+                if (storage->rename(ctx, other, path) != 0) {
+                    return EOS_STORAGE_E_IO;
+                }
+
+            } else if (storage->remove(ctx, other) != 0) {
+                return EOS_STORAGE_E_IO;
+            }
         }
     }
 
-    return state.status;
+    return EOS_STORAGE_E_IO;
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -573,9 +575,8 @@ static void _map_visit(void *user, const char *name) {
 /**
  * @brief   Remember a backup or a temporary for eos_storage_recover().
  *
- * One backup and one temporary can exist per slot, so the array size is the
- * slot count. A directory that still exceeds it is reported as an I/O error
- * rather than half repaired.
+ * Remember up to EOS_STORAGE_RECOVER_MAX of each; the caller lists again
+ * after repairing that batch, so more are not lost.
  */
 static void _recover_visit(void *user, const char *name) {
 
@@ -589,12 +590,9 @@ static void _recover_visit(void *user, const char *name) {
     slot = _slot_of_suffixed(name, ".bak");
 
     if (slot >= 0) {
-        if (slot < EOS_STORAGE_PATTERN_SLOTS) {
-            if (state->backup_count < EOS_STORAGE_RECOVER_MAX) {
-                state->backups[state->backup_count++] = (uint8_t)slot;
-            } else {
-                state->status = EOS_STORAGE_E_IO;
-            }
+        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
+            (state->backup_count < EOS_STORAGE_RECOVER_MAX)) {
+            state->backups[state->backup_count++] = (uint8_t)slot;
         }
         return;
     }
@@ -602,12 +600,9 @@ static void _recover_visit(void *user, const char *name) {
     slot = _slot_of_suffixed(name, ".tmp");
 
     if (slot >= 0) {
-        if (slot < EOS_STORAGE_PATTERN_SLOTS) {
-            if (state->temp_count < EOS_STORAGE_RECOVER_MAX) {
-                state->temps[state->temp_count++] = (uint8_t)slot;
-            } else {
-                state->status = EOS_STORAGE_E_IO;
-            }
+        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
+            (state->temp_count < EOS_STORAGE_RECOVER_MAX)) {
+            state->temps[state->temp_count++] = (uint8_t)slot;
         }
     }
 }
