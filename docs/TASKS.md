@@ -24,13 +24,29 @@ This board holds the work that is ready or in progress. The order comes from
 | D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains |
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
-| P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
+| P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
+
+## P1.1 evidence
+
+- The log now names what it did: `kernel tasks starting`, `task <name>
+  started`, `kernel service tasks running`, `startup task running`, `user
+  task running`, `panel task running`, `dsp task running`, and `user init ok`
+  or `user init failed`.
+- A failure names its cause: `kernel start failed: user event queue`,
+  `kernel start failed: filesystem lock`, `kernel start failed: task <name>`,
+  `startup task create failed` and `user task create failed`. A failed
+  service start calls `fatal_error_impl` after the log line, so the panel
+  gets a trap with the file and line.
+- Check: `make -C test clean test` and `make -C test kernel_syntax` pass.
+- Not verified: no serial log exists. No board has run this code, so the
+  order of the lines and the timing between them are unknown. Task P1.1 is
+  `blocked` on a board, not done.
 
 ## D0.2 evidence
 

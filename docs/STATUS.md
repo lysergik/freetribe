@@ -17,12 +17,12 @@ ARM application and the DSP kernel have been cross-linked, but **no part of
 this firmware has been flashed or run on an Electribe 2**. The instrument is
 therefore not `TARGET-VERIFIED` in any area.
 
-Last recorded host suite, on the merged `electribeos` tree at `7ac2261`:
+Last recorded host suite, on the current tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
 | Host logic (`make -C test`) | 1490 checks | Portable sequencing, formats, storage, UI model, shared layout |
-| Queue (`make -C test`) | 61 checks | Kernel user-event queue |
+| Queue (`make -C test`) | 64 checks | Kernel user-event queue and the boot log lines |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
@@ -48,7 +48,7 @@ count is needed, link here.
 | Samples | WAV parse/import, arena and registry bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |
-| Diagnostics | Boot log, panic screen and watchdog are specified, not proven | TODO items 12, 14 | `SPEC` | A forced failure visible on the panel |
+| Diagnostics | The boot log runs in the real startup path and names each task and failure; panic screen and watchdog are still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`; kernel syntax only | `WIRED` for the log, `SPEC` for the rest | A serial log from a board |
 | Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
 
 ## What is not verified

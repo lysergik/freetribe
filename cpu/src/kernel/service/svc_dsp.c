@@ -172,6 +172,8 @@ void svc_dsp_task(void *param)
 {
 	(void)param;
 
+	DLOG("dsp task running");
+
 	while (true) {
 
 		/* Callbacks the Host DMA interrupt queued, run here in task context

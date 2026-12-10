@@ -70,9 +70,14 @@ void usr_main_task(void *param)
 {
 	(void)param;
 
+	DLOG("user task running");
+
 	knl_register_user_task();
 
-	(void)_usr_init();
+	bool initialised = _usr_init();
+
+	DLOG("user init %s", initialised ? "ok" : "failed");
+	(void)initialised;
 
 	for (;;) {
 
