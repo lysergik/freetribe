@@ -354,6 +354,9 @@ LV PA PI RS EG MD AT IF DE OS MS
 PAD SLOT  WRITE IMPORT  ENTER AUD
 ```
 
+The SOUND sampler page opens this detail with `ENTER`. `ENTER` in the detail
+auditions the sample while held; `EXIT` returns to the sampler page.
+
 The waveform shows start, loop and end markers. The detail rows show rate,
 channels, length, memory and loop mode. A missing file is `MISSING` in the
 list and a dialog on open; it is never a silent empty slot.

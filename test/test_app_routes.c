@@ -43,6 +43,7 @@
 #include "eos_app.h"
 #include "eos_live.h"
 #include "eos_shared.h"
+#include "eos_patch.h"
 #include "eos_storage_fatfs.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -494,6 +495,21 @@ void run_app_routes(void) {
     g_trigger_callback(0, 100, false);
     check(g_unsaved == 1, "releasing the pad keeps the edit", __LINE__);
 
+
+    /* ENTER on the sampler page opens the selected part's sample detail. */
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    eos_patch_defaults(&g_pattern);
+    g_ui.layer = EOS_LAYER_PART;
+    g_ui.part = 0;
+    g_ui.part_page = EOS_PAGE_SAMPLER;
+    eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_SLOT, 5);
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(g_screen.kind == EOS_SCREEN_SAMPLE,
+          "ENTER opens the sample detail", __LINE__);
+    check(g_screen.slot == 5u,
+          "the detail shows the part's sample slot", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, false);
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);

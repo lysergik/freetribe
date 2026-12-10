@@ -65,6 +65,9 @@ uint8_t eos_panel_layer_for_kind(uint8_t kind) {
     case EOS_SCREEN_PATTERN:
         return EOS_LAYER_PATTERN;
 
+    case EOS_SCREEN_SAMPLE:
+        return EOS_LAYER_PART;
+
     default:
         return EOS_LAYER_PERFORM;
     }
@@ -75,6 +78,11 @@ void eos_panel_follow_layer(t_eos_screen *screen, uint8_t layer) {
     uint8_t kind;
 
     if (screen == NULL) {
+        return;
+    }
+
+    /* The sample detail is pushed from the part layer, not a layer itself. */
+    if ((layer == EOS_LAYER_PART) && (screen->kind == EOS_SCREEN_SAMPLE)) {
         return;
     }
 

@@ -49,6 +49,7 @@
 #include "eos_param.h"
 #include "eos_patch.h"
 #include "eos_publish.h"
+#include "eos_sample_bank.h"
 #include "eos_shared.h"
 #include "eos_storage_fatfs.h"
 #include "eos_ui.h"
@@ -61,6 +62,7 @@
 /*----- Static function prototypes -----------------------------------*/
 
 static void _paint_leds(uint16_t elapsed_ms);
+static uint8_t _part_sample_slot(void);
 static void _refresh_sample_info(void);
 static void _paint_display(uint16_t elapsed_ms);
 static void _paint_text_display(const t_eos_screen_status *status);
@@ -88,6 +90,8 @@ static uint8_t g_painted_layer = 0xffu;
 static bool g_load_pending;
 static uint8_t g_bank_map[EOS_UI_BANK_MAP_BYTES];
 static bool g_bank_map_valid;
+static bool g_sample_audition;
+static uint8_t g_sample_audition_note;
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -161,6 +165,14 @@ static void _scan_bank(void) {
 
     memcpy(g_ui.bank_map, g_bank_map, sizeof(g_bank_map));
     g_ui.bank_map_valid = g_bank_map_valid;
+}
+
+static uint8_t _part_sample_slot(void) {
+
+    uint16_t slot = eos_patch_get(&g_pattern.part[g_ui.part],
+                                  EOS_P_SAMPLE_SLOT);
+
+    return (uint8_t)(slot & (EOS_SAMPLE_BANK_SLOTS - 1u));
 }
 
 static void _refresh_sample_info(void) {
@@ -302,10 +314,17 @@ static void _paint_display(uint16_t elapsed_ms) {
     memcpy(status.bank_map, g_ui.bank_map, sizeof(status.bank_map));
     status.bank_map_valid = g_ui.bank_map_valid;
 
-    g_screen.slot = g_ui.browse_slot;
-
     if (g_screen.kind == EOS_SCREEN_SAMPLE) {
+        g_screen.slot = _part_sample_slot();
         _refresh_sample_info();
+    } else {
+        g_screen.slot = g_ui.browse_slot;
+    }
+    if (g_screen.kind == EOS_SCREEN_SAMPLE) {
+        g_screen.slot = _part_sample_slot();
+        _refresh_sample_info();
+    } else {
+        g_screen.slot = g_ui.browse_slot;
     }
 
     if ((g_ui.layer == EOS_LAYER_SEQUENCER) && g_ui.lock_focus) {
@@ -401,6 +420,13 @@ static void _button_callback(uint8_t index, bool state) {
 
     bool answered = false;
     bool yes = false;
+
+    /* Leaving the sample detail stops an audition that is still held. */
+    if (g_sample_audition && (g_screen.kind != EOS_SCREEN_SAMPLE)) {
+        eos_live_note_off(&eos_shared_cpu()->live, g_ui.part,
+                          g_sample_audition_note);
+        g_sample_audition = false;
+    }
 
     /* The screen gets EXIT and dialog keys before the layer does. */
     if (eos_panel_button(&g_screen, &g_ui, index, state, &answered, &yes)) {
@@ -517,6 +543,33 @@ static void _button_callback(uint8_t index, bool state) {
         break;
 
     case EOS_BTN_ENTER: {
+
+        /* The sample detail auditions its sample while ENTER is held. */
+        if (g_screen.kind == EOS_SCREEN_SAMPLE) {
+
+            volatile t_eos_live_ring *live = &eos_shared_cpu()->live;
+
+            if (!state) {
+                if (g_sample_audition) {
+                    eos_live_note_off(live, g_ui.part, g_sample_audition_note);
+                    g_sample_audition = false;
+                }
+            } else if (g_screen.sample_valid) {
+                g_sample_audition_note = g_screen.sample_root;
+                g_sample_audition = eos_live_note_on(live, g_ui.part,
+                                                     g_sample_audition_note,
+                                                     100);
+            }
+            return;
+        }
+
+        /* ENTER on the sampler page opens the selected part's sample detail. */
+        if (state && (g_ui.layer == EOS_LAYER_PART) &&
+            (g_ui.part_page == EOS_PAGE_SAMPLER)) {
+            g_screen.slot = _part_sample_slot();
+            eos_screen_open(&g_screen, EOS_SCREEN_SAMPLE);
+            return;
+        }
 
         if ((!state) || (g_ui.layer != EOS_LAYER_PATTERN)) {
             return;

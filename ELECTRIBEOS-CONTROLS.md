@@ -184,6 +184,9 @@ the page: red bars one to four, blue bars five and six.
 | 5 Modulation | pitch depth, velocity, LFO 1 type/rate/depth, LFO 2 type/rate/depth, insert type, insert mix |
 | 6 Sampler | sample slot, start, end, loop, tune, insert A/B/C, master send |
 
+On page 6, `ENTER` opens the selected part's sample detail. Hold `ENTER`
+there to audition the sample; `EXIT` returns to page 6.
+
 Every part parameter is on exactly one page, which the host test suite
 asserts, so no sound needs a menu to reach.
 

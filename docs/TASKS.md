@@ -42,6 +42,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P2.5 | `done` | LIBRARY patterns with occupancy and safe load | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load | — | — |
 | P2.6 | `done` | Scene overlay: mute, solo, trim, scene select and fade while the transport runs | openhands | `electribeos` | `eos_ui`, `eos_panel_actions`, `electribeos.c`, tests | Pads mute, SHIFT + pad solos, LEVEL trims, bars select and the fade uses the trim | — | — |
 | P2.7 | `done` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
+| P2.8 | `done` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
 
 ## P1.1 evidence
 
@@ -437,6 +438,22 @@ merge. No document conflict was left open; the merge needed none.
   61 queue and 188 render checks, all pass.
 - Host-only: no card, panel or LCD run. The sample screen has no panel route
   yet. The Phase 1 exit gate is still open.
+
+## P2.8 evidence
+
+- `ENTER` on the SOUND sampler page opens `EOS_SCREEN_SAMPLE` for the selected
+  part's sample slot; the detail reads the shared registry through the normal
+  paint path.
+- `eos_panel_follow_layer()` keeps the detail open while the part layer is
+  active, and `EXIT` pops it back to the parameter page.
+- `ENTER` in the detail auditions the sample through the live ring while held;
+  the note is released on key-up or when the detail closes.
+- `test_panel` covers the screen-to-layer mapping and the follow-layer rule;
+  `test_app_routes` drives the real button callback and checks the slot.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1917 logic,
+  64 queue and 217 render checks, all pass.
+- Host-only: no panel, LCD or sample playback on target. The Phase 1 exit gate
+  is still open.
 
 ## Claim template
 
