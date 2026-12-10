@@ -35,7 +35,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P2.2 | `done` | PERFORM grid with live data | openhands | `ui/p2.2-perform-live` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `ui/p2.3-sequence-grid` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `done` | SOUND pages with graph | openhands | `ui/p2.4-sound-pages` | `eos_screen.c`, `eos_screen.h`, `eos_param.c`, `eos_param.h`, `eos_ui.c`, `eos_ui.h`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_actions.c`, `test/test_step.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Six pages, eight cells and a graph; every parameter has one home |
-| P2.5 | `claimed` | LIBRARY patterns with occupancy and safe load | openhands | `ui/p2.5-library-patterns` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load |
+| P2.5 | `done` | LIBRARY patterns with occupancy and safe load | openhands | `ui/p2.5-library-patterns` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load |
 
 ## P1.1 evidence
 
@@ -298,6 +298,32 @@ State: the reconcile below is merged. The remaining sweep of
 - Not target-verified: no LCD has drawn the SOUND graph.
 - Not merged: this branch is stacked on P2.3 and is ready for integration
   after P2.3.
+
+## P2.5 evidence
+
+- Claim `03cfadb`; implementation `d355e7f`; this record follows on
+  `ui/p2.5-library-patterns`.
+- The LIBRARY pattern screen now draws the card occupancy from
+  `eos_storage_pattern_map`, the selected slot inverse, the live pattern
+  name, length and tempo, and the real `SAVED`/`DIRTY` state instead of the
+  fixed "SAVED 09 DEC 26" placeholder and the slot-0-only `*`.
+- The pad LEDs mirror the screen: red for occupied, blue for selected, both
+  for the current slot; the bank letter follows the browse page.
+- Loading a dirty pattern asks `LOAD PATTERN / ENTER YES EXIT NO`; `EXIT`
+  keeps the live pattern. A missing slot reports `NO FILE`; a failed read
+  keeps the pattern and the dirty mark. A save rescans the card so the new
+  occupancy appears at once.
+- Tests cover the pattern grid's occupancy, dirty state and bank letter, the
+  LED mirror, and the dirty-load prompt and cancel.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1788 logic,
+  64 queue and 211 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- Docs updated: `docs/UI.md` (detail and safe load), `usermanual.md` (3.6 and
+  the safe load), `docs/STATUS.md` (1788 and the UI rows) and `ELECTRIBEOS.md`
+  (visual shell and suite description).
+- Not target-verified: no card, LCD or panel has run this.
+- Not merged: this branch is stacked on P2.4 and is ready for integration
+  after P2.4.
 
 ## S4 evidence
 

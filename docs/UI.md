@@ -321,17 +321,24 @@ guessing what a slot contains.
 ```
 S1 P01 120 PLAY B1
 LIBRARY PATTERNS A
-A01*A02.A03*A04.A05.A06.A07.A08.
-A09.A10.A11.A12.A13.A14.A15.A16.
-KICK LOOP  16 STEPS 120 BPM
-SAVED 09 DEC 26  * DIRTY
+* . * . . * . .
+. . . . . . . .
+NAME KICK LO LEN 016 TEMPO 120
+SAVED SLOT 001 SW 00
 LV PA PI RS EG MD AT IF DE OS MS
-PAD SLOT  BAR BANK  ENTER LOAD
+PAD SLOT  BAR BANK  LOAD
 ```
 
-`*` is occupied, `.` is empty, and the selected slot is inverted. The detail
-rows show the pattern name, length, tempo and save state. The pad LEDs mirror
-the screen: red occupied, blue selected, both current, off empty.
+`*` is occupied, `.` is empty, and the selected slot is inverted. The grid is
+the selected bank's 16 slots in two rows of eight. The detail rows show the
+live pattern name, length, tempo and save state, and the selected storage slot;
+`DIRTY` replaces `SAVED` while the pattern has unsaved edits. The pad LEDs
+mirror the screen: red occupied, blue selected, both current, off empty.
+
+`ENTER` loads the selected slot. If the live pattern is dirty it asks
+`LOAD PATTERN / ENTER YES EXIT NO` first, and `EXIT` keeps the live pattern. A
+slot that cannot be read reports `NO FILE` or the mount reason and keeps the
+live pattern. A save rescans the card so the new occupancy appears at once.
 
 The sample view is a waveform, not a list of numbers:
 

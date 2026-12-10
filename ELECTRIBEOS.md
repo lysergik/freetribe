@@ -286,7 +286,8 @@ rejection and field validation, scene crossfades, knob page coverage of all
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, the app panel and sample files
 linked into the suite so the NULL-storage save, load and sample routes show
-their mount dialogs, and every size and offset in the shared block pinned
+their mount dialogs, the LIBRARY pattern grid's occupancy and dirty-load
+prompt, and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
@@ -700,14 +701,17 @@ Verified on host:
   rows of eight step cells with `#`/`.`/`F`/`S`/`T`, the playhead, the focus
   ring and a lock dot, plus the step inspector. The SOUND body is two rows of
   eight parameter cells over a graph that follows the part's filter, envelope,
-  oscillator, matrix and sample values. The name and performance text
-  overlays use the same status line. A knob turn shows a 1.5 second overlay
+  oscillator, matrix and sample values. The LIBRARY pattern body is two rows of
+  eight storage cells with `*`/`.`, the selected slot inverse, and the live
+  name, length, tempo and `SAVED`/`DIRTY` slot line. The name and performance
+  text overlays use the same status line. A knob turn shows a 1.5 second overlay
   with the name, value, bar and range, and leaves the rail visible. Dialogs
   stack; the newest is visible and PERFORM clears the stack. Workspace keys
   push their screen, `EXIT` pops the stack and moves the workspace with it.
   The screen suite covers the primitives, the stack, the status row, the five
   bands, the PERFORM grid and inspector, the SEQUENCE grid, playhead, focus
-  ring and lock dot, the SOUND pages and their graph, the dirty mark, the rail
+  ring and lock dot, the SOUND pages and their graph, the LIBRARY pattern grid
+  and its dirty-load prompt, the dirty mark, the rail
   and its selected-label
   inversion, the overlay, the dialog stack, a held button, the toast timeout,
   the parameter and utility pages, and a 128 by 64 hash for each screen plus

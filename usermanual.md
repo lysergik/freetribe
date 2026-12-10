@@ -417,19 +417,20 @@ The browser is one bank of 16 patterns; 16 banks. Occupied is `*`, empty is
 `.`, and the selected slot is inverted. Pad LEDs mirror the screen.
 
 ```
-BANK A PAT 05 KICK LOOP  120
-A01*A02.A03*A04.A05*A06.A07.A08.
-A09*A10.A11*A12.A13*A14.A15*A16.
-NAME KICK LOOP LEN 16 SMP 01 03
-SAVED 09 DEC 26 TEMPO 120 SW 0
+LIBRARY PATTERNS A
+* . * . . * . .
+. . . . . . . .
+NAME KICK LO LEN 016 TEMPO 120
+SAVED SLOT 001 SW 00
 
 
 
-ENTER LOAD WRITE SAVE SH SAVE
+PAD SLOT  BAR BANK  LOAD
 ```
 
-`LEFT` and `RIGHT` move the bank. `BAR` selects the bank group. The footer
-shows load, save, save as and clear.
+`LEFT` and `RIGHT` move the bank. `BAR` selects the bank group. `ENTER` loads
+the selected slot. If the live pattern is dirty, the load asks first; the
+dialog is in section 3.10. The footer shows pad, bank and load; `WRITE` saves.
 
 ### 3.7 Songs
 
