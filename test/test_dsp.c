@@ -47,6 +47,7 @@
 
 #include "eos_mod.h"
 #include "eos_param.h"
+#include "eos_publish.h"
 
 /* The pitch table is private, but this suite links it. The module header
  * declares its own g_shared, which this file shadows, so the prototype is
@@ -110,6 +111,7 @@ static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
 static bool publish_ramp(uint8_t slot, uint32_t frames, uint32_t rate,
                          uint8_t root);
 static void render(uint32_t frames);
+static void test_cpu_publish(void);
 static void setup_steps(uint16_t gate_mask, uint32_t tempo_milli,
                         const uint8_t *notes, const uint8_t *flags,
                         uint8_t count);
@@ -1191,6 +1193,9 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
+    /* The CPU publisher and the DSP consumer meet in the shared block. */
+    test_cpu_publish();
+
     module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
@@ -1489,6 +1494,71 @@ static void render(uint32_t frames) {
             g_written++;
         }
     }
+}
+
+/**
+ * @brief   Drive the real CPU publisher into the real DSP consumer.
+ *
+ * The other checks write the shared pattern directly. This one uses
+ * eos_publish_* so the double buffer, control sequence and parameter blocks
+ * are exercised by the same code the firmware runs.
+ */
+static void test_cpu_publish(void) {
+
+    static t_eos_pattern editor;
+    static t_eos_publish publish;
+    uint8_t gain[EOS_PART_COUNT];
+    uint8_t step;
+
+    memset(&editor, 0, sizeof(editor));
+    editor.bpm = 120;
+
+    editor.pattern[0].length = 4;
+    for (step = 0; step < 4; step++) {
+        editor.pattern[0].steps[step].note = 60;
+        editor.pattern[0].steps[step].vel = 100;
+        editor.pattern[0].steps[step].gate = 255;
+        editor.pattern[0].steps[step].flags = EOS_STEP_ACTIVE;
+        editor.pattern[0].steps[step].prob = 127;
+        editor.pattern[0].steps[step].ratchet = 1;
+    }
+
+    editor.part[0].p[EOS_P_OSC1_TYPE] = EOS_OSC_ANALOG;
+    editor.part[0].p[EOS_P_OSC1_SHAPE] = EOS_PARAM_MAX;
+    editor.part[0].p[EOS_P_OSC1_LEVEL] = EOS_PARAM_MAX;
+    editor.part[0].p[EOS_P_OSC2_LEVEL] = 0;
+    editor.part[0].p[EOS_P_OSC3_LEVEL] = 0;
+    editor.part[0].p[EOS_P_CUTOFF] = EOS_PARAM_MAX;
+    editor.part[0].p[EOS_P_RESONANCE] = 0;
+    editor.part[0].p[EOS_P_AMP_ATTACK] = 0;
+    editor.part[0].p[EOS_P_AMP_LEVEL] = EOS_PARAM_MAX;
+
+    for (step = 0; step < EOS_PART_COUNT; step++) {
+        gain[step] = EOS_GAIN_UNITY;
+    }
+
+    memset((void *)g_shared, 0, sizeof(t_eos_shared));
+    eos_publish_init(&publish, g_shared);
+    CHECK(eos_publish_pattern(&publish, &editor, 0x0001u) == 1u);
+    eos_publish_params(&publish, &editor);
+    eos_publish_gain(&publish, gain);
+    eos_publish_control(&publish, 0x0001u, false, 120, 0, 0);
+    eos_publish_playing(&publish, true);
+
+    module_init();
+    module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
+
+    g_written = 0;
+    render(13000);
+
+    CHECK(g_shared->playhead.playing != 0);
+    CHECK(g_shared->playhead.step >= 1u);
+    CHECK(peak_of(0, g_written) > 0.02f);
+    CHECK(bounded(0, g_written));
+
+    eos_publish_playing(&publish, false);
+    render(SYNC_FRAMES);
+    CHECK(g_shared->playhead.playing == 0);
 }
 
 /**

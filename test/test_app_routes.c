@@ -172,6 +172,14 @@ void run_app_routes(void) {
         return;
     }
 
+    /* PLAY and STOP are the transport the main loop publishes to the DSP. */
+    g_button_callback(EOS_BTN_PLAY, true);
+    check(g_playing, "PLAY starts the transport", __LINE__);
+    g_button_callback(EOS_BTN_PLAY, false);
+    g_button_callback(EOS_BTN_STOP, true);
+    check(!g_playing, "STOP stops the transport", __LINE__);
+    g_button_callback(EOS_BTN_STOP, false);
+
     /* WRITE on a non-FAT card: the save route shows the mount reason. */
     eos_screen_init(&g_screen);
     g_mount_status = EOS_STORAGE_MOUNT_NOT_FAT;
