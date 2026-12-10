@@ -26,7 +26,7 @@ performance controls. The test-use priorities are in
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
-is ready but needs a target. P3.2 (pattern lifecycle), P3.3a (song model and
+has its profile request in but needs a target. P3.2 (pattern lifecycle), P3.3a (song model and
 file) and P3.5 (performance controls) are done on the host. The next host work
 is P3.3b (song editor and card path), then P3.6 (parameter registry and MIDI
 map).

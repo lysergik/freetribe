@@ -35,7 +35,7 @@ count is needed, link here.
 | Area | What is proven | Evidence | Status | Next gate |
 | --- | --- | --- | --- | --- |
 | Build and link | ARM kernel and DSP images cross-link with the recorded toolchains and sizes | `README.md`, build log | `BUILT-HOST` | A clean build in CI from a fresh checkout |
-| Boot and DSP handshake | The loader result, the ready deadline, the bounded retry, the protocol version check and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy and version checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` and its version observed; the fault screen seen |
+| Boot and DSP handshake | The loader result, the ready deadline, the bounded retry, the protocol version check, the profile request and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy and version checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` and its version observed; the fault screen seen |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
 | DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host | `make -C test dsp`, 217 checks | `BUILT-HOST` | BF527 build, cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |

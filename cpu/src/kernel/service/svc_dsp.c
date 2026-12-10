@@ -111,6 +111,9 @@ static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
 static t_dsp_boot g_boot;
 
+/* The profile is requested once per boot, after the engine is ready. */
+static bool g_profile_requested = false;
+
 typedef void (*t_module_param_value_callback)(u16 module_id,
                                               u16 param_index,
                                               s32 param_value);
@@ -221,6 +224,7 @@ void svc_dsp_process(void)
 		/* A ready message from the previous attempt is stale once the DSP
 		 * goes back into reset; drop it with the receive ring. */
 		g_dsp_ready = false;
+		g_profile_requested = false;
 		g_dsp_fault = DSP_FAULT_NONE;
 		dev_dsp_init();
 		dev_dsp_reset(true);
@@ -283,6 +287,10 @@ void svc_dsp_process(void)
 		break;
 
 	case STATE_RUN:
+		if (!g_profile_requested) {
+			g_profile_requested = true;
+			svc_dsp_get_profile();
+		}
 		_dsp_poll_rx();
 		break;
 
@@ -692,6 +700,9 @@ static bool _handle_system_profile(u8 *payload, u8 length)
 
 	event.cycles = (payload[7] << 24 | payload[6] << 16 | payload[5] << 8 |
 					payload[4]);
+
+	DLOG("dsp profile period=%u cycles=%u",
+	     (unsigned)event.period, (unsigned)event.cycles);
 
 	if (p_system_profile_callback != NULL) {
 		(void)knl_post_user_event(_dispatch_system_profile,

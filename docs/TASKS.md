@@ -60,7 +60,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
 | D0.2 | `done` | `P2` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | D0.3 | `done` | `P2` | Documentation truth pass, priority key, test-use milestone and progress chart | openhands | `electribeos` | `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/README.md`, `docs/STATUS.md`, `docs/WORKFLOW.md`, `README.md`, `AGENTS.md`, `SKILLS.md`, `TODO.md` | Every authoritative document names the same branch, count, screen count and test-use order; the priority key and progress chart exist | — | — |
-| P1.3 | `ready` | `P0` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
+| P1.3 | `blocked` | `P0` | Measure the real DSP clock and block cost | openhands | `electribeos` | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | Run the profile line on a board; the request path is in. |
 | P1.4 | `blocked` | `P1` | Pattern playback: CPU publishes the pattern, DSP playhead walks it, panel PLAY and STOP drive it | openhands | `electribeos` | `common/apps/electribeos/eos_publish.*`, `eos_playhead.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_dsp.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: publish and playhead agree on step and frame, and the panel PLAY/STOP routes set the transport; board: a pattern walks and a pad sounds on the instrument | `No Electribe 2 board; no pattern has played and no pad has sounded.` | Play a pattern on the instrument and record the step and the audio. |
 | P1.5 | `blocked` | `P1` | Panel input reaches the real callbacks without blocking audio | openhands | `electribeos` | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
 | P1.6 | `blocked` | `P1` | Save, load and power-cycle one pattern on the SD card | — | — | `eos_storage.*`, `eos_app_panel.c`, `test/test_storage.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: save/load and a failed save keep the old pattern; board: a saved pattern survives a power cycle | `No SD card and no board power-cycle run.` | Save a pattern on a card, power-cycle the instrument and load it. |
@@ -155,6 +155,18 @@ build.
   reset, boot, and confirm the screen shows `DSP boot failed: no ready`.
   Then boot a DSP image built against another protocol version and confirm
   `DSP boot failed: protocol 2, need 1`.
+
+## P1.3 evidence
+
+- `svc_dsp` requests `SYSTEM_GET_PROFILE` once when it enters `STATE_RUN`
+  and logs `dsp profile period=... cycles=...` when the reply arrives. The
+  request flag is cleared when the DSP goes back into reset, so a retry or a
+  reboot asks again.
+- `make -C test kernel_syntax` and `make -C test syntax` pass.
+- The host suite and the sanitizers pass; `docs/STATUS.md` holds the current
+  count.
+- Not verified: no target profile line. The 400 MHz and one-instruction-per-
+  cycle figures remain assumptions. Blocked on an Electribe 2.
 
 ## D0.2 evidence
 
