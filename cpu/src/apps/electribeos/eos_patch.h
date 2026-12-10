@@ -49,6 +49,15 @@
 #define EOS_FILE_MAGIC3 'P'
 #define EOS_FILE_VERSION 1
 
+/** Pattern slots the browser, chain and storage address. */
+#define EOS_PATTERN_SLOTS 250
+
+/**
+ * eos_patch_read() result when the bytes and CRC are good but a field is
+ * outside the range the engine can use.
+ */
+#define EOS_PATCH_E_INVALID (-10)
+
 #define EOS_PATTERN_FILE_EXT ".eospat"
 #define EOS_PROJECT_FILE_EXT ".eosproj"
 
@@ -130,7 +139,16 @@ uint32_t eos_patch_payload_length(const t_eos_pattern *pattern);
 
 int eos_patch_write(const t_eos_pattern *pattern, t_eos_write_fn write,
                     void *ctx);
+
+/**
+ * Read and validate a pattern. Returns 0, a negative parse error, or
+ * EOS_PATCH_E_INVALID for a well-formed file with an out-of-range field.
+ * On every error the pattern is reset to defaults, never half loaded.
+ */
 int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx);
+
+/** True when every field is inside the range the engine can use. */
+bool eos_patch_validate(const t_eos_pattern *pattern);
 
 /*----- End of file --------------------------------------------------*/
 

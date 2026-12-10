@@ -224,7 +224,10 @@ published state. It is placed 2 MiB into the DDR window, clear of the DSP
 boot image and below the sample arena at 16 MiB.
 
 Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
-newer writer can add sections without breaking older readers.
+newer writer can add sections without breaking older readers. After the CRC
+passes, every stored part, step, master, scene and chain field is checked
+against the range the engine uses. A well-formed file with an out-of-range
+field returns a distinct error, and the live pattern stays.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of
@@ -259,8 +262,9 @@ make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 
 The host suite covers the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
-mute/fill, double buffer handoff, publishing, file round trip and CRC
-rejection, scene crossfades, knob page coverage of all 60 part parameters,
+mute/fill, double buffer handoff, publishing, file round trip, CRC
+rejection and field validation, scene crossfades, knob page coverage of all
+60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, the app panel and sample files
 linked into the suite so the NULL-storage save, load and sample routes show
@@ -724,7 +728,7 @@ Verified on host:
   knob turn updates the same lock, PART_ERASE clears it, ENTER copies the
   step's locks and SHIFT + ENTER pastes them, and the perform layer is left
   alone
-* patch file format, CRC, truncation and bad magic rejection
+* patch file format, CRC, truncation, bad magic and out-of-range fields
 * scene mute/solo with crossfade gains
 
 The DSP engine builds and renders on the host (`make -C test dsp`), so its
