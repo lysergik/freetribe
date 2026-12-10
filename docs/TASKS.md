@@ -32,7 +32,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `done` | Implement the UI frame contract | openhands | `ui/p2.1-frame-contract` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `done` | PERFORM grid with live data | openhands | `ui/p2.2-perform-live` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live |
-| P2.3 | `claimed` | SEQUENCE grid and inline detail | openhands | `ui/p2.3-sequence-grid` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests |
+| P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `ui/p2.3-sequence-grid` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
 
 ## S1 evidence
@@ -162,6 +162,34 @@ This board holds the work that is ready or in progress. The order comes from
   still needs its own state and is not part of this task.
 - Not merged: this branch is stacked on P2.1 and is ready for integration
   after P2.1.
+
+## P2.3 evidence
+
+- Claim `13b2660`; implementation `359a240`; this record follows on
+  `ui/p2.3-sequence-grid`.
+- The SEQUENCE title is `SEQUENCE  <part>  <first>-<last>`. The grid is two
+  rows of eight cells with `#` active, `.` empty, `F` fill, `S` slide and
+  `T` tie. The playhead cell is inverted with a dark marker, the focused
+  step is ringed, and a step with locks carries a dot. The inspector shows
+  the signed micro value instead of the internal bias.
+- The lock knob overlay says `LOCK <parameter>`; the part value is unchanged.
+  The published playhead step is carried in the screen status so the grid
+  follows it.
+- The record pad route writes the nearest step, focuses it and marks the
+  pattern unsaved; the host route test covers the trigger callback.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1638 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- New checks cover the focus ring, playhead fill and marker, lock dot,
+  fill/slide/tie marks, page range, the lock overlay leaving the part
+  unchanged, and the record pad route.
+- Docs updated: `docs/UI.md` (rail labels), `usermanual.md` (title, footer,
+  micro, record visibility and lock dot), `docs/STATUS.md` (1638 and the UI
+  rows) and `ELECTRIBEOS.md` (SEQUENCE body and suite description).
+- Not target-verified: no LCD or panel has drawn the grid, the playhead or
+  the lock dot.
+- Not merged: this branch is stacked on P2.2 and is ready for integration
+  after P2.2.
 
 ## S4 evidence
 
