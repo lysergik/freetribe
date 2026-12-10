@@ -5,7 +5,9 @@ Owner: integrator
 Last reviewed: 2026-12-10
 
 This is the only document that says what the project has proven. It is not a
-progress percentage and it is not a release claim.
+progress percentage and it is not a release claim. For the owner-requested
+planning view, see `docs/PROGRESS.md`; it is an estimate and does not change
+this ledger.
 
 Status words are defined in `docs/README.md`: `SPEC`, `BUILT-HOST`, `WIRED`,
 `TARGET-VERIFIED`, `BLOCKED`, `DEFERRED`.

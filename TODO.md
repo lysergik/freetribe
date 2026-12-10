@@ -954,6 +954,20 @@ the manual section it must satisfy and the measurement that proves it.
 
 ---
 
+## 2026-12-10 — branch consolidation and P2.6–P3.1 reintegration
+
+- `electribeos` is the only development branch; `main` is legacy. The
+  superseded UI, docs, platform and freebuff branches were deleted after their
+  work was merged or archived.
+- P2.6 (scene overlay), P2.7 (feedback audit), P2.8 (sample detail) and P3.1
+  (sample list and waveform) are merged into `electribeos` as `cb11b72`,
+  `60dd466`, `13dc772`, `53b7512` and `16ac01b`.
+- Host suite: 1964 logic, 64 queue and 217 render checks; sanitizers and both
+  syntax passes clean.
+- Snapshot `snapshot/pre-docs-2026-12-10` points at `16ac01b`, before the
+  priority and progress pass.
+- Nothing here is target evidence: no board has run the firmware.
+
 ## Final readiness map
 
 | Area | Where |

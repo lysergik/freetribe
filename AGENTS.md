@@ -2,7 +2,7 @@
 
 Status: active operating rules
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 ElectribeOS is a clean-room replacement OS for the Korg Electribe 2, in two
 halves that ship as one image: an ARM AM1802 runs the kernel, the UI and the
@@ -12,6 +12,7 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 - `docs/README.md` the documentation map and the authority for each fact
 - `docs/STATUS.md` what is proven, host-only or unverified
 - `docs/ROADMAP.md` the only order of work
+- `docs/PROGRESS.md` the owner-requested planning estimate (non-authoritative)
 - `docs/TASKS.md` active claims and file ownership
 - `docs/WORKFLOW.md` branch, review, evidence and conflict rules
 - `docs/UI.md` the screen-first interaction design
@@ -31,10 +32,13 @@ This file is for whoever, or whatever, is changing the code.
    `electribeos`. `main` is unrelated legacy history and cannot accept a PR
    from this line.
 5. Do not edit a file owned by another active claim. Split the interface first.
+6. Before a broad documentation, cleanup or branch-deletion pass, tag and
+   push `snapshot/<date>`.
 
 Status words are `SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED`
 and `DEFERRED`. A host test is `BUILT-HOST`; it is not hardware evidence.
-No document may use a percentage-complete claim.
+No document may use a percentage-complete claim; the single exception is
+`docs/PROGRESS.md`, the owner-requested non-authoritative planning estimate.
 
 ## Build and test
 
@@ -116,6 +120,7 @@ model, including the part where the budget is two assumptions.
 | Shared struct or file format | `ELECTRIBEOS.md`, layout or migration test, ABI version |
 | Cost change | the measurement table in `ELECTRIBEOS.md` |
 | Capability or verification | `docs/STATUS.md` |
+| Priority or test-use milestone | `docs/TASKS.md`, `docs/PROGRESS.md` |
 | Task completed or handed over | `docs/TASKS.md` |
 | Order changed | `docs/ROADMAP.md` |
 
@@ -124,7 +129,7 @@ Do not copy a status fact into a second document. Link to the authority in
 
 ## Before saying it works
 
-1. `make -C test clean test dsp sanitize syntax` and read the output.
+1. `make -C test clean test dsp sanitize syntax kernel_syntax` and read the output.
 2. If it changed cost or behaviour, re-measure and update the table in
    `ELECTRIBEOS.md`; if it changed a control, update `ELECTRIBEOS-CONTROLS.md`;
    if it changed a screen, update `docs/UI.md`.

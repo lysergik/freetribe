@@ -2,7 +2,7 @@
 
 Status: active order
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This is the only order work is done in. `TODO.md` holds detailed engineering
 notes and historical item numbers; it does not set the order. `docs/TASKS.md`
@@ -12,6 +12,21 @@ holds the active claims.
 
 No feature work lands before the previous phase’s exit gate is met. A green
 host suite does not open the next phase; the gate names the evidence.
+
+Host-only work that needs no board may land ahead of a hardware gate; it does
+not satisfy the gate or change a target claim.
+
+## Current position (2026-12-10)
+
+Host-side, P2.1 to P2.7 and P3.1 are done and merged into `electribeos`: the
+UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY, the scene overlay, the feedback
+audit and the sample manager. The test-use priorities are in
+`docs/TASKS.md`; the owner's planning estimate is in `docs/PROGRESS.md`.
+
+Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
+P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
+is ready but needs a target. The next host work is P3.2 (pattern lifecycle),
+then P3.3 (songs and chains) and P3.5 (performance controls).
 
 ## Phase 0 — Truth and control
 

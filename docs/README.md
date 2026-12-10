@@ -15,6 +15,9 @@ If you are an agent starting work:
 4. `docs/WORKFLOW.md` — branch, review, evidence and conflict rules.
 5. The document for your area, from the table below.
 
+If you want the owner's planning view, read `docs/PROGRESS.md`; it is an
+estimate, not a status claim.
+
 Do not read the whole repository before choosing a task. Read the task, then
 the documents and files it names.
 
@@ -35,6 +38,7 @@ the same change; do not leave the contradiction for the next agent.
 | Detailed historical engineering notes | `TODO.md` | — |
 | Target user-facing behaviour | `usermanual.md` | UI mockups |
 | Build, test and measurement commands | `AGENTS.md`, `SKILLS.md` | README build section |
+| Owner-requested progress estimate (percentages; non-authoritative) | `docs/PROGRESS.md` | `docs/STATUS.md` wins on any conflict |
 | Audit history | `docs/audits/` | — |
 | Decisions that should not be relitigated casually | `docs/decisions/` | — |
 
@@ -66,6 +70,9 @@ Until the unrelated histories are deliberately bridged:
   `electribeos`, so a pull request from `electribeos` to `main` is rejected by
   GitHub. Do not treat that rejection as a code problem.
 - No agent pushes directly to `main`.
+- The repository currently has one development branch, `electribeos`, and
+  legacy `main`. Snapshot tags (`snapshot/<date>`) are read-only points kept
+  before broad documentation or cleanup passes.
 
 If a history bridge is ever wanted, it is a separate, reviewed decision, not a
 side effect of a feature branch.
@@ -82,7 +89,8 @@ side effect of a feature branch.
   `docs/ROADMAP.md` and claimed in `docs/TASKS.md`.
 - `AGENTS.md` — the short operating rules for any agent or human.
 - `SKILLS.md` — repeatable recipes, not project status.
-- `suggestion.md` — moved to `docs/audits/2026-12-09-code-audit.md`.
+- The old `suggestion.md` audit is archived at
+  `docs/audits/2026-12-09-code-audit.md`.
 - `docs/audits/2026-12-09-branch-audit.md` — what to collect before deleting
   the extra branches; reference patches live in `docs/audits/patches/`.
 
@@ -93,7 +101,8 @@ side effect of a feature branch.
    `docs/STATUS.md` or the measurement table they belong to, with the command
    that produced them.
 3. No percentage-complete claims. They hide the difference between host tests
-   and hardware.
+   and hardware. The single exception is `docs/PROGRESS.md`, which the owner
+   requested and which is explicitly a non-authoritative planning estimate.
 4. Prefer stable names over line numbers. Line numbers rot; function and file
    names survive.
 5. Every design document has a status, an owner and a last-reviewed date.

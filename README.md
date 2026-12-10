@@ -1,5 +1,9 @@
 # ElectribeOS
 
+Status: front door and quick orientation
+Owner: integrator
+Last reviewed: 2026-12-10
+
 A clean-room replacement operating system for the **Korg Electribe 2** /
 **2S** music production station.
 
@@ -24,16 +28,20 @@ question, not all of them:
 | How should the screen and controls behave? | [docs/UI.md](docs/UI.md) |
 | What is proven, and what is only host-tested? | [docs/STATUS.md](docs/STATUS.md) |
 | What order should work be done in? | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| What is the owner's planning estimate? | [docs/PROGRESS.md](docs/PROGRESS.md) |
 | Who is working on what? | [docs/TASKS.md](docs/TASKS.md) |
 | How do several agents work without collisions? | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
 | What does every physical control do? | [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) |
 | How is the system built and measured? | [ELECTRIBEOS.md](ELECTRIBEOS.md) |
 | What is the player-facing manual? | [usermanual.md](usermanual.md) |
 
-`main` is the legacy upstream branch. `electribeos` is the integration branch;
-feature branches start from it and pull requests target it. The two histories
-are unrelated, so a pull request from `electribeos` to `main` is rejected by
-GitHub until a history bridge is deliberately made.
+`main` is the legacy upstream branch. `electribeos` is the only development
+branch: feature branches start from it and are merged back into it. The two
+histories are unrelated, so a pull request from `electribeos` to `main` is
+rejected by GitHub until a history bridge is deliberately made. Snapshot tags
+(`snapshot/<date>`) mark points before broad documentation or cleanup passes.
+The test-use milestone and priorities are in [docs/TASKS.md](docs/TASKS.md);
+the owner's planning estimate is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## What it does
 

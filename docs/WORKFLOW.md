@@ -39,6 +39,17 @@ common”. That is expected. Until a deliberate history bridge is approved:
 A history bridge is a separate decision with its own review. It is not
 something a feature branch does on the way past.
 
+### Snapshots
+
+Before a broad documentation, cleanup or branch-deletion pass, create an
+annotated tag at the current head and push it:
+
+    git tag -a snapshot/<date> -m "Snapshot before <change>"
+    git push origin snapshot/<date>
+
+A snapshot is read-only. Do not move or delete it; it is the point to return
+to if the pass goes wrong.
+
 ## Workstreams and file ownership
 
 An agent may read anything. An agent may edit only the files its task claims.
@@ -78,6 +89,13 @@ Every task in `docs/TASKS.md` has one state:
 A task may not move to `claimed` without a `done when` line and a list of
 expected files. “Improve the UI” is not a task. “Make the PERFORM grid show
 live level meters and add a route test” is.
+
+### Priorities
+
+`docs/TASKS.md` carries a `P0`-to-`P3` priority relative to the test-use
+milestone. Priority does not replace the roadmap order; it says what the first
+usable build needs first. `docs/PROGRESS.md` is the owner-requested estimate;
+it is not a status claim.
 
 ### Claim rules
 

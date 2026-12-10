@@ -1,0 +1,60 @@
+# Progress estimate
+
+Status: planning estimate (non-authoritative)
+Owner: integrator
+Last reviewed: 2026-12-10
+Requested by: the project owner on 2026-12-10
+
+This is the only document that uses percentages. It exists because the owner
+asked for one view of what remains. It is a planning estimate, not a
+completion claim, and it never overrides `docs/STATUS.md`. The status words
+(`SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED`, `DEFERRED`)
+remain the authority.
+
+## Two axes, not one number
+
+A single percentage hides the only distinction that matters here: the code is
+host-tested, but **nothing has run on an Electribe 2**. The chart therefore
+reports implementation and target evidence separately.
+
+| Area | Weight | Host implementation | Target evidence | Basis |
+| --- | ---: | ---: | ---: | --- |
+| DSP engine and audio | 16% | 90% | 0% | 217 render checks; no BF527 run |
+| Sequencing and playhead | 12% | 95% | 0% | 128 steps, locks, chains; publisher/playhead test |
+| Pattern and file formats | 10% | 95% | 0% | CRC, round trip, semantic validation |
+| Storage and recovery | 8% | 90% | 0% | mount dialogs, backups, atomic order; no card |
+| Sample pipeline and manager | 12% | 90% | 0% | arena, bank, WAV, list, detail, waveform, trim |
+| UI shell and screens | 14% | 85% | 0% | ten screens, hashes, live wiring; no LCD |
+| Panel and controls | 10% | 90% | 0% | every route host-tested; no panel |
+| Boot and DSP handshake | 8% | 70% | 0% | host policy; no serial log or ready observation |
+| Songs, projects, system menu | 5% | 10% | 0% | `SPEC` only |
+| MIDI and USB | 3% | 5% | 0% | stubs only |
+| Docs and workflow | 2% | 90% | — | this pass |
+| **Weighted** | **100%** | **~82%** | **0%** | |
+
+## The chart
+
+    Host implementation   [################----]  82%
+    Target verification   [--------------------]   0%
+    Test-use readiness    [#########-----------]  45%
+
+The test-use readiness blends the two axes: the test-use scope (`P0` and `P1`
+in `docs/TASKS.md`) is about 90% implemented on the host, but the hardware
+gates are 0%, so a 50/50 blend is about 45%. It will move only when a board
+runs the code. The blend is a planning convention, not a measurement.
+
+## What remains to test use
+
+| Priority | Work | State |
+| --- | --- | --- |
+| `P0` | P1.1 boot log, P1.2 DSP handshake, P1.3 audio clock | host-tested, blocked on a board |
+| `P1` | P1.4 pattern playback, P1.5 panel input, P1.6 card round trip, P1.7 WAV round trip | host-tested, blocked on a board |
+| `P2` | P3.2 pattern lifecycle, P3.3 songs and chains, P3.5 performance controls | ready, host work |
+| `P3` | P3.4 project container, P3.6 registry and MIDI map, Phase 4 and 5 | ready, later |
+
+## How to update
+
+Recompute an area only when its evidence changes; name the test or the
+hardware observation that moved it. Do not copy these numbers into another
+document. If the owner no longer wants a percentage view, delete this file and
+remove the links to it in `docs/README.md` and `README.md`.

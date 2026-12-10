@@ -2,7 +2,7 @@
 
 Status: target behaviour and player-facing reference
 Owner: product/UI workstream
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 ElectribeOS is a clean-room operating system for the Korg Electribe 2.
 This manual describes the instrument as a finished music product: what each

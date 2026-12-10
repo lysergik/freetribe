@@ -17,33 +17,89 @@ This board holds the work that is ready or in progress. The order comes from
 - A task moves to `done` only with evidence and document updates.
 - Do not add a task here to bypass the roadmap phase gates.
 
+## Priority key (toward the test-use build)
+
+Priorities are relative to the first build a player can use for a hands-on
+test, not to the finished product. The order still comes from
+`docs/ROADMAP.md`; the priority says what the test-use milestone needs first.
+
+| Priority | Meaning |
+| --- | --- |
+| `P0` | Unblocks the board and the audio clock. Nothing can be tested on hardware without it. |
+| `P1` | Required for the first test-use build: boot, play, record, save and load a pattern, import and play a sample, every panel control, the core UI. |
+| `P2` | Makes the test-use build comfortable: pattern lifecycle, songs and chains, performance controls, sample-detail polish. |
+| `P3` | Completes the product after test use: project container, MIDI/USB, effects depth, diagnostics, hardening. |
+
+## Test-use milestone
+
+The first build that is useful to a player, not a demo. It is met when every
+`P0` and `P1` task is done and observed on hardware:
+
+- the kernel boots with a visible log, and the DSP reports ready and its
+  protocol version;
+- a pattern plays, a pad sounds and the panel does not block the audio;
+- a pattern survives a card power cycle, and a WAV imports, assigns, plays and
+  survives a reboot;
+- PERFORM, SEQUENCE, SOUND, LIBRARY, the scene overlay and the sample manager
+  are usable;
+- every control in `ELECTRIBEOS-CONTROLS.md` reaches its route.
+
+`P2` tasks are what make it fine rather than merely functional.
+
 ## Board
 
-| ID | State | Task | Owner | Branch | Files | Done when | Blocked by | Next action |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains | — | — |
-| S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes | — | — |
-| S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes | — | — |
-| S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
-| S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
-| S5 | `done` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
-| P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
-| P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
-| D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
-| P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
-| P1.4 | `blocked` | Pattern playback: CPU publishes the pattern, DSP playhead walks it, panel PLAY and STOP drive it | openhands | `electribeos` | `common/apps/electribeos/eos_publish.*`, `eos_playhead.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_dsp.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: publish and playhead agree on step and frame, and the panel PLAY/STOP routes set the transport; board: a pattern walks and a pad sounds on the instrument | `No Electribe 2 board; no pattern has played and no pad has sounded.` | Play a pattern on the instrument and record the step and the audio. |
-| P1.5 | `blocked` | Panel input reaches the real callbacks without blocking audio | openhands | `electribeos` | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
-| P1.6 | `blocked` | Save, load and power-cycle one pattern on the SD card | — | — | `eos_storage.*`, `eos_app_panel.c`, `test/test_storage.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: save/load and a failed save keep the old pattern; board: a saved pattern survives a power cycle | `No SD card and no board power-cycle run.` | Save a pattern on a card, power-cycle the instrument and load it. |
-| P1.7 | `blocked` | Import one WAV, assign it, play it, reboot and play it again | — | — | `eos_wav.*`, `eos_app_sample.c`, `eos_sample_arena.*`, `test/test_sample.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: import, registry and assignment bounds pass; board: the assigned WAV plays before and after a reboot | `No board, no card and no sample arena run on target.` | Import a WAV, assign it, play it, reboot and play it again. |
-| P2.1 | `done` | Implement the UI frame contract | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract | — | — |
-| P2.2 | `done` | PERFORM grid with live data | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live | — | — |
-| P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests | — | — |
-| P2.4 | `done` | SOUND pages with graph | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_param.c`, `eos_param.h`, `eos_ui.c`, `eos_ui.h`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_actions.c`, `test/test_step.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Six pages, eight cells and a graph; every parameter has one home | — | — |
-| P2.5 | `done` | LIBRARY patterns with occupancy and safe load | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load | — | — |
-| P2.6 | `done` | Scene overlay: mute, solo, trim, scene select and fade while the transport runs | openhands | `electribeos` | `eos_ui`, `eos_panel_actions`, `electribeos.c`, tests | Pads mute, SHIFT + pad solos, LEVEL trims, bars select and the fade uses the trim | — | — |
-| P2.7 | `done` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
-| P2.8 | `done` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
-| P3.1 | `done` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
+| ID | State | Priority | Task | Owner | Branch | Files | Done when | Blocked by | Next action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D0.1 | `done` | `P2` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains | — | — |
+| S1 | `done` | `P1` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes | — | — |
+| S2 | `done` | `P1` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes | — | — |
+| S3 | `done` | `P1` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
+| S4 | `done` | `P1` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
+| S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
+| P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
+| P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
+| D0.2 | `done` | `P2` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
+| D0.3 | `done` | `P2` | Documentation truth pass, priority key, test-use milestone and progress chart | openhands | `electribeos` | `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/README.md`, `docs/STATUS.md`, `docs/WORKFLOW.md`, `README.md`, `AGENTS.md`, `SKILLS.md`, `TODO.md` | Every authoritative document names the same branch, count, screen count and test-use order; the priority key and progress chart exist | — | — |
+| P1.3 | `ready` | `P0` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
+| P1.4 | `blocked` | `P1` | Pattern playback: CPU publishes the pattern, DSP playhead walks it, panel PLAY and STOP drive it | openhands | `electribeos` | `common/apps/electribeos/eos_publish.*`, `eos_playhead.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_dsp.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: publish and playhead agree on step and frame, and the panel PLAY/STOP routes set the transport; board: a pattern walks and a pad sounds on the instrument | `No Electribe 2 board; no pattern has played and no pad has sounded.` | Play a pattern on the instrument and record the step and the audio. |
+| P1.5 | `blocked` | `P1` | Panel input reaches the real callbacks without blocking audio | openhands | `electribeos` | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
+| P1.6 | `blocked` | `P1` | Save, load and power-cycle one pattern on the SD card | — | — | `eos_storage.*`, `eos_app_panel.c`, `test/test_storage.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: save/load and a failed save keep the old pattern; board: a saved pattern survives a power cycle | `No SD card and no board power-cycle run.` | Save a pattern on a card, power-cycle the instrument and load it. |
+| P1.7 | `blocked` | `P1` | Import one WAV, assign it, play it, reboot and play it again | — | — | `eos_wav.*`, `eos_app_sample.c`, `eos_sample_arena.*`, `test/test_sample.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: import, registry and assignment bounds pass; board: the assigned WAV plays before and after a reboot | `No board, no card and no sample arena run on target.` | Import a WAV, assign it, play it, reboot and play it again. |
+| P2.1 | `done` | `P1` | Implement the UI frame contract | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract | — | — |
+| P2.2 | `done` | `P1` | PERFORM grid with live data | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live | — | — |
+| P2.3 | `done` | `P1` | SEQUENCE grid and inline detail | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests | — | — |
+| P2.4 | `done` | `P1` | SOUND pages with graph | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_param.c`, `eos_param.h`, `eos_ui.c`, `eos_ui.h`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_actions.c`, `test/test_step.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Six pages, eight cells and a graph; every parameter has one home | — | — |
+| P2.5 | `done` | `P1` | LIBRARY patterns with occupancy and safe load | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load | — | — |
+| P2.6 | `done` | `P1` | Scene overlay: mute, solo, trim, scene select and fade while the transport runs | openhands | `electribeos` | `eos_ui`, `eos_panel_actions`, `electribeos.c`, tests | Pads mute, SHIFT + pad solos, LEVEL trims, bars select and the fade uses the trim | — | — |
+| P2.7 | `done` | `P1` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
+| P2.8 | `done` | `P2` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
+| P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
+| P3.2 | `ready` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | — | — | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.*`, `test/test_storage.c`, `test/test_actions.c`, docs | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern | — | Define the slot and name rules in `docs/UI.md`, then add route tests. |
+| P3.3 | `ready` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | — | — | `eos_song.*`, `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | — | Add the song model and a host playback test. |
+| P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
+| P3.5 | `ready` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | — | — | `eos_ui.*`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_seq.*`, tests | Each performance control changes the live pattern or scene and is visible on the panel | — | Split the controls into routes and tests. |
+| P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
+
+## Backlog (Phase 4 and 5)
+
+These are ordered by `docs/ROADMAP.md` and are not claimed. They are listed
+so the priority key covers the whole product; they do not gate the test-use
+build.
+
+| ID | Priority | Task | Done when |
+| --- | --- | --- | --- |
+| P4.1 | `P3` | USB MIDI and mass storage mode | A controller and a host see the instrument |
+| P4.2 | `P3` | MIDI clock, program change and learn | The instrument follows and sends clock, and learns a CC |
+| P4.3 | `P3` | Effect routing and per-part sends | Every effect has a route and a measured cost |
+| P4.4 | `P3` | Oscillator, filter, LFO and matrix completeness | The engine matches the architecture table |
+| P4.5 | `P3` | Voice modes and the measured voice cap | The shipping cap is measured on target |
+| P4.6 | `P3` | Diagnostics: watchdog and self test | A hung task is recovered and reported |
+| P5.1 | `P3` | Recovery from interrupted install, save and card pull | The last good project loads |
+| P5.2 | `P3` | Cold-boot stress, one-hour playback, memory high-water | The stress run is recorded |
+| P5.3 | `P3` | Cost table at the shipping cap on target | The table is measured, not assumed |
+| P5.4 | `P3` | Factory project and first run | A blank card boots to a playable project |
+| P5.5 | `P3` | Documentation freeze | Status, manual, controls, UI and architecture agree |
+
 
 ## P1.1 evidence
 
@@ -216,7 +272,7 @@ merge. No document conflict was left open; the merge needed none.
   toast sits at y 44 to 51, above the rail. The sample and system bodies were
   moved up to clear the rail, and the step lock-edit line moved from y 48 to
   46.
-- Reference hashes are updated for all nine screens, the dialog and the
+- Reference hashes are updated for the nine screens present at that commit, the dialog and the
   toast; the boot hash is unchanged. New checks cover the five bands on every
   screen, the no-rail boot case, and the selected-label inversion at knobs 1,
   2 and 11.
@@ -507,3 +563,20 @@ Evidence:
 Risks:
 Next action:
 ```
+
+## D0.3 evidence
+
+- The board now carries a `Priority` column with a `P0`-to-`P3` key tied to
+  the test-use milestone, not to the finished product.
+- The milestone is defined in `docs/TASKS.md`: boot and DSP ready, a pattern
+  plays, the panel does not block audio, a pattern survives a card power
+  cycle, a WAV imports and plays, the core screens are usable and every
+  control reaches its route.
+- `docs/PROGRESS.md` is the owner-requested planning view. It reports host
+  implementation and target evidence separately and is explicitly not a
+  status claim; `docs/STATUS.md` remains the authority.
+- Snapshot tag `snapshot/pre-docs-2026-12-10` points at `16ac01b`, the tree
+  before this pass.
+- Check: `make -C test clean test` passes on the merged tree; this change is
+  documentation only, so the rendered and sanitizer suites are unchanged from
+  the `1964`/`217`/`64` counts in `docs/STATUS.md`.

@@ -2,7 +2,7 @@
 
 Status: physical control contract
 Owner: UI workstream
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This is the contract between the panel and the engine. It lists every
 control the hardware actually has (from the firmware's own input tables,

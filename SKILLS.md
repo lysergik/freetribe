@@ -2,19 +2,26 @@
 
 Status: active recipes
 Owner: engineering
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 Procedures that come up often enough to be worth writing down once. Each one
 ends with the check that says it worked.
 
 ## Run everything that can run here
 
-    make -C test clean test dsp sanitize syntax
+    make -C test clean test dsp sanitize syntax kernel_syntax
 
 The host logic suite, the rendered DSP suite, all of them again under ASan and
 UBSan, then the target sources compiled for warnings only. Counts are recorded
 in `docs/STATUS.md`; do not copy them into another document. `./build.sh host`
 runs the first; the cross compilations need `./build.sh --install` first.
+
+## Snapshot before a broad change
+
+    git tag -a snapshot/<date> -m "Snapshot before <change>"
+    git push origin snapshot/<date>
+
+Check: `git ls-remote --tags origin | grep snapshot/<date>` shows the tag.
 
 ## Add or change a parameter
 
