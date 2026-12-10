@@ -74,7 +74,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P2.7 | `done` | `P1` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
 | P2.8 | `done` | `P2` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
 | P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
-| P3.2 | `claimed` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `work/p3.2-lifecycle` | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern | — | Define the slot and name rules in `docs/UI.md`, then add route tests. |
+| P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern | — | — |
 | P3.3 | `ready` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | — | — | `eos_song.*`, `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | — | Add the song model and a host playback test. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `ready` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | — | — | `eos_ui.*`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_seq.*`, tests | Each performance control changes the live pattern or scene and is visible on the panel | — | Split the controls into routes and tests. |
@@ -534,6 +534,39 @@ merge. No document conflict was left open; the merge needed none.
   itself is not host-tested because the shared block is a fixed target
   address. Host-only: no panel, LCD or sample playback on target. The Phase 1
   exit gate is still open.
+
+## P3.2 evidence
+
+- Claim commit `09c2743`; implementation `60ed5b6`; this record follows on
+  the same branch.
+- `SHIFT` + `WRITE` saves the live pattern into the selected slot and asks
+  `OVERWRITE PATTERN` first when the slot holds a file. `WRITE` in the
+  browser uses the same confirm, so no save replaces a pattern without a
+  question. A failed write keeps the old file, because the save is atomic.
+- `SHIFT` + `ENTER` takes a RAM snapshot and toasts `TEMP SAVED`;
+  `SHIFT` + `EXIT` puts it back and toasts `RELOADED`, with no card write.
+  The snapshot dies with the power.
+- `PART_ERASE` asks `CLEAR SLOT`, erases the pattern and its backup, and
+  rescans the bank. `SHIFT` + `PART_ERASE` opens the pattern name editor:
+  the pads type, `PART_ERASE` deletes, the bars pick the page, `ENTER` keeps
+  and `EXIT` restores the old name; 15 characters fit.
+- `SHIFT` + `STOP` asks `NEW PATTERN` and replaces the live pattern with the
+  defaults. `MFX_HOLD` copies the live pattern into RAM and `SHIFT` +
+  `MFX_HOLD` writes it into the selected slot after the same overwrite
+  confirm.
+- The pattern editor is a second editor beside the scene one and shares its
+  character pages and pad keyboard. `docs/UI.md` records the slot, name and
+  confirm rules; `usermanual.md` records the name rules.
+- Trade-off: the old `SHIFT` + `ENTER` chain toggle and the `PART_ERASE`
+  chain clear had to give way, because these controls now mean temporary
+  save and clear slot. Chain data stays in the pattern; editing moves to the
+  song list with P3.3. `docs/UI.md` records this.
+- Check: `make -C test clean test dsp sanitize syntax kernel_syntax`: 2022
+  logic, 64 queue and 217 render checks, all pass; ASan and UBSan pass with
+  2019 logic; both syntax passes are clean.
+- Not target-verified: no card, panel or power cycle has run this. The
+  snapshot and the clipboard add two pattern copies in RAM (about 83 KiB
+  each); no memory high-water measurement exists.
 
 ## Claim template
 
