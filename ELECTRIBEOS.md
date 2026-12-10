@@ -336,10 +336,17 @@ Those rows come from `BENCH_OSC`, which the benchmark records. The
 common/special oscillator split, ported from the freebuff experiment, then
 took the host CPU time at 32 voices from a 148,845 ns/block median to
 139,372 ns/block over seven runs each, about 6.4% lower. That is host timing.
-The instruction count on the merged tree, one run of `BENCH_MARK=1
-BENCH_VOICES=N ./test/icount ./test/bench_pcs`, is 1,780,065 at 32 voices and
-973,037 at 14. The instruction figures above are pre-split and are kept as
-history.
+
+The same-tree instruction comparison was measured on this host, three runs
+each, with `BENCH_MARK=1 BENCH_VOICES=N ./test/icount ./test/bench_pcs`: the
+pre-M6 commit `3f21556` is 1,738,894 (1,738,890..1,738,930) at 32 voices and
+the recovered tree is 1,726,670 (1,726,670..1,726,846), 12,224 lower. At 14
+voices the recovered tree is 949,725 (949,677..949,731). The recovery is a
+fast path for the default combination, two analog-family slots and a special
+third slot: it tests `c_special` once per frame instead of three times. The
+figures above and the 1,763,457 row are from earlier sessions on other trees
+and are kept as history; they cannot be compared with a count from this
+host.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up

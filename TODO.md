@@ -645,10 +645,15 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   passes 1491 logic checks, 61 queue checks and 188 render checks, plus ASan,
   UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
   same host, moved from a 148,845 ns/block median before the split to
-  139,372 ns/block after, about 6.4% lower. The instruction count on the
-  merged tree, one run of `BENCH_MARK=1 BENCH_VOICES=N ./test/icount
-  ./test/bench_pcs`, is 1,780,065 at 32 voices and 973,037 at 14. The figures
-  above are pre-port and are kept as history. No target code ran.
+  139,372 ns/block after, about 6.4% lower. The same-tree comparison on this host, three runs each, is: pre-M6
+  `3f21556` 1,738,894 (1,738,890..1,738,930) at 32 voices; recovered tree
+  1,726,670 (1,726,670..1,726,846), 12,224 lower. At 14 voices the recovered
+  tree is 949,725 (949,677..949,731). The recovery is a fast path for the
+  default combination: two analog-family slots plus a special third slot test
+  `c_special` once per frame instead of three times. The five controls keep
+  their render checks. The figures above are pre-port and are kept as
+  history; they cannot be compared with a count from this host. No target
+  code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
