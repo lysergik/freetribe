@@ -2,7 +2,7 @@
 
 Status: historical detail and defect archive
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This file is not the order of work. The only order is
 [`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
@@ -13,6 +13,11 @@ The numbered items, `M` register and `R` register below are kept because they
 contain useful engineering detail and acceptance notes. They are historical
 labels, not a second roadmap. Do not add a new order here, and do not copy a
 status claim from here into another document.
+
+Workspace names in this ledger are the old layer names. The current model is
+`PERFORM`, `SEQUENCE`, `SOUND` and `LIBRARY`, with `SCENE` and `SYSTEM` as
+overlays; `docs/UI.md` owns the transition table. Treat `PART`, `SEQ`,
+`PATTERN` and `SAMPLE` here as historical aliases.
 
 Each item says why it existed and what made it done; a number without a
 measurement behind it does not belong in this file.

@@ -41,6 +41,21 @@ This board holds the work that is ready or in progress. The order comes from
   rejection count, and the WAV half-word.
 - Not target-verified: no WAV has been imported on a board.
 
+## D0.2 evidence
+
+- Workspace names now follow `docs/UI.md`: `PERFORM`, `SEQUENCE`, `SOUND` and
+  `LIBRARY`, with `SCENE` and `SYSTEM` as overlays. The manual and control map
+  use those names; `TODO.md` marks the old layer names as historical aliases.
+- Scene count is 8 in the manual, control map, UI document, README and
+  product document. The stale "control map says 16" sentence is gone.
+- Voice budget is 32 slots with about 14 in the current budget, not a
+  32-voice shipping claim, in README, manual, TODO and STATUS.
+- Manual status tags now use `BUILT-HOST`, `WIRED`, `SPEC` and `BLOCKED`;
+  the old `BUILT` and `TARGET` tags are gone.
+- Markdown link check: 0 missing links.
+- Docs-only change. No code or hardware verification was added.
+- Implementation complete on `docs/d0.2-reconcile`; awaiting review and merge.
+
 ## Claim template
 
 Copy this into a new row or a task note:
