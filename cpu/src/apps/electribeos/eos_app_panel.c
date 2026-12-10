@@ -809,7 +809,7 @@ static void _button_callback(uint8_t index, bool state) {
 
             if (g_ui.shift) {
 
-                eos_song_clear(&g_chain_song);
+                g_chain_song.length = 0;
                 eos_chain_stop(&g_chain_run);
                 g_chain_on = false;
                 eos_screen_toast(&g_screen, "CHAIN CLEARED");

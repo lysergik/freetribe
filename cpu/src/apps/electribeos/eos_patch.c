@@ -43,6 +43,7 @@
 
 #include "eos_param.h"
 #include "eos_patch.h"
+#include "eos_song.h"
 
 /*----- Macros -------------------------------------------------------*/
 
@@ -94,6 +95,7 @@ static void _write_master(t_writer *w, const t_eos_pattern *pattern);
 static void _write_parts(t_writer *w, const t_eos_pattern *pattern);
 static void _write_patterns(t_writer *w, const t_eos_pattern *pattern);
 static void _write_scenes(t_writer *w, const t_eos_pattern *pattern);
+static void _write_song_payload(t_writer *w, const t_eos_song *song);
 static void _write_payload(t_writer *w, const t_eos_pattern *pattern);
 
 static void _read_meta(t_reader *r, t_eos_pattern *pattern);
@@ -101,6 +103,7 @@ static void _read_master(t_reader *r, t_eos_pattern *pattern);
 static void _read_parts(t_reader *r, t_eos_pattern *pattern);
 static void _read_patterns(t_reader *r, t_eos_pattern *pattern);
 static void _read_scenes(t_reader *r, t_eos_pattern *pattern);
+static void _read_song(t_reader *r, t_eos_song *song);
 
 static uint16_t _part_mask(void);
 static void _copy_name(char *dest, uint32_t size, const char *src);
@@ -442,6 +445,7 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
     uint16_t version;
     uint32_t payload_length;
     uint32_t expected_crc;
+    bool seen_meta = false;
 
     if ((pattern == NULL) || (read == NULL)) {
         return -1;
@@ -489,6 +493,7 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
         switch (tag) {
 
         case EOS_TAG_META:
+            seen_meta = true;
             _read_meta(&reader, pattern);
             break;
 
@@ -552,6 +557,11 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
         return -8;
     }
 
+    if (!seen_meta) {
+        eos_patch_defaults(pattern);
+        return EOS_PATCH_E_INVALID;
+    }
+
     if ((reader.crc ^ 0xffffffffu) != expected_crc) {
         eos_patch_defaults(pattern);
         return -9;
@@ -559,6 +569,191 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
 
     if (!eos_patch_validate(pattern)) {
         eos_patch_defaults(pattern);
+        return EOS_PATCH_E_INVALID;
+    }
+
+    return 0;
+}
+
+
+uint32_t eos_song_crc(const t_eos_song *song) {
+
+    t_writer writer;
+
+    if (song == NULL) {
+        return 0;
+    }
+
+    memset(&writer, 0, sizeof(writer));
+    writer.crc = 0xffffffffu;
+    writer.counting = true;
+
+    _write_song_payload(&writer, song);
+
+    return writer.crc ^ 0xffffffffu;
+}
+
+int eos_song_write(const t_eos_song *song, t_eos_write_fn write, void *ctx) {
+
+    t_writer counter;
+    t_writer writer;
+    uint8_t header[EOS_HEADER_LENGTH];
+    uint32_t payload_length;
+    uint32_t crc;
+
+    if ((song == NULL) || (write == NULL)) {
+        return -1;
+    }
+
+    if (!eos_song_valid(song)) {
+        return EOS_PATCH_E_INVALID;
+    }
+
+    memset(&counter, 0, sizeof(counter));
+    counter.crc = 0xffffffffu;
+    counter.counting = true;
+    _write_song_payload(&counter, song);
+
+    payload_length = counter.length;
+    crc = counter.crc ^ 0xffffffffu;
+
+    header[0] = EOS_FILE_MAGIC0;
+    header[1] = EOS_FILE_MAGIC1;
+    header[2] = EOS_FILE_MAGIC2;
+    header[3] = EOS_FILE_MAGIC3;
+    header[4] = (uint8_t)(EOS_FILE_VERSION & 0xff);
+    header[5] = (uint8_t)((EOS_FILE_VERSION >> 8) & 0xff);
+    header[6] = (uint8_t)(payload_length & 0xff);
+    header[7] = (uint8_t)((payload_length >> 8) & 0xff);
+    header[8] = (uint8_t)((payload_length >> 16) & 0xff);
+    header[9] = (uint8_t)((payload_length >> 24) & 0xff);
+    header[10] = (uint8_t)(crc & 0xff);
+    header[11] = (uint8_t)((crc >> 8) & 0xff);
+    header[12] = (uint8_t)((crc >> 16) & 0xff);
+    header[13] = (uint8_t)((crc >> 24) & 0xff);
+
+    if (write(ctx, header, sizeof(header)) != 0) {
+        return -2;
+    }
+
+    memset(&writer, 0, sizeof(writer));
+    writer.write = write;
+    writer.ctx = ctx;
+    writer.crc = 0xffffffffu;
+
+    _write_song_payload(&writer, song);
+
+    return 0;
+}
+
+int eos_song_read(t_eos_song *song, t_eos_read_fn read, void *ctx) {
+
+    t_reader reader;
+    uint8_t header[EOS_HEADER_LENGTH];
+    uint16_t version;
+    uint32_t payload_length;
+    uint32_t expected_crc;
+    bool seen_song = false;
+
+    if ((song == NULL) || (read == NULL)) {
+        return -1;
+    }
+
+    eos_song_init(song);
+
+    if (read(ctx, header, sizeof(header)) != 0) {
+        return -2;
+    }
+
+    if ((header[0] != EOS_FILE_MAGIC0) || (header[1] != EOS_FILE_MAGIC1) ||
+        (header[2] != EOS_FILE_MAGIC2) || (header[3] != EOS_FILE_MAGIC3)) {
+        return -3;
+    }
+
+    version = (uint16_t)(header[4] | (header[5] << 8));
+
+    if ((version == 0) || (version > EOS_FILE_VERSION)) {
+        return -4;
+    }
+
+    payload_length = (uint32_t)header[6] | ((uint32_t)header[7] << 8) |
+                     ((uint32_t)header[8] << 16) | ((uint32_t)header[9] << 24);
+
+    expected_crc = (uint32_t)header[10] | ((uint32_t)header[11] << 8) |
+                   ((uint32_t)header[12] << 16) | ((uint32_t)header[13] << 24);
+
+    if (payload_length < (2u + EOS_PATTERN_NAME_LEN + 5u)) {
+        return -5;
+    }
+
+    memset(&reader, 0, sizeof(reader));
+    reader.read = read;
+    reader.ctx = ctx;
+    reader.crc = 0xffffffffu;
+    reader.remaining = payload_length;
+
+    while (reader.remaining >= 5u) {
+
+        uint8_t tag = _rd_u8(&reader);
+        uint32_t length = _rd_u32(&reader);
+        uint32_t before = reader.remaining;
+
+        if (tag == EOS_TAG_SONG) {
+            seen_song = true;
+            _read_song(&reader, song);
+        }
+
+        if (reader.bad) {
+            eos_song_init(song);
+            return EOS_PATCH_E_INVALID;
+        }
+
+        if (reader.status != 0) {
+            break;
+        }
+
+        if (before >= length) {
+
+            uint32_t consumed = before - reader.remaining;
+
+            if (consumed < length) {
+                uint8_t scratch[32];
+                uint32_t skip = length - consumed;
+
+                while ((skip > 0) && (reader.status == 0)) {
+                    uint32_t chunk = (skip > sizeof(scratch)) ? sizeof(scratch)
+                                                              : skip;
+                    _rd(&reader, scratch, chunk);
+                    skip -= chunk;
+                }
+            }
+        } else if (length > 0) {
+            reader.status = -6;
+        }
+    }
+
+    if (reader.status != 0) {
+        eos_song_init(song);
+        return -7;
+    }
+
+    if (reader.remaining != 0) {
+        eos_song_init(song);
+        return -8;
+    }
+
+    if (!seen_song) {
+        eos_song_init(song);
+        return EOS_PATCH_E_INVALID;
+    }
+
+    if ((reader.crc ^ 0xffffffffu) != expected_crc) {
+        eos_song_init(song);
+        return -9;
+    }
+
+    if (!eos_song_valid(song)) {
+        eos_song_init(song);
         return EOS_PATCH_E_INVALID;
     }
 
@@ -845,6 +1040,32 @@ static void _write_scenes(t_writer *w, const t_eos_pattern *pattern) {
     }
 }
 
+static void _write_song_payload(t_writer *w, const t_eos_song *song) {
+
+    uint8_t length = song->length;
+    uint8_t i;
+
+    if (length > EOS_SONG_ENTRIES) {
+        length = EOS_SONG_ENTRIES;
+    }
+
+    _write_section_header(w, EOS_TAG_SONG,
+                          2u + EOS_PATTERN_NAME_LEN +
+                              ((uint32_t)length * 5u));
+
+    _wr_u8(w, length);
+    _wr_u8(w, song->loop ? 1u : 0u);
+    _wr_bytes(w, song->name, EOS_PATTERN_NAME_LEN);
+
+    for (i = 0; i < length; i++) {
+        _wr_u8(w, song->entry[i].pattern);
+        _wr_u8(w, song->entry[i].repeats);
+        _wr_u8(w, (uint8_t)song->entry[i].transpose);
+        _wr_u8(w, song->entry[i].scene);
+        _wr_u8(w, song->entry[i].bars);
+    }
+}
+
 static void _write_payload(t_writer *w, const t_eos_pattern *pattern) {
 
     _write_meta(w, pattern);
@@ -1015,6 +1236,32 @@ static void _read_scenes(t_reader *r, t_eos_pattern *pattern) {
         _rd_bytes(r, scene->trim, EOS_PART_COUNT);
         _rd_bytes(r, scene->name, EOS_SCENE_NAME_LEN);
         scene->name[EOS_SCENE_NAME_LEN - 1] = '\0';
+    }
+}
+
+static void _read_song(t_reader *r, t_eos_song *song) {
+
+    uint8_t length = _rd_u8(r);
+    uint8_t loop = _rd_u8(r);
+    uint8_t i;
+
+    if (length > EOS_SONG_ENTRIES) {
+        r->bad = true;
+        return;
+    }
+
+    song->length = length;
+    song->loop = loop ? 1u : 0u;
+
+    _rd_bytes(r, song->name, EOS_PATTERN_NAME_LEN);
+    song->name[EOS_PATTERN_NAME_LEN - 1] = '\0';
+
+    for (i = 0; i < length; i++) {
+        song->entry[i].pattern = _rd_u8(r);
+        song->entry[i].repeats = _rd_u8(r);
+        song->entry[i].transpose = (int8_t)_rd_u8(r);
+        song->entry[i].scene = _rd_u8(r);
+        song->entry[i].bars = _rd_u8(r);
     }
 }
 

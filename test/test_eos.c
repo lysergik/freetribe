@@ -55,6 +55,7 @@ void run_record(void);
 void run_step(void);
 void run_storage(void);
 void run_sample(void);
+void run_song(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -74,6 +75,7 @@ int main(void) {
     run_step();
     run_storage();
     run_sample();
+    run_song();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
 

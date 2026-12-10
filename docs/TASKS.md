@@ -54,7 +54,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S1 | `done` | `P1` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes | — | — |
 | S2 | `done` | `P1` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes | — | — |
 | S3 | `done` | `P1` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
-| S4 | `done` | `P1` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
+| S4 | `done` | `P1` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
 | S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
 | P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
@@ -75,7 +75,8 @@ The first build that is useful to a player, not a demo. It is met when every
 | P2.8 | `done` | `P2` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
 | P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
 | P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | — |
-| P3.3 | `claimed` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | Buffy | `feat/p3.3-song-chain` | `eos_song.*`, `eos_patch.*`, `eos_chain.*`, `eos_ui.*`, `eos_screen.*`, `eos_app_panel.c`, `electribeos.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | The chain now belongs to the song, the player follows it and the song file round trips on the host. No card path for song files yet. | Store song files, apply transpose and scene at a bar boundary, and add a song edit route. |
+| P3.3a | `done` | `P2` | Song model: entries with repeats, transpose, scene and bars; bar-clock playback; song file format | openhands | `electribeos` | `eos_song.*`, `eos_patch.*`, `test/test_song.c`, `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A song plays its entries with repeats and transpose; the song file round trips | — | — |
+| P3.3b | `claimed` | `P2` | Song editor and card path: LIBRARY songs list, entry editor and `SONG_nnn` save/load; chain ownership moves out of the pattern | Buffy | `feat/p3.3-song-chain` | `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, `eos_ui.*`, `eos_patch.*`, tests | The LIBRARY songs list loads, edits, saves and plays a song from the card; the chain is stored with the song | The chain left the pattern and the browser chain edits the song. The editor and card path are open. | Wire the song screen and the song storage path. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
@@ -559,7 +560,7 @@ merge. No document conflict was left open; the merge needed none.
   confirm rules; `usermanual.md` records the name rules.
 - Trade-off: the old `SHIFT` + `ENTER` chain toggle and the `PART_ERASE`
   chain clear had to give way, because these controls now mean temporary
-  save and clear slot. Chain data moved to the song while editing moved to the
+  save and clear slot. Chain data stays in the pattern; editing moves to the
   song list with P3.3. `docs/UI.md` records this.
 - Check: `make -C test clean test dsp sanitize syntax kernel_syntax`: 2022
   logic, 64 queue and 217 render checks, all pass; ASan and UBSan pass with
@@ -609,27 +610,22 @@ merge. No document conflict was left open; the merge needed none.
   come from the host build of the same struct. No memory high-water
   measurement exists.
 
-### P3.3 chain ownership evidence
+### P3.3b chain ownership evidence
 
-- `common/apps/electribeos/eos_song.{h,c}`: a song with a name, a loop flag
-  and up to 64 entries of pattern, bars, transpose and scene. Append, bar
-  edit, clear and validation are covered. The `EOSG` version 1 file carries
-  a length and CRC32 and round trips on the host.
-- `t_eos_pattern` no longer has a chain. Pattern files are version 2: the
-  writer dropped `EOS_TAG_CHAIN` and the reader skips the tag, so version 1
-  files still load and lose only the old chain.
-- `eos_chain_tick()` takes a song. The browser's `GATE_ARP` starts and stops
-  the song chain and `SHIFT` + `GATE_ARP` clears it; `SHIFT` + pad and
-  `SHIFT` + `BAR` edit the song through `t_eos_ui.chain`. The SONG screen
-  reads `t_eos_screen_status.song`.
-- Tests: `test_song` covers defaults, entry edits, the full song, the 41-byte
-  round trip with transpose and scene, and a bad CRC; `test_seq` runs a
-  three-entry song chain; `test_ui`, `test_screen` and `test_app_routes`
-  cover the edit, the drawing and the run.
-- Check: 2153 logic, 64 queue, 217 render, 0 failures; sanitize and both
+- The chain left `t_eos_pattern`: the chain array, length and active flag
+  are gone, `EOS_CHAIN_MAX` is gone, and pattern files are version 2. The
+  writer no longer emits `EOS_TAG_CHAIN`; a version 1 file still loads and
+  loses only the old chain.
+- The browser chain edits the song through `t_eos_ui.chain`; `SHIFT` + pad
+  adds an entry, `SHIFT` + `BAR` sets its bar count and `SHIFT` +
+  `GATE_ARP` clears it. `GATE_ARP` runs the chain from the song.
+- `eos_chain_tick()` takes the song, not the pattern. The SONG screen reads
+  `t_eos_screen_status.song`.
+- Tests: `test_ui`, `test_seq`, `test_screen` and `test_app_routes` moved to
+  the song. `test_song` already covers the song file round trip.
+- Check: 2203 logic, 64 queue, 217 render, 0 failures; sanitize and both
   syntax passes are clean.
-- Not done: no card path for `.eossong` files, transpose and scene are stored
-  but not applied at a bar boundary, and the SONG screen has no edit route.
+- Not done: the LIBRARY song editor and the card path for song files.
 
 ## Claim template
 
@@ -694,3 +690,23 @@ Next action:
 - `make -C test clean test dsp`: 2041 logic and 217 render checks, all pass.
 - Host-only: no panel or touch strip has been read on target. The Phase 1
   exit gate is still open.
+
+## P3.3a evidence
+
+- Claim commit `4ecaaad`; this record follows on the same branch.
+- `eos_song.c` holds one song: up to 64 entries, each with a pattern slot, a
+  repeat count, a transpose, a scene and a bar length. Add, remove and set
+  validate the ranges; `eos_song_valid` is the same check the file reader
+  uses.
+- `eos_song_tick` advances at a bar boundary, plays the starting bar out,
+  repeats each entry, applies its transpose and scene, and loops or stops at
+  the end. `test_song` drives the non-loop and loop sequences.
+- `eos_patch.c` writes and reads a song file with the same `EOSP` header,
+  version and CRC32 as a pattern, in one `EOS_TAG_SONG` section. A pattern
+  file is refused as a song and a song file is refused as a pattern, so the
+  two cannot be cross-loaded.
+- `make -C test clean test dsp`: 2138 logic, 64 queue and 217 render checks,
+  all pass.
+- Host-only: no song has been saved to a card or played on target. The
+  LIBRARY songs editor, the `SONG_nnn` storage path and the chain move are
+  P3.3b.

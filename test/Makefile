@@ -26,6 +26,7 @@ SOURCES := test_eos.c \
            test_seq.c \
            test_engine.c \
            test_sample.c \
+           test_song.c \
            test_storage.c \
            test_ui.c \
            test_screen.c \
@@ -36,7 +37,6 @@ SOURCES := test_eos.c \
            test_record.c \
            test_step.c \
            test_proto.c \
-           test_song.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
            $(SHARED_DIR)/eos_live.c \

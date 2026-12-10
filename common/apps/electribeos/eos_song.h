@@ -14,17 +14,20 @@
         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
           See the GNU General Public License for more details.
 
+   You should have received a copy of the GNU Affero General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
 ----------------------------------------------------------------------*/
 
 /**
  * @file    eos_song.h
  *
- * @brief   A song: the ordered list of patterns the transport plays.
+ * @brief   Song model and bar-clock playback.
  *
- * The chain belongs to the song, not to a pattern. A chain is the song's
- * entry list, so saving or copying a pattern never carries another
- * pattern's running order with it. Each entry names a pattern slot, a bar
- * count, a transpose and a scene.
+ * A song is a saved arrangement of pattern entries. Each entry names a
+ * pattern, a repeat count, a transpose, a scene and a bar length. The DSP
+ * still owns musical time; the CPU advances the song at bar boundaries, the
+ * same place the temporary chain changes pattern.
  */
 
 #ifndef EOS_SONG_H
@@ -33,64 +36,60 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "eos_patch.h"
+
 /*----- Macros -------------------------------------------------------*/
 
-#define EOS_SONG_ENTRIES 64
-#define EOS_SONG_NAME_LEN 16
-#define EOS_SONG_FILE_EXT ".eossong"
+#define EOS_SONG_STEPS_PER_BAR 16u
+#define EOS_SONG_TRANSPOSE_MAX 24
+#define EOS_SONG_REPEATS_MAX 16u
+#define EOS_SONG_BARS_MAX 16u
 
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
-    uint8_t pattern;   ///< Pattern slot, 0..EOS_PATTERN_SLOTS-1.
-    uint8_t bars;      ///< Bars before the next entry, 1..255.
-    int8_t transpose;  ///< Semitones, -24..24.
-    uint8_t scene;     ///< Scene, 0..EOS_SCENE_COUNT-1.
-} t_eos_song_entry;
+    uint8_t index;          ///< Entry being played.
+    uint8_t bars_played;    ///< Bars of the current repeat.
+    uint8_t repeats_played; ///< Completed repeats of the entry.
+    uint32_t last_bar;      ///< Last bar boundary seen.
+    bool active;
+} t_eos_song_run;
 
 typedef struct {
-    char name[EOS_SONG_NAME_LEN];
-    uint8_t length;  ///< Used entries, 0..EOS_SONG_ENTRIES.
-    uint8_t loop;    ///< 1 plays the last entry into the first.
-    t_eos_song_entry entry[EOS_SONG_ENTRIES];
-} t_eos_song;
-
-/** Byte sink for the writer. Returns 0 on success. */
-typedef int (*t_eos_song_write_fn)(void *ctx, const uint8_t *data,
-                                   uint32_t length);
-
-/** Byte source for the reader. Returns 0 on success. */
-typedef int (*t_eos_song_read_fn)(void *ctx, uint8_t *data, uint32_t length);
+    uint8_t pattern;   ///< Pattern slot to load.
+    int8_t transpose;  ///< Semitones for the entry.
+    uint8_t scene;     ///< Scene to select.
+    uint8_t entry;     ///< Entry that started.
+} t_eos_song_event;
 
 /*----- Extern function prototypes -----------------------------------*/
 
-/** Fill a song with the defaults: name "SONG", loop on, no entries. */
 void eos_song_init(t_eos_song *song);
-
-/** Append one entry. Refuses a full song or a pattern slot out of range. */
-bool eos_song_append(t_eos_song *song, uint8_t pattern, uint8_t bars);
-
-/** Set the bar count of the last entry. Refuses an empty song. */
-bool eos_song_set_bars(t_eos_song *song, uint8_t bars);
-
-/** Remove every entry. The name and the loop flag stay. */
-void eos_song_clear(t_eos_song *song);
-
-/** True when every used value is in range and the name is terminated. */
+bool eos_song_add(t_eos_song *song, uint8_t pattern);
+bool eos_song_remove(t_eos_song *song, uint8_t index);
+bool eos_song_set(t_eos_song *song, uint8_t index,
+                  const t_eos_song_entry *entry);
 bool eos_song_valid(const t_eos_song *song);
 
-uint32_t eos_song_payload_length(const t_eos_song *song);
-uint32_t eos_song_crc(const t_eos_song *song);
-
-/** Write the whole song file, header and checksum included. */
-int eos_song_write(const t_eos_song *song, t_eos_song_write_fn write,
-                   void *ctx);
+void eos_song_start(t_eos_song_run *run);
+void eos_song_stop(t_eos_song_run *run);
 
 /**
- * Read a song file. Returns 0, a negative parse error, or -6 for a
- * well-formed file with an out-of-range field. On error the song is reset.
+ * @brief   Advance the song at a bar boundary.
+ *
+ * @param[in,out] run    Song position.
+ * @param[in]     song   Song being played.
+ * @param[in]     step   Absolute step from the playhead.
+ * @param[out]    event  Filled when a new entry starts.
+ * @return  true when the caller must load `event->pattern`; false otherwise.
+ *
+ * The first entry is loaded by the caller before `eos_song_start`. The first
+ * boundary only records where the song is, so the bar the song starts in
+ * plays out. A non-looping song stops after its last repeat; the current
+ * pattern keeps playing.
  */
-int eos_song_read(t_eos_song *song, t_eos_song_read_fn read, void *ctx);
+bool eos_song_tick(t_eos_song_run *run, const t_eos_song *song, uint32_t step,
+                   t_eos_song_event *event);
 
 /*----- End of file --------------------------------------------------*/
 

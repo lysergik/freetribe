@@ -224,7 +224,7 @@ static void test_chain(void) {
     check(eos_chain_tick(&run, &song, 48) == 12, "advance to slot 12", __LINE__);
     check(eos_chain_tick(&run, &song, 64) == 10, "chain wraps", __LINE__);
 
-    eos_song_clear(&song);
+    song.length = 0;
     check(eos_chain_tick(&run, &song, 80) == -1, "an empty song holds", __LINE__);
 
     song.length = 1;

@@ -14,171 +14,100 @@
         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
           See the GNU General Public License for more details.
 
+   You should have received a copy of the GNU Affero General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
 ----------------------------------------------------------------------*/
 
 /**
  * @file    eos_song.c
  *
- * @brief   Song defaults, entry edits and the song file format.
- *
- * File layout, little endian:
- *
- *   0  char[4]  "EOSG"
- *   4  u8       format version (1)
- *   5  u16      payload length
- *   7  payload  name[16], loop u8, count u8, entries (4 bytes each)
- *   .. u32      payload CRC32 (IEEE, over the payload only)
+ * @brief   Song entries, repeats and bar-clock playback.
  */
 
 /*----- Includes -----------------------------------------------------*/
 
 #include <string.h>
 
-#include "eos_patch.h"
 #include "eos_song.h"
-
-/*----- Macros -------------------------------------------------------*/
-
-#define EOS_SONG_VERSION 1u
-#define EOS_SONG_HEADER_LEN 7u
-#define EOS_SONG_TAIL_LEN 4u
-#define EOS_SONG_MAX_PAYLOAD (EOS_SONG_NAME_LEN + 2u + \
-                              (EOS_SONG_ENTRIES * 4u))
-#define EOS_SONG_MAX_FILE (EOS_SONG_HEADER_LEN + EOS_SONG_MAX_PAYLOAD + \
-                           EOS_SONG_TAIL_LEN)
-#define EOS_SONG_TRANSPOSE_MAX 24
-
-/*----- Static function prototypes -----------------------------------*/
-
-static uint32_t _crc32(const uint8_t *data, uint32_t length);
-static void _put_u16(uint8_t *out, uint16_t value);
-static uint16_t _get_u16(const uint8_t *in);
-static void _put_u32(uint8_t *out, uint32_t value);
-static uint32_t _get_u32(const uint8_t *in);
-static uint32_t _pack(const t_eos_song *song, uint8_t *out);
-
-/*----- Static function implementations ------------------------------*/
-
-static uint32_t _crc32(const uint8_t *data, uint32_t length) {
-
-    uint32_t crc = 0xffffffffu;
-    uint8_t bit;
-
-    while (length-- > 0u) {
-
-        crc ^= *data++;
-
-        for (bit = 0; bit < 8u; bit++) {
-            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
-        }
-    }
-
-    return ~crc;
-}
-
-static void _put_u16(uint8_t *out, uint16_t value) {
-
-    out[0] = (uint8_t)(value & 0xffu);
-    out[1] = (uint8_t)((value >> 8) & 0xffu);
-}
-
-static uint16_t _get_u16(const uint8_t *in) {
-
-    return (uint16_t)(in[0] | ((uint16_t)in[1] << 8));
-}
-
-static void _put_u32(uint8_t *out, uint32_t value) {
-
-    out[0] = (uint8_t)(value & 0xffu);
-    out[1] = (uint8_t)((value >> 8) & 0xffu);
-    out[2] = (uint8_t)((value >> 16) & 0xffu);
-    out[3] = (uint8_t)((value >> 24) & 0xffu);
-}
-
-static uint32_t _get_u32(const uint8_t *in) {
-
-    return (uint32_t)in[0] | ((uint32_t)in[1] << 8) |
-           ((uint32_t)in[2] << 16) | ((uint32_t)in[3] << 24);
-}
-
-static uint32_t _pack(const t_eos_song *song, uint8_t *out) {
-
-    uint8_t i;
-    uint32_t pos = 0;
-
-    memcpy(&out[pos], song->name, EOS_SONG_NAME_LEN);
-    pos += EOS_SONG_NAME_LEN;
-    out[pos++] = song->loop;
-    out[pos++] = song->length;
-
-    for (i = 0; i < song->length; i++) {
-        out[pos++] = song->entry[i].pattern;
-        out[pos++] = song->entry[i].bars;
-        out[pos++] = (uint8_t)song->entry[i].transpose;
-        out[pos++] = song->entry[i].scene;
-    }
-
-    return pos;
-}
 
 /*----- Extern function implementations ------------------------------*/
 
 void eos_song_init(t_eos_song *song) {
 
-    if (song == 0) {
+    if (song == NULL) {
         return;
     }
 
     memset(song, 0, sizeof(*song));
-    memcpy(song->name, "SONG", 5);
-    song->loop = 1;
 }
 
-bool eos_song_append(t_eos_song *song, uint8_t pattern, uint8_t bars) {
+bool eos_song_add(t_eos_song *song, uint8_t pattern) {
 
     t_eos_song_entry *entry;
 
-    if ((song == 0) || (song->length >= EOS_SONG_ENTRIES) ||
+    if ((song == NULL) || (song->length >= EOS_SONG_ENTRIES) ||
         (pattern >= EOS_PATTERN_SLOTS)) {
         return false;
     }
 
     entry = &song->entry[song->length];
+    memset(entry, 0, sizeof(*entry));
     entry->pattern = pattern;
-    entry->bars = (bars == 0u) ? 1u : bars;
-    entry->transpose = 0;
-    entry->scene = 0;
+    entry->repeats = 1u;
+    entry->bars = 1u;
     song->length++;
 
     return true;
 }
 
-bool eos_song_set_bars(t_eos_song *song, uint8_t bars) {
+bool eos_song_remove(t_eos_song *song, uint8_t index) {
 
-    if ((song == 0) || (song->length == 0u) || (bars == 0u)) {
+    if ((song == NULL) || (index >= song->length)) {
         return false;
     }
 
-    song->entry[song->length - 1u].bars = bars;
+    if ((index + 1u) < song->length) {
+        memmove(&song->entry[index], &song->entry[index + 1u],
+                (size_t)(song->length - index - 1u) * sizeof(song->entry[0]));
+    }
+
+    song->length--;
+    memset(&song->entry[song->length], 0, sizeof(song->entry[0]));
 
     return true;
 }
 
-void eos_song_clear(t_eos_song *song) {
+bool eos_song_set(t_eos_song *song, uint8_t index,
+                  const t_eos_song_entry *entry) {
 
-    if (song == 0) {
-        return;
+    if ((song == NULL) || (entry == NULL) || (index >= song->length)) {
+        return false;
     }
 
-    song->length = 0;
+    if ((entry->pattern >= EOS_PATTERN_SLOTS) ||
+        (entry->scene >= EOS_SCENE_COUNT) ||
+        (entry->transpose < -EOS_SONG_TRANSPOSE_MAX) ||
+        (entry->transpose > EOS_SONG_TRANSPOSE_MAX) ||
+        (entry->repeats == 0u) || (entry->repeats > EOS_SONG_REPEATS_MAX) ||
+        (entry->bars == 0u) || (entry->bars > EOS_SONG_BARS_MAX)) {
+        return false;
+    }
+
+    song->entry[index] = *entry;
+
+    return true;
 }
 
 bool eos_song_valid(const t_eos_song *song) {
 
     uint8_t i;
 
-    if ((song == 0) || (song->length > EOS_SONG_ENTRIES) ||
-        (song->loop > 1u) || (memchr(song->name, 0, EOS_SONG_NAME_LEN) == 0)) {
+    if (song == NULL) {
+        return false;
+    }
+
+    if ((song->length > EOS_SONG_ENTRIES) || (song->loop > 1u)) {
         return false;
     }
 
@@ -186,10 +115,13 @@ bool eos_song_valid(const t_eos_song *song) {
 
         const t_eos_song_entry *entry = &song->entry[i];
 
-        if ((entry->pattern >= EOS_PATTERN_SLOTS) || (entry->bars == 0u) ||
+        if ((entry->pattern >= EOS_PATTERN_SLOTS) ||
+            (entry->scene >= EOS_SCENE_COUNT) ||
             (entry->transpose < -EOS_SONG_TRANSPOSE_MAX) ||
             (entry->transpose > EOS_SONG_TRANSPOSE_MAX) ||
-            (entry->scene >= EOS_SCENE_COUNT)) {
+            (entry->repeats == 0u) ||
+            (entry->repeats > EOS_SONG_REPEATS_MAX) ||
+            (entry->bars == 0u) || (entry->bars > EOS_SONG_BARS_MAX)) {
             return false;
         }
     }
@@ -197,132 +129,108 @@ bool eos_song_valid(const t_eos_song *song) {
     return true;
 }
 
-uint32_t eos_song_payload_length(const t_eos_song *song) {
+void eos_song_start(t_eos_song_run *run) {
 
-    if (song == 0) {
-        return 0;
+    if (run == NULL) {
+        return;
     }
 
-    return EOS_SONG_NAME_LEN + 2u + ((uint32_t)song->length * 4u);
+    memset(run, 0, sizeof(*run));
+    run->last_bar = 0xffffffffu;
+    run->active = true;
 }
 
-uint32_t eos_song_crc(const t_eos_song *song) {
+void eos_song_stop(t_eos_song_run *run) {
 
-    uint8_t payload[EOS_SONG_MAX_PAYLOAD];
-    uint32_t length;
-
-    if (song == 0) {
-        return 0;
+    if (run == NULL) {
+        return;
     }
 
-    length = _pack(song, payload);
-
-    return _crc32(payload, length);
+    run->active = false;
 }
 
-int eos_song_write(const t_eos_song *song, t_eos_song_write_fn write,
-                   void *ctx) {
+bool eos_song_tick(t_eos_song_run *run, const t_eos_song *song, uint32_t step,
+                   t_eos_song_event *event) {
 
-    uint8_t file[EOS_SONG_MAX_FILE];
-    uint8_t *payload = &file[EOS_SONG_HEADER_LEN];
-    uint32_t length;
-    uint32_t crc;
+    const t_eos_song_entry *entry;
+    uint32_t bar;
+    uint8_t length;
+    uint8_t bars;
+    uint8_t repeats;
 
-    if ((song == 0) || (write == 0) || (song->length > EOS_SONG_ENTRIES)) {
-        return -1;
+    if ((run == NULL) || (song == NULL) || (event == NULL) ||
+        (!run->active)) {
+        return false;
     }
 
-    file[0] = 'E';
-    file[1] = 'O';
-    file[2] = 'S';
-    file[3] = 'G';
-    file[4] = EOS_SONG_VERSION;
+    length = song->length;
 
-    length = _pack(song, payload);
-    _put_u16(&file[5], (uint16_t)length);
-    crc = _crc32(payload, length);
-    _put_u32(&file[EOS_SONG_HEADER_LEN + length], crc);
-
-    return write(ctx, file, EOS_SONG_HEADER_LEN + length + EOS_SONG_TAIL_LEN);
-}
-
-int eos_song_read(t_eos_song *song, t_eos_song_read_fn read, void *ctx) {
-
-    uint8_t file[EOS_SONG_MAX_FILE];
-    uint8_t *payload = &file[EOS_SONG_HEADER_LEN];
-    uint32_t length;
-    uint32_t crc;
-    uint8_t count;
-    uint8_t i;
-    uint32_t pos = 0;
-
-    if ((song == 0) || (read == 0)) {
-        return -1;
+    if (length == 0u) {
+        run->active = false;
+        return false;
     }
 
-    eos_song_init(song);
-
-    if (read(ctx, file, EOS_SONG_HEADER_LEN) != 0) {
-        return -1;
+    if (length > EOS_SONG_ENTRIES) {
+        length = EOS_SONG_ENTRIES;
     }
 
-    length = _get_u16(&file[5]);
-
-    if ((file[0] != 'E') || (file[1] != 'O') || (file[2] != 'S') ||
-        (file[3] != 'G')) {
-        return -2;
+    if (run->index >= length) {
+        run->index = 0u;
+        run->bars_played = 0u;
+        run->repeats_played = 0u;
     }
 
-    if (file[4] != EOS_SONG_VERSION) {
-        return -3;
+    bar = step / EOS_SONG_STEPS_PER_BAR;
+
+    if (bar == run->last_bar) {
+        return false;
     }
 
-    if ((length < (EOS_SONG_NAME_LEN + 2u)) ||
-        (length > EOS_SONG_MAX_PAYLOAD) ||
-        (((length - (EOS_SONG_NAME_LEN + 2u)) % 4u) != 0u)) {
-        return -4;
+    /* The bar the song starts in must play out, so the first boundary only
+     * records where we are. */
+    if (run->last_bar == 0xffffffffu) {
+        run->last_bar = bar;
+        return false;
     }
 
-    if (read(ctx, payload, length) != 0) {
-        return -1;
+    run->last_bar = bar;
+    entry = &song->entry[run->index];
+    bars = entry->bars ? entry->bars : 1u;
+    repeats = entry->repeats ? entry->repeats : 1u;
+
+    run->bars_played++;
+
+    if (run->bars_played < bars) {
+        return false;
     }
 
-    if (read(ctx, &file[EOS_SONG_HEADER_LEN + length], EOS_SONG_TAIL_LEN) != 0) {
-        return -1;
+    run->bars_played = 0u;
+    run->repeats_played++;
+
+    if (run->repeats_played < repeats) {
+        return false;
     }
 
-    crc = _get_u32(&file[EOS_SONG_HEADER_LEN + length]);
+    run->repeats_played = 0u;
+    run->index++;
 
-    if (crc != _crc32(payload, length)) {
-        return -5;
+    if (run->index >= length) {
+
+        if (song->loop == 0u) {
+            run->active = false;
+            return false;
+        }
+
+        run->index = 0u;
     }
 
-    memcpy(song->name, &payload[pos], EOS_SONG_NAME_LEN);
-    pos += EOS_SONG_NAME_LEN;
-    song->loop = payload[pos++];
-    count = payload[pos++];
+    entry = &song->entry[run->index];
+    event->pattern = (entry->pattern < EOS_PATTERN_SLOTS) ? entry->pattern : 0u;
+    event->transpose = entry->transpose;
+    event->scene = (entry->scene < EOS_SCENE_COUNT) ? entry->scene : 0u;
+    event->entry = run->index;
 
-    if ((count > EOS_SONG_ENTRIES) ||
-        ((uint32_t)count != ((length - (EOS_SONG_NAME_LEN + 2u)) / 4u))) {
-        eos_song_init(song);
-        return -6;
-    }
-
-    for (i = 0; i < count; i++) {
-        song->entry[i].pattern = payload[pos++];
-        song->entry[i].bars = payload[pos++];
-        song->entry[i].transpose = (int8_t)payload[pos++];
-        song->entry[i].scene = payload[pos++];
-    }
-
-    song->length = count;
-
-    if (!eos_song_valid(song)) {
-        eos_song_init(song);
-        return -6;
-    }
-
-    return 0;
+    return true;
 }
 
 /*----- End of file --------------------------------------------------*/

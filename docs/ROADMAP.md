@@ -26,9 +26,10 @@ performance controls. The test-use priorities are in
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
-is ready but needs a target. P3.2 (pattern lifecycle) and P3.5 (performance
-controls) are done on the host. The next host work is P3.3 (songs and chains),
-then P3.6 (parameter registry and MIDI map).
+is ready but needs a target. P3.2 (pattern lifecycle), P3.3a (song model and
+file) and P3.5 (performance controls) are done on the host. The next host work
+is P3.3b (song editor and card path), then P3.6 (parameter registry and MIDI
+map).
 
 ## Phase 0 — Truth and control
 
@@ -113,13 +114,15 @@ Order:
    is the manager surface above them.
 2. **P3.2 Pattern lifecycle.** Save as, temporary save, reload, clear,
    initialise, rename, copy and paste; dirty and recovery rules.
-3. **P3.3 Songs and chains.** Song entries, repeats, transpose, scene,
-   length; chain ownership moves out of the pattern.
-4. **P3.4 Project container.** Project file, slots, settings, boot load and
+3. **P3.3a Song model and file.** Entries with repeats, transpose, scene and
+   bars; bar-clock playback and the song file. Done on the host.
+4. **P3.3b Song editor and card path.** LIBRARY songs list, entry editor and
+   `SONG_nnn` save/load; chain ownership moves out of the pattern.
+5. **P3.4 Project container.** Project file, slots, settings, boot load and
    `COLLECT`.
-5. **P3.5 Performance controls.** Touch strip, chord, gate arp, fill, slide,
+6. **P3.5 Performance controls.** Touch strip, chord, gate arp, fill, slide,
    scene morph and control-all.
-6. **P3.6 Parameter registry and MIDI map.** One record per parameter; pages,
+7. **P3.6 Parameter registry and MIDI map.** One record per parameter; pages,
    locks and CC/NRPN generated from it.
 
 Exit gate: a project with patterns, scenes, songs and samples survives a

@@ -733,7 +733,7 @@ static void test_ui(void) {
     check(song.entry[0].bars == 3, "three bars on the last entry", __LINE__);
     check(ui.browse_page == 0, "bar count does not move the browser", __LINE__);
 
-    eos_song_clear(&song);
+    song.length = 0;
     check(song.length == 0, "clear removes the entries", __LINE__);
 
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
