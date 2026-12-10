@@ -42,7 +42,7 @@ static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
     0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x1016db48u,
-    0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
+    0x68f4b04du, 0x121f0587u, 0x91582ac2u, 0x30d92483u,
     0x697c93ebu};
 
 static const uint32_t g_dialog_hash = 0x223391bfu;
@@ -492,6 +492,26 @@ void run_screen(void) {
               "the bank letter changes with the page", __LINE__);
         g_ui.browse_page = 0;
         g_screen.slot = 0;
+    }
+
+    /* The sample screen shows a real registry entry, not a fixed waveform. */
+    {
+        uint32_t loaded_hash;
+
+        g_screen.sample_valid = true;
+        g_screen.sample_rate = 48000u;
+        g_screen.sample_frames = 24000u;
+        g_screen.sample_loop_start = 100u;
+        g_screen.sample_loop_end = 20000u;
+        g_screen.sample_channels = 1u;
+        g_screen.sample_root = 48u;
+        _draw(EOS_SCREEN_SAMPLE);
+        loaded_hash = _hash(&g_gfx);
+
+        g_screen.sample_valid = false;
+        _draw(EOS_SCREEN_SAMPLE);
+        check(_hash(&g_gfx) != loaded_hash,
+              "a loaded sample changes the sample screen", __LINE__);
     }
 
     /* The step detail selects one field and shows the step's lock count. */

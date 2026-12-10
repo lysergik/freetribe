@@ -84,6 +84,9 @@ void eos_app_sample_import(void);
 /** Import every sample the live pattern's sampler parts name. */
 void eos_app_sample_import_pattern(void);
 
+/** Samples the last pattern import could not load, so the panel can say so. */
+uint8_t eos_app_sample_missing(void);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_APP_H */

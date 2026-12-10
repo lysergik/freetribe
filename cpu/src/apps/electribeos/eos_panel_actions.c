@@ -268,6 +268,10 @@ void eos_panel_sample_message(t_eos_screen *screen,
         eos_screen_dialog(screen, "REGISTER FAILED", "SLOT UNCHANGED");
         break;
 
+    case EOS_PANEL_SAMPLE_MISSING:
+        eos_screen_dialog(screen, "MISSING SAMPLE", "PART SILENT");
+        break;
+
     default:
         eos_screen_dialog(screen, "IMPORT FAILED", "CHECK THE WAV");
         break;

@@ -39,6 +39,7 @@
 #include "eos_app.h"
 #include "eos_chain.h"
 #include "eos_lock.h"
+#include "eos_panel_actions.h"
 #include "eos_live.h"
 #include "eos_patch.h"
 #include "eos_publish.h"
@@ -215,6 +216,12 @@ void app_run(void) {
                                           &g_pattern) == 0)) {
                 g_dirty = 1;
                 eos_app_sample_import_pattern();
+
+                if (eos_app_sample_missing() > 0u) {
+                    eos_panel_sample_message(&g_screen,
+                                             EOS_PANEL_SAMPLE_MISSING);
+                }
+
                 eos_publish_seek(&g_publish, 0);
             }
         }

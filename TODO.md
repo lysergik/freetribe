@@ -543,9 +543,9 @@ lock, step-detail and performance knob paths, the three encoders and their
 exact overlays, every save and load result, and every sample import result.
 The host suite has grown since this note; the current counts are in
 `docs/STATUS.md`. The render suite is separate.
-The pattern browser occupancy, the six utility pages' values and the sample
-header are placeholders; the shell is not wired to storage or the sample
-bank. Nothing has run on the panel.
+The pattern browser occupancy, the system and song values, the sample header
+and the boot screen now use live state or explicit unknown values. The sample
+screen has no panel route yet. Nothing has run on the panel.
 
 ## 22. Keep the documents true
 

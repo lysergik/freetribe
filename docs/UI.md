@@ -12,11 +12,10 @@ those disagree about interaction, this document wins.
 
 ## The problem with the current interface
 
-The code can draw a shell, but the design still behaves like a text console
-with pictures added. Nine screen kinds exist, several are data placeholders,
-and the main feedback for save, load, sample and tap results is still the
-serial console. The screen is used to print labels, not to show the
-instrument.
+The code can draw a shell. Nine screen kinds exist; the pattern browser,
+system, song, sample and boot screens use live state or explicit unknown
+values, and save, load, sample and tap results are on the panel. The sample
+screen has no panel route yet.
 
 The target is not “more screens”. It is fewer workspaces, each with a strong
 visual, a persistent focus and a control rail that tells the player what the

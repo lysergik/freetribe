@@ -58,7 +58,8 @@ typedef enum {
     EOS_PANEL_SAMPLE_NO_MEMORY,
     EOS_PANEL_SAMPLE_READ,
     EOS_PANEL_SAMPLE_IMPORT,
-    EOS_PANEL_SAMPLE_REGISTER
+    EOS_PANEL_SAMPLE_REGISTER,
+    EOS_PANEL_SAMPLE_MISSING
 } eos_panel_sample_result;
 
 /*----- Extern function prototypes -----------------------------------*/

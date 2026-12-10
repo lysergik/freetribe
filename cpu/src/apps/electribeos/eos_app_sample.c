@@ -56,6 +56,7 @@ static bool _ipc_send(void *ctx, uint32_t address, const uint32_t *words,
                       uint16_t count);
 static int _file_read(void *ctx, uint8_t *data, uint32_t length);
 static void _import_sample_slot(uint8_t slot, bool quiet);
+static uint8_t g_sample_missing;
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -73,6 +74,8 @@ void eos_app_sample_import_pattern(void) {
     const volatile t_eos_sample_registry *registry =
         &eos_shared_cpu()->samples;
     uint8_t part;
+
+    g_sample_missing = 0;
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
 
@@ -92,7 +95,16 @@ void eos_app_sample_import_pattern(void) {
         }
 
         _import_sample_slot(slot, true);
+
+        if (!registry->entry[slot].used) {
+            g_sample_missing++;
+        }
     }
+}
+
+uint8_t eos_app_sample_missing(void) {
+
+    return g_sample_missing;
 }
 
 /*----- Static function implementations ------------------------------*/

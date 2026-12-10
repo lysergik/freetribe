@@ -61,6 +61,7 @@
 /*----- Static function prototypes -----------------------------------*/
 
 static void _paint_leds(uint16_t elapsed_ms);
+static void _refresh_sample_info(void);
 static void _paint_display(uint16_t elapsed_ms);
 static void _paint_text_display(const t_eos_screen_status *status);
 static void _flush_gfx(void);
@@ -162,6 +163,23 @@ static void _scan_bank(void) {
     g_ui.bank_map_valid = g_bank_map_valid;
 }
 
+static void _refresh_sample_info(void) {
+
+    const volatile t_eos_sample_entry *entry =
+        &eos_shared_cpu()->samples.entry[g_screen.slot];
+
+    g_screen.sample_valid = entry->used != 0;
+
+    if (g_screen.sample_valid) {
+        g_screen.sample_frames = entry->frames;
+        g_screen.sample_rate = entry->rate;
+        g_screen.sample_loop_start = entry->loop_start;
+        g_screen.sample_loop_end = entry->loop_end;
+        g_screen.sample_channels = entry->channels;
+        g_screen.sample_root = entry->root;
+    }
+}
+
 static void _load_pattern(void) {
 
     const t_eos_storage *storage = eos_storage_fatfs();
@@ -187,6 +205,10 @@ static void _load_pattern(void) {
     }
 
     eos_panel_storage_message(&g_screen, result, false);
+
+    if ((result == 0) && (eos_app_sample_missing() > 0u)) {
+        eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_MISSING);
+    }
 }
 
 static void _paint_leds(uint16_t elapsed_ms) {
@@ -281,6 +303,10 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.bank_map_valid = g_ui.bank_map_valid;
 
     g_screen.slot = g_ui.browse_slot;
+
+    if (g_screen.kind == EOS_SCREEN_SAMPLE) {
+        _refresh_sample_info();
+    }
 
     if ((g_ui.layer == EOS_LAYER_SEQUENCER) && g_ui.lock_focus) {
         g_screen.step = g_ui.lock_step;

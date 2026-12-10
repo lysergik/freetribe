@@ -82,6 +82,13 @@ typedef struct {
     uint8_t depth;
     uint8_t step;
     uint8_t slot;
+    bool sample_valid;
+    uint32_t sample_frames;
+    uint32_t sample_rate;
+    uint32_t sample_loop_start;
+    uint32_t sample_loop_end;
+    uint8_t sample_channels;
+    uint8_t sample_root;
     uint8_t song;
     uint8_t entry;
     uint8_t system_page;

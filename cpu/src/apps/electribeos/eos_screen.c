@@ -1261,9 +1261,10 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
 
     _append(line, &pos, "SONG ");
     _append_num(line, &pos, (uint16_t)(screen->song + 1u), 2);
-    _append(line, &pos, " NIGHT SET BAR ");
+    _append(line, &pos, " CHAIN ");
+    _append_num(line, &pos, pattern->chain_length, 2);
+    _append(line, &pos, " BAR ");
     _append_num(line, &pos, (uint16_t)(status->bar + 1u), 2);
-    _append(line, &pos, "/16");
     _header(gfx, line);
 
     if (pattern->chain_length > 0u) {
@@ -1288,9 +1289,8 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
         _append(line, &pos, " A");
         _append_num(line, &pos,
                     (uint16_t)((pattern->chain[entry].pattern % 16u) + 1u), 2);
-        _append(line, &pos, " KICK x");
+        _append(line, &pos, " BARS ");
         _append_num(line, &pos, pattern->chain[entry].bars, 1);
-        _append(line, &pos, " +0 S1");
 
         if (entry == playing) {
             eos_gfx_text_inv(gfx, 1, y, line, 1);
@@ -1311,39 +1311,49 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_screen_status *status) {
 
     char line[EOS_SCREEN_LINE];
-
-    (void)status;
     char name[8];
     uint8_t pos = 0;
-    int16_t x;
+
+    (void)status;
 
     _part_name(pattern, ui->part, name, sizeof(name));
     _append(line, &pos, "SAMPLE ");
     _append_num(line, &pos, (uint16_t)(screen->slot + 1u), 2);
     _append(line, &pos, " ");
     _append(line, &pos, name);
-    _append(line, &pos, " 48K MONO 1.0S");
     _header(gfx, line);
 
-    eos_gfx_box(gfx, 2, 12, 124, 26, true);
-
-    for (x = 4; x < 124; x++) {
-        int16_t y = (int16_t)(27 - (((x * 13) % 17) - 8));
-
-        eos_gfx_pixel(gfx, x, y, true);
+    if (!screen->sample_valid) {
+        eos_gfx_text(gfx, 1, 16, "NO SAMPLE", 1);
+        eos_gfx_text(gfx, 1, 24, "WRITE TO IMPORT", 1);
+        _footer(gfx, "ENTER AUD WRI IMP SH ASSIGN");
+        return;
     }
 
-    eos_gfx_line(gfx, 4, 36, 4, 32, true);
-    eos_gfx_line(gfx, 62, 36, 62, 32, true);
-    eos_gfx_line(gfx, 118, 36, 118, 32, true);
+    pos = 0;
+    _append(line, &pos, "RATE ");
+    _append_num(line, &pos, (uint16_t)screen->sample_rate, 5);
+    _append(line, &pos, " HZ");
+    eos_gfx_text(gfx, 1, 14, line, 1);
 
     pos = 0;
-    _append(line, &pos, "START 0 END 24000 LOOP FWD");
-    eos_gfx_text(gfx, 1, 39, line, 1);
+    _append(line, &pos, "FRAMES ");
+    _append_num(line, &pos, (uint16_t)screen->sample_frames, 5);
+    eos_gfx_text(gfx, 1, 22, line, 1);
 
     pos = 0;
-    _append(line, &pos, "ROOT C3 TUNE +0 96 KB");
-    eos_gfx_text(gfx, 1, 45, line, 1);
+    _append(line, &pos, "LOOP ");
+    _append_num(line, &pos, (uint16_t)screen->sample_loop_start, 5);
+    _append(line, &pos, "-");
+    _append_num(line, &pos, (uint16_t)screen->sample_loop_end, 5);
+    eos_gfx_text(gfx, 1, 30, line, 1);
+
+    pos = 0;
+    _append(line, &pos, "CH ");
+    _append_num(line, &pos, screen->sample_channels, 1);
+    _append(line, &pos, " ROOT ");
+    _append_num(line, &pos, screen->sample_root, 3);
+    eos_gfx_text(gfx, 1, 38, line, 1);
 
     _footer(gfx, "ENTER AUD WRI IMP SH ASSIGN");
 }
@@ -1370,12 +1380,33 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " BPM");
     _header(gfx, line);
 
-    eos_gfx_text(gfx, 1, 12, "TEMPO 120.0  SWING 0", 1);
-    eos_gfx_text(gfx, 1, 18, "METRO OFF    VEL NORMAL", 1);
-    eos_gfx_text(gfx, 1, 24, "SCENE FADE 1 BEAT", 1);
-    eos_gfx_text(gfx, 1, 30, "MIDI CH 01   CLOCK INT", 1);
-    eos_gfx_text(gfx, 1, 36, "USB MIDI     CONTRAST 7", 1);
-    eos_gfx_text(gfx, 1, 42, "PROJECT 01   CARD 12.4G", 1);
+    pos = 0;
+    _append(line, &pos, "TEMPO ");
+    _append_num(line, &pos, status->bpm, 3);
+    _append(line, &pos, " SWING --");
+    eos_gfx_text(gfx, 1, 14, line, 1);
+
+    pos = 0;
+    _append(line, &pos, "SCENE ");
+    _append_num(line, &pos, (uint16_t)(status->scene + 1u), 1);
+    _append(line, &pos, " STEP ");
+    _append_num(line, &pos, status->step, 3);
+    eos_gfx_text(gfx, 1, 22, line, 1);
+
+    pos = 0;
+    _append(line, &pos, "PLAY ");
+    _append(line, &pos, status->playing ? "ON" : "OFF");
+    _append(line, &pos, " REC ");
+    _append(line, &pos, status->recording ? "ON" : "OFF");
+    eos_gfx_text(gfx, 1, 30, line, 1);
+
+    pos = 0;
+    _append(line, &pos, "PATTERN ");
+    _append(line, &pos, status->dirty ? "UNSAVED" : "CLEAN");
+    eos_gfx_text(gfx, 1, 38, line, 1);
+
+    eos_gfx_text(gfx, 1, 46, "CARD --", 1);
+    eos_gfx_text(gfx, 1, 54, "VERSION --", 1);
 
     _footer(gfx, "KNOB EDIT LEFT RIGHT PAGE");
 }
@@ -1410,10 +1441,7 @@ static void _draw_knob_rail(t_eos_gfx *gfx, const t_eos_screen *screen) {
 static void _draw_boot(t_eos_gfx *gfx) {
 
     eos_gfx_text(gfx, 1, 2, "ELECTRIBEOS", 2);
-    eos_gfx_text(gfx, 1, 18, "CHECKING CARD", 1);
-    eos_gfx_text(gfx, 1, 26, "LOAD PROJECT 01", 1);
-    eos_gfx_text(gfx, 1, 34, "A01 KICK LOOP", 1);
-    eos_gfx_text(gfx, 1, 42, "READY", 1);
+    eos_gfx_text(gfx, 1, 24, "STARTING", 1);
 }
 
 static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen) {

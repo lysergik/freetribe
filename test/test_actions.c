@@ -284,6 +284,8 @@ void run_actions(void) {
     CHECK_DIALOG(screen, "IMPORT FAILED", "CHECK THE WAV");
     eos_panel_sample_message(&screen, EOS_PANEL_SAMPLE_REGISTER);
     CHECK_DIALOG(screen, "REGISTER FAILED", "SLOT UNCHANGED");
+    eos_panel_sample_message(&screen, EOS_PANEL_SAMPLE_MISSING);
+    CHECK_DIALOG(screen, "MISSING SAMPLE", "PART SILENT");
 }
 
 /*----- End of file --------------------------------------------------*/
