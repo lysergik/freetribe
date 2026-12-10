@@ -91,7 +91,9 @@ move a scene without a menu dive.
 Order:
 
 1. **P3.1 Sample manager.** List, waveform, start/end/loop, root, tune,
-   assign, audition, import, missing sample handling.
+   assign, audition, import, missing sample handling. The arena and
+   registry bounds are already host-tested (`docs/TASKS.md`, S1); this task
+   is the manager surface above them.
 2. **P3.2 Pattern lifecycle.** Save as, temporary save, reload, clear,
    initialise, rename, copy and paste; dirty and recovery rules.
 3. **P3.3 Songs and chains.** Song entries, repeats, transpose, scene,

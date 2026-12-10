@@ -2,7 +2,7 @@
 
 Status: architecture and measurement reference
 Owner: architecture/DSP workstreams
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 A clean-room Electribe 2 operating system, built on
 [vanasoft23/freetribe](https://github.com/vanasoft23/freetribe) for its
@@ -592,7 +592,7 @@ Verified on host:
   right offset, and a corrupt entry clearing its stale bank slot with a
   refusal count
 * WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit,
-  three channel and odd data byte files, streamed packing, CRC matching the
+  three channel and partial frame files, streamed packing, CRC matching the
   PCM, half-word padding, and a byte budget truncating cleanly
 * seeking: a jump lands on the next boundary, the part index follows it, a
   step in flight is allowed to finish, and the control block publishes the
