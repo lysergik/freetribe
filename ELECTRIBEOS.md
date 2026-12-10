@@ -264,7 +264,8 @@ bars). The reader requires the song section, so a pattern file is not a song
 and a song file is not a pattern. The chain belongs to the song, not the
 pattern. The card path writes `SONG_nnn.tmp`, moves the old song to
 `SONG_nnn.bak`, renames the temporary over the live name and removes the
-backup, the same order as a pattern save. Song recovery is not wired yet.
+backup, the same order as a pattern save. Recovery restores a backup that
+has no live song and removes a stale backup or a temporary.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of

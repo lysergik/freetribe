@@ -77,7 +77,8 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | — |
 | P3.3a | `done` | `P2` | Song model: entries with repeats, transpose, scene and bars; bar-clock playback; song file format | openhands | `electribeos` | `eos_song.*`, `eos_patch.*`, `test/test_song.c`, `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A song plays its entries with repeats and transpose; the song file round trips | — | — |
 | P3.3b1 | `done` | `P2` | Song card path: `SONG_nnn.eosong` paths, save, load, has and map with the pattern's atomic and error rules | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A song saves to and loads from the card atomically; a bad or missing file leaves the live song alone | The chain move from Buffy is in. | — |
-| P3.3b2 | `ready` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card; song recovery | — | — | `eos_screen.c`, `eos_app_panel.c`, `eos_ui.*`, `eos_storage.*`, tests | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | Wire the song list and editor. |
+| P3.3b2a | `done` | `P2` | Song recovery and erase: repair `SONG_nnn.bak`/`.tmp` and remove a song under the storage lock | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A backup with no live song is restored; a stale backup or temporary is removed; a song erases cleanly | — | — |
+| P3.3b2b | `ready` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | — | — | `eos_screen.c`, `eos_app_panel.c`, `eos_ui.*`, tests | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | Wire the song list and editor. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
@@ -738,6 +739,18 @@ Next action:
 - `make -C test clean test dsp`: 2251 logic, 64 queue and 217 render checks,
   all pass. `make -C test sanitize syntax kernel_syntax`: pass (2248 logic
   under ASan).
-- Not verified: no real card. Song recovery is not wired, so an interrupted
-  song save can leave a `.bak` beside the slot; the LIBRARY list and editor
-  are P3.3b2.
+- Not verified: no real card. At this commit song recovery was not wired;
+  P3.3b2a adds it. The LIBRARY list and editor are P3.3b2b.
+
+## P3.3b2a evidence
+
+- `eos_storage_recover` runs the pattern pass and then the same pass for
+  songs: a `SONG_nnn.bak` with no live song is restored, a stale backup and
+  a `SONG_nnn.tmp` are removed. `eos_storage_erase_song` removes the live
+  song, its backup and its temporary under the storage lock.
+- `test_song` covers a backup-only restore, a stale backup, a temporary, an
+  erase with a live song and an erase with only a backup.
+- `make -C test clean test dsp`: 2299 logic, 64 queue and 217 render checks,
+  all pass. `make -C test sanitize syntax kernel_syntax`: pass (2296 logic
+  under ASan).
+- Not verified: no real card.

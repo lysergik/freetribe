@@ -64,6 +64,7 @@ typedef struct {
     uint8_t temps[EOS_STORAGE_RECOVER_MAX];
     uint8_t backup_count;
     uint8_t temp_count;
+    bool song;
 } t_recover;
 
 /*----- Static function prototypes -----------------------------------*/
@@ -79,6 +80,7 @@ static int _song_slot_of_name(const char *name);
 static void _map_visit(void *user, const char *name);
 static void _song_map_visit(void *user, const char *name);
 static void _recover_visit(void *user, const char *name);
+static int _recover_kind(const t_eos_storage *storage, void *ctx, bool song);
 static int _save_stream(const t_eos_storage *storage, void *ctx,
                         const char *path, const char *temp,
                         const char *backup, t_storage_write writer,
@@ -544,6 +546,66 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
     return EOS_STORAGE_OK;
 }
 
+int eos_storage_erase_song(const t_eos_storage *storage, void *ctx,
+                           uint8_t slot) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    bool locked = false;
+
+    if ((storage == NULL) || (storage->remove == NULL) ||
+        (slot >= EOS_STORAGE_SONG_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    /* An atomic erase has to know whether a backup exists. A backend that
+     * cannot say would let the backup restore the erased song. */
+    if (eos_storage_is_atomic(storage) && (storage->exists == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_song_path(path, sizeof(path), slot);
+
+    if (storage->lock != NULL) {
+        storage->lock(ctx);
+        locked = true;
+    }
+
+    if (eos_storage_is_atomic(storage)) {
+
+        char temp[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+
+        eos_storage_song_temp_path(temp, sizeof(temp), slot);
+        eos_storage_song_backup_path(backup, sizeof(backup), slot);
+
+        /* Remove the backup first. If it cannot go, the live song is still
+         * there and the erase has not half happened. */
+        if ((storage->exists != NULL) && storage->exists(ctx, backup) &&
+            (storage->remove(ctx, backup) != 0)) {
+            if (locked && (storage->unlock != NULL)) {
+                storage->unlock(ctx);
+            }
+            return EOS_STORAGE_E_IO;
+        }
+
+        (void)storage->remove(ctx, temp);
+    }
+
+    if ((storage->remove(ctx, path) != 0) &&
+        ((storage->exists == NULL) || storage->exists(ctx, path))) {
+        if (locked && (storage->unlock != NULL)) {
+            storage->unlock(ctx);
+        }
+        return EOS_STORAGE_E_IO;
+    }
+
+    if (locked && (storage->unlock != NULL)) {
+        storage->unlock(ctx);
+    }
+
+    return EOS_STORAGE_OK;
+}
+
 int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                             uint8_t *map, size_t bytes) {
 
@@ -561,17 +623,12 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                                                       : EOS_STORAGE_E_IO;
 }
 
-int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
+static int _recover_kind(const t_eos_storage *storage, void *ctx,
+                         bool song) {
 
     char path[EOS_STORAGE_PATH_LEN];
     char other[EOS_STORAGE_PATH_LEN];
     uint8_t pass;
-
-    if ((storage == NULL) || (storage->list == NULL) ||
-        (storage->rename == NULL) || (storage->remove == NULL) ||
-        (storage->exists == NULL)) {
-        return EOS_STORAGE_E_ARG;
-    }
 
     /* Collect, repair, and repeat: more entries than one batch are listed
      * again after the first batch is repaired. Never rename or unlink while
@@ -580,6 +637,8 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
         t_recover state = {0};
         uint8_t i;
+
+        state.song = song;
 
         if (storage->list(ctx, _recover_visit, &state) != 0) {
             return EOS_STORAGE_E_IO;
@@ -591,7 +650,12 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
         for (i = 0; i < state.temp_count; i++) {
 
-            eos_storage_temp_path(other, sizeof(other), state.temps[i]);
+            if (song) {
+                eos_storage_song_temp_path(other, sizeof(other),
+                                           state.temps[i]);
+            } else {
+                eos_storage_temp_path(other, sizeof(other), state.temps[i]);
+            }
 
             if (storage->exists(ctx, other) &&
                 (storage->remove(ctx, other) != 0)) {
@@ -601,8 +665,15 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
 
         for (i = 0; i < state.backup_count; i++) {
 
-            eos_storage_path(path, sizeof(path), state.backups[i]);
-            eos_storage_backup_path(other, sizeof(other), state.backups[i]);
+            if (song) {
+                eos_storage_song_path(path, sizeof(path), state.backups[i]);
+                eos_storage_song_backup_path(other, sizeof(other),
+                                             state.backups[i]);
+            } else {
+                eos_storage_path(path, sizeof(path), state.backups[i]);
+                eos_storage_backup_path(other, sizeof(other),
+                                        state.backups[i]);
+            }
 
             if (!storage->exists(ctx, path)) {
 
@@ -617,6 +688,25 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
     }
 
     return EOS_STORAGE_E_IO;
+}
+
+int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
+
+    int result;
+
+    if ((storage == NULL) || (storage->list == NULL) ||
+        (storage->rename == NULL) || (storage->remove == NULL) ||
+        (storage->exists == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    result = _recover_kind(storage, ctx, false);
+
+    if (result != EOS_STORAGE_OK) {
+        return result;
+    }
+
+    return _recover_kind(storage, ctx, true);
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -746,27 +836,31 @@ static void _song_map_visit(void *user, const char *name) {
 static void _recover_visit(void *user, const char *name) {
 
     t_recover *state = (t_recover *)user;
+    const char *prefix;
+    uint8_t slots;
     int slot;
 
     if ((name == NULL) || (state == NULL)) {
         return;
     }
 
-    slot = _slot_of_suffixed(name, "PAT_", ".bak");
+    prefix = state->song ? "SONG_" : "PAT_";
+    slots = state->song ? EOS_STORAGE_SONG_SLOTS
+                        : EOS_STORAGE_PATTERN_SLOTS;
+
+    slot = _slot_of_suffixed(name, prefix, ".bak");
 
     if (slot >= 0) {
-        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
-            (state->backup_count < EOS_STORAGE_RECOVER_MAX)) {
+        if ((slot < slots) && (state->backup_count < EOS_STORAGE_RECOVER_MAX)) {
             state->backups[state->backup_count++] = (uint8_t)slot;
         }
         return;
     }
 
-    slot = _slot_of_suffixed(name, "PAT_", ".tmp");
+    slot = _slot_of_suffixed(name, prefix, ".tmp");
 
     if (slot >= 0) {
-        if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
-            (state->temp_count < EOS_STORAGE_RECOVER_MAX)) {
+        if ((slot < slots) && (state->temp_count < EOS_STORAGE_RECOVER_MAX)) {
             state->temps[state->temp_count++] = (uint8_t)slot;
         }
     }

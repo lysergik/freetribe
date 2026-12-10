@@ -163,6 +163,10 @@ bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,
 int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
                               uint8_t slot);
 
+/** Erase a song and its backup; the same transaction rules as a pattern. */
+int eos_storage_erase_song(const t_eos_storage *storage, void *ctx,
+                           uint8_t slot);
+
 /**
  * @brief   Mark which slots hold a pattern.
  *
@@ -194,13 +198,13 @@ int eos_storage_song_map(const t_eos_storage *storage, void *ctx,
 /**
  * @brief   Finish or undo a save that a power cut interrupted.
  *
- * A save moves the old file to `PAT_nnn.bak`, renames the temporary over the
- * real name and then removes the backup. If the power goes between those
- * steps, the slot is left with a backup and no pattern, or with both. This
- * lists the directory in batches of eight and repairs what it finds: a
- * backup with no pattern takes its place, a backup beside a pattern is stale
- * and goes. It repeats until neither remains, so a ninth entry is repaired
- * too.
+ * A pattern save moves the old file to `PAT_nnn.bak`; a song save does the
+ * same with `SONG_nnn.bak`. If the power goes between the renames, the slot
+ * is left with a backup and no live file, or with both. This lists the
+ * directory in batches of eight and repairs what it finds: a backup with no
+ * live file takes its place, a backup beside one is stale and goes. It
+ * repeats until neither remains, so a ninth entry is repaired too. The
+ * pattern pass runs first, then the same repair for songs.
  *
  * Returns EOS_STORAGE_OK, EOS_STORAGE_E_ARG when the backend cannot list,
  * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read

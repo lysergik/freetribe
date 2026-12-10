@@ -561,10 +561,112 @@ static void _test_card(void) {
     }
 }
 
+static bool _card_copy(const char *from, const char *to) {
+
+    int src = _card_find(&g_card, from);
+    t_eos_file *dst;
+
+    if (src < 0) {
+        return false;
+    }
+
+    dst = _card_open(&g_card, to, true);
+
+    if (dst == NULL) {
+        return false;
+    }
+
+    if (g_card.file[src].length > 0u) {
+        memcpy(&g_card.file[dst->index].data[0], &g_card.file[src].data[0],
+               g_card.file[src].length);
+        g_card.file[dst->index].length = g_card.file[src].length;
+    }
+
+    (void)_card_close(dst);
+
+    return true;
+}
+
+static void _test_card_recovery(void) {
+
+    t_eos_song song;
+    t_eos_song loaded;
+    char live[32];
+    char backup[32];
+    char temp[32];
+
+    memset(&g_card, 0, sizeof(g_card));
+    eos_song_init(&song);
+    song.entry[0].pattern = 4;
+    song.entry[0].repeats = 1;
+    song.entry[0].bars = 1;
+    song.length = 1;
+
+    eos_storage_song_path(live, sizeof(live), 6);
+    eos_storage_song_backup_path(backup, sizeof(backup), 6);
+    eos_storage_song_temp_path(temp, sizeof(temp), 6);
+
+    /* A power cut after the backup rename leaves only the backup. */
+    check(eos_storage_save_song(&g_card_storage, &g_card, 6, &song) == 0,
+          "recovery song saves", __LINE__);
+    check(_card_rename(&g_card, live, backup) == 0, "backup only is made",
+          __LINE__);
+    check(!_card_exists(&g_card, live), "live is gone", __LINE__);
+    check(eos_storage_recover(&g_card_storage, &g_card) == EOS_STORAGE_OK,
+          "song recovery runs", __LINE__);
+    check(_card_exists(&g_card, live), "backup is restored", __LINE__);
+    check(!_card_exists(&g_card, backup), "restored backup is removed",
+          __LINE__);
+    memset(&loaded, 0, sizeof(loaded));
+    check(eos_storage_load_song(&g_card_storage, &g_card, 6, &loaded) == 0,
+          "restored song loads", __LINE__);
+    check(memcmp(&loaded, &song, sizeof(song)) == 0, "restored song matches",
+          __LINE__);
+
+    /* A backup beside a live song is stale and goes. */
+    check(_card_copy(live, backup), "stale backup is made", __LINE__);
+    check(eos_storage_recover(&g_card_storage, &g_card) == EOS_STORAGE_OK,
+          "stale backup recovery runs", __LINE__);
+    check(_card_exists(&g_card, live), "live song stays", __LINE__);
+    check(!_card_exists(&g_card, backup), "stale backup goes", __LINE__);
+
+    /* A temporary is never restored. */
+    {
+        t_eos_file *file = _card_open(&g_card, temp, true);
+        uint8_t junk = 0u;
+
+        check(file != NULL, "temporary opens", __LINE__);
+        check(_card_write(file, &junk, 1) == 0, "temporary writes", __LINE__);
+        check(_card_close(file) == 0, "temporary closes", __LINE__);
+        check(_card_exists(&g_card, temp), "temporary is made", __LINE__);
+        check(eos_storage_recover(&g_card_storage, &g_card) == EOS_STORAGE_OK,
+              "temporary recovery runs", __LINE__);
+        check(!_card_exists(&g_card, temp), "temporary goes", __LINE__);
+    }
+
+    check(eos_storage_erase_song(&g_card_storage, &g_card, 6) == 0,
+          "song erases", __LINE__);
+    check(!eos_storage_has_song(&g_card_storage, &g_card, 6), "erased song is gone",
+          __LINE__);
+
+    /* A slot with only a backup still erases cleanly. */
+    check(eos_storage_save_song(&g_card_storage, &g_card, 7, &song) == 0,
+          "backup-only song saves", __LINE__);
+    eos_storage_song_path(live, sizeof(live), 7);
+    eos_storage_song_backup_path(backup, sizeof(backup), 7);
+    check(_card_rename(&g_card, live, backup) == 0, "backup-only is made",
+          __LINE__);
+    check(eos_storage_erase_song(&g_card_storage, &g_card, 7) == 0,
+          "backup-only song erases", __LINE__);
+    check(!_card_exists(&g_card, backup), "backup-only erase removes the backup",
+          __LINE__);
+}
+
 void run_song(void) {
 
     _test_model();
     _test_tick();
     _test_file();
     _test_card();
+    _test_card_recovery();
 }

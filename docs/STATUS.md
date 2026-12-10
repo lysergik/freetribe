@@ -23,7 +23,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 2251 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the song model, the song file and the song card path |
+| Host logic (`make -C test`) | 2299 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the song model, the song file, the song card path and song recovery |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
@@ -51,7 +51,7 @@ count is needed, link here.
 | Pattern lifecycle | Save as, temporary save and reload, clear slot, initialise, rename, copy and paste run through the real panel routes against a RAM backend that renames and lists like FatFS; the tests load the stored file back; an occupied slot, a clear and an initialise ask first; the two full-pattern history copies are capped at 192 KiB (0.25% of the 64 MiB external RAM) and a route test proves they stay independent; chain run and clear have route tests | `test_app_routes`, `test_ui` | `BUILT-HOST` | The same routes on a card and a panel; a target memory high-water measurement |
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
-| Songs | The song model, bar-clock playback (repeats, transpose, scene, bars, loop), the song file format, the chain that belongs to the song, and the card save/load with the pattern's atomic order are host-tested; a pattern no longer holds a chain and version 1 files still load; the browser chain edits and runs the song; the LIBRARY editor and song recovery are open | `test_song`, `test_app_routes` | `BUILT-HOST` | Wire the LIBRARY editor; save and load a song on a card; play it on target |
+| Songs | The song model, bar-clock playback (repeats, transpose, scene, bars, loop), the song file format, the chain that belongs to the song, the card save/load with the pattern's atomic order, and the recovery/erase pass are host-tested; a pattern no longer holds a chain and version 1 files still load; the browser chain edits and runs the song; the LIBRARY editor is open | `test_song`, `test_app_routes` | `BUILT-HOST` | Wire the LIBRARY editor; save and load a song on a card; play it on target |
 | Projects | Target design; current files are patterns and songs | `usermanual.md` chapters 11, 15 | `SPEC` | Project container |
 | Diagnostics | The boot log runs in the real startup path and names each task and failure; a DSP boot fault logs its reason and traps with it; the watchdog is still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `dev_dsp_boot.c`; kernel syntax only | `WIRED` for the log and the fault, `SPEC` for the watchdog | A serial log from a board; the fault screen seen |
 | Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
