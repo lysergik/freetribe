@@ -25,7 +25,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes |
 | S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
-| D0.2 | `ready` | Reconcile the manual, control map and TODO with the new authorities | docs | — | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md` | No contradiction on scene count, voice budget, workspace names or status words |
+| D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/9df49b21f659f114e7c5ef56` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
@@ -74,6 +74,27 @@ This board holds the work that is ready or in progress. The order comes from
   callback registry, LEDs, print, clock, display pixel and DSP transfer. The
   storage pointer is NULL and the mount status is controlled by the test.
 - Not target-verified: the same routes have not run on a panel or a card.
+
+## D0.2 evidence
+
+- Docs only. No source file changed and no test count moved.
+- `usermanual.md` section 2.6 is now the four workspaces and two overlays from
+  `docs/UI.md`; chapter 17 headings use the same names; the chapter tags map
+  to the status words; section 18.1 and the `M1` to `M3` rows use the status
+  words; the bar buttons are `BAR_1` to `BAR_4` everywhere.
+- `ELECTRIBEOS-CONTROLS.md`: the layer section is now workspaces and
+  overlays, with the workspace table; `PART` is `SOUND`, `SEQUENCER` is
+  `SEQUENCE`, `PATTERN_SET` is `LIBRARY` patterns, `PART_MUTE` is the `SCENE`
+  overlay; bar names are the panel labels, with the firmware indices noted
+  once.
+- `TODO.md` states the fixed counts and names and marks older names as
+  history. `docs/UI.md` closes the 8-versus-16 scene question at 8.
+- Scene count: 8, from `EOS_SCENE_COUNT` in `eos_proto.h`. Voice budget: 32
+  slots, about 14 in budget, already consistent.
+- Checked: a link script over the six changed documents found 0 broken
+  relative links; searches for `PERFORMANCE`, `BAR_0`, `98%` and 16 scenes
+  found no remaining contradiction.
+- Not verified: no hardware. The printed bar labels are assumed to be 1 to 4.
 
 ## Claim template
 
