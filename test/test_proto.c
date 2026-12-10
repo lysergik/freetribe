@@ -471,9 +471,55 @@ static int _patch_read_result(const t_eos_pattern *source) {
     return eos_patch_read(&restored, memory_read, &memory);
 }
 
+static uint32_t _test_crc32(const uint8_t *data, uint32_t length) {
+
+    uint32_t crc = 0xffffffffu;
+    uint8_t bit;
+
+    while (length--) {
+
+        crc ^= *data++;
+
+        for (bit = 0; bit < 8u; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+        }
+    }
+
+    return crc ^ 0xffffffffu;
+}
+
+/* Payload start of a section, or 0 when it is missing. */
+static uint32_t _section_payload(const uint8_t *file, uint32_t length,
+                                 uint8_t wanted) {
+
+    uint32_t pos = 14u;
+
+    while ((pos + 5u) <= length) {
+
+        uint32_t section = (uint32_t)file[pos + 1u] |
+                           ((uint32_t)file[pos + 2u] << 8) |
+                           ((uint32_t)file[pos + 3u] << 16) |
+                           ((uint32_t)file[pos + 4u] << 24);
+
+        if (file[pos] == wanted) {
+            return pos + 5u;
+        }
+
+        if (section > (length - pos - 5u)) {
+            return 0;
+        }
+
+        pos += 5u + section;
+    }
+
+    return 0;
+}
+
 static void test_patch_validate(void) {
 
     static t_eos_pattern pattern;
+    static t_eos_pattern defaults;
+    static t_eos_pattern restored;
 
     eos_patch_defaults(&pattern);
     CHECK(eos_patch_validate(&pattern));
@@ -495,6 +541,7 @@ static void test_patch_validate(void) {
     pattern.pattern[0].steps[0].prob = 127;
     pattern.pattern[0].steps[0].micro = -24;
     pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX;
+    pattern.part[0].p[EOS_P_CUTOFF] = EOS_PARAM_MAX;
     pattern.swing = 100;
     pattern.root = EOS_ROOT_COUNT - 1;
     pattern.scale = EOS_SCALE_COUNT - 1;
@@ -507,7 +554,9 @@ static void test_patch_validate(void) {
     CHECK(eos_patch_validate(&pattern));
     CHECK(_patch_read_result(&pattern) == 0);
 
-    /* A field outside the range is refused by the read, not clamped. */
+    /* A field that reaches the engine or names a slot is refused by the
+     * read, not clamped. The parser still repairs fields it can clamp
+     * safely. */
     eos_patch_defaults(&pattern);
     pattern.part[0].midi_ch = 16;
     CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
@@ -616,6 +665,14 @@ static void test_patch_validate(void) {
     CHECK(!eos_patch_validate(&pattern));
 
     eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_VOICE_CAP] = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_FILTER_TYPE] = EOS_PARAM_MAX;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
     pattern.part[0].engine = EOS_ENGINE_COUNT;
     CHECK(!eos_patch_validate(&pattern));
 
@@ -638,7 +695,170 @@ static void test_patch_validate(void) {
     eos_patch_defaults(&pattern);
     pattern.chain_length = EOS_CHAIN_MAX + 1;
     CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].lock_count = 1;
+    pattern.pattern[0].steps[0].locks[0].param = EOS_P_VOICE_CAP;
+    pattern.pattern[0].steps[0].locks[0].value = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    /* A step that claims more locks than the format allows is refused
+     * before its stream can shift the following steps. */
+    {
+        static uint8_t file[100000];
+        t_memory_file memory;
+        uint32_t patterns;
+        uint32_t lock_byte;
+
+        eos_patch_defaults(&pattern);
+        memset(&memory, 0, sizeof(memory));
+        memory.data = file;
+        memory.capacity = sizeof(file);
+        CHECK(eos_patch_write(&pattern, memory_write, &memory) == 0);
+
+        patterns = _section_payload(memory.data, memory.length,
+                                    EOS_TAG_PATTERNS);
+        CHECK(patterns != 0);
+
+        lock_byte = patterns + 8u + 7u;
+        CHECK(file[lock_byte] == 0);
+        file[lock_byte] = 9;
+
+        {
+            uint32_t crc = _test_crc32(&file[14], memory.length - 14u);
+
+            file[10] = (uint8_t)(crc & 0xff);
+            file[11] = (uint8_t)((crc >> 8) & 0xff);
+            file[12] = (uint8_t)((crc >> 16) & 0xff);
+            file[13] = (uint8_t)((crc >> 24) & 0xff);
+        }
+
+        memory.read_pos = 0;
+        CHECK(eos_patch_read(&restored, memory_read, &memory) ==
+              EOS_PATCH_E_INVALID);
+
+        eos_patch_defaults(&defaults);
+        CHECK(memcmp(&restored, &defaults, sizeof(restored)) == 0);
+    }
 }
+
+
+static void test_dsp_boot(void) {
+
+    t_dsp_boot boot;
+
+    /* Nothing loaded yet: no attempt, no deadline, no fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.fault == DSP_FAULT_NONE, "a fresh boot has no fault",
+          __LINE__);
+    check(boot.attempts == 0, "a fresh boot has no attempt", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_WAIT,
+          "a boot that has not loaded just waits", __LINE__);
+
+    /* Success: ready ends the deadline, and no later poll faults it. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(dev_dsp_boot_attempt(&boot, true, 1000) == DSP_BOOT_WAIT,
+          "a loaded image starts the deadline", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 1500) == DSP_BOOT_WAIT,
+          "ready at the limit is in time", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_READY, "a ready message ends the wait", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 99999) == DSP_BOOT_WAIT,
+          "a ready DSP never times out", __LINE__);
+    check(boot.attempts == 1, "a good boot takes one attempt", __LINE__);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION,
+          "an accepted DSP records its version", __LINE__);
+
+    /* The DSP must agree on the message protocol. A wrong number is a final
+     * fault: the two images disagree and a reload cannot fix that. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.expected_version == DSP_PROTOCOL_VERSION,
+          "a fresh boot expects this build's protocol", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION + 1) ==
+          DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION + 1,
+          "a refused DSP records the version it sent", __LINE__);
+    CHECK(dev_dsp_boot_poll(&boot, 1) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 100) == DSP_BOOT_FAULT,
+          "a version fault is not retried", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late good version does not clear it", __LINE__);
+
+    /* Version 0 is a DSP that sends no version at all: an old build. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0xffffu) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+
+    /* A silent DSP: two retries, then a named fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 500) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 501) == DSP_BOOT_RETRY);
+    CHECK(boot.attempts == 1);
+    check(dev_dsp_boot_poll(&boot, 600) == DSP_BOOT_WAIT,
+          "a retry is reported once", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 600) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1101) == DSP_BOOT_RETRY);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 1200) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1701) == DSP_BOOT_FAULT);
+    CHECK(boot.attempts == 3);
+    CHECK(boot.fault == DSP_FAULT_READY);
+    CHECK(dev_dsp_boot_poll(&boot, 2000) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 3000) == DSP_BOOT_FAULT,
+          "a fault is not cleared by another load", __LINE__);
+    CHECK(boot.attempts == 3);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late ready does not clear a fault", __LINE__);
+
+    /* A loader that refuses the image faults at once, without a retry. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, false, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_LOADER);
+    CHECK(boot.attempts == 1);
+    CHECK(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_FAULT);
+
+    /* Zero attempts means one, so a missing value cannot loop for ever. */
+    dev_dsp_boot_init(&boot, 0, 10);
+    CHECK(boot.max_attempts == 1);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 11) == DSP_BOOT_FAULT);
+
+    /* The millisecond counter wraps after 49 days; the deadline must not
+     * fire early because of it. */
+    dev_dsp_boot_init(&boot, 2, 32);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0xfffffff0u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000010u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000011u) == DSP_BOOT_RETRY);
+
+    /* A null state is not a crash. */
+    dev_dsp_boot_init(NULL, 3, 500);
+    CHECK(dev_dsp_boot_attempt(NULL, true, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_poll(NULL, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_version(NULL, DSP_PROTOCOL_VERSION) == DSP_BOOT_FAULT);
+
+    /* The fault names are distinct, for the log and the fatal screen. */
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_NONE),
+                 dev_dsp_fault_name(DSP_FAULT_LOADER)) != 0,
+          "no fault and a loader fault have different names", __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_LOADER),
+                 dev_dsp_fault_name(DSP_FAULT_READY)) != 0,
+          "a loader fault and a ready fault have different names",
+          __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_READY),
+                 dev_dsp_fault_name(DSP_FAULT_VERSION)) != 0,
+          "a ready fault and a version fault have different names",
+          __LINE__);
+    CHECK(dev_dsp_fault_name((t_dsp_fault)99) != NULL);
+}
+
 
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
 
@@ -679,6 +899,7 @@ void run_proto(void) {
     test_patch_validate();
     test_live();
     test_dsp_guard();
+    test_dsp_boot();
 }
 
 

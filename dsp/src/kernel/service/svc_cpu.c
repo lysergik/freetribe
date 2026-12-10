@@ -41,7 +41,7 @@ under the terms of the GNU Affero General Public License as published by
 #include <stdint.h>
 #include <string.h>
 
-
+#include "dsp_protocol_version.h"
 
 #include "ft_error.h"
 #include "per_gpio.h"
@@ -129,7 +129,15 @@ static bool _respond_system_ready(void);
 
 static bool _respond_system_ready(void)
 {
-	_transmit_message(MSG_TYPE_SYSTEM, SYSTEM_READY, NULL, 0);
+	/* The CPU refuses a DSP that speaks another version, so every ready
+	 * message carries this one, in the same little-endian order the rest
+	 * of the protocol uses. */
+	u8 payload[] = {
+		DSP_PROTOCOL_VERSION & 0xff,
+		(DSP_PROTOCOL_VERSION >> 8) & 0xff
+	};
+
+	_transmit_message(MSG_TYPE_SYSTEM, SYSTEM_READY, payload, sizeof(payload));
 	return true;
 }
 
@@ -181,7 +189,7 @@ void svc_cpu_task(void) {
 
 void svc_cpu_ready(void) {
 
-    _transmit_message(MSG_TYPE_SYSTEM, SYSTEM_READY, NULL, 0);
+    (void)_respond_system_ready();
 }
 
 /*----- Static function implementations ------------------------------*/

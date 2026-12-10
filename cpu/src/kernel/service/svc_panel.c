@@ -119,6 +119,8 @@ void svc_panel_task(void *param)
 {
 	(void)param;
 
+	DLOG("panel task running");
+
 	/* dev_mcu has no receive callback yet, so the loop below polls. When it
 	 * does, this task can wait on a notification from it instead. */
 

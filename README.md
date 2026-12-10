@@ -67,7 +67,7 @@ makes parameter locks land on the step they belong to.
 | Path | Contents |
 | --- | --- |
 | `common/apps/electribeos/` | Hardware free shared code: pattern format, playhead, effects, samples, WAV |
-| `cpu/src/apps/electribeos/` | Editor, panel layer state, patch format, storage, publisher, display |
+| `cpu/src/apps/electribeos/` | Editor, workspaces, patch format, storage, publisher, display |
 | `dsp/src/modules/electribeos/` | Sound engine |
 | `cpu/src/` | Kernel, drivers, bootloader (freetribe) |
 | `dsp/src/` | Blackfin DSP kernel (freetribe) |

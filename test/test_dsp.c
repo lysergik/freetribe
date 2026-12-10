@@ -103,6 +103,7 @@ static uint32_t osc_crossings(uint8_t type, uint16_t shape);
 static void setup_fm_part(uint16_t depth);
 static void setup_osc3_part(uint16_t mode);
 static void setup_karplus_part(void);
+static void setup_mask_part(uint8_t mask);
 static float mean_of(uint32_t from, uint32_t to);
 static float mean_abs_delta_of(uint32_t from, uint32_t to);
 static void setup_filter_eg(uint16_t cutoff, uint16_t amount, uint16_t attack);
@@ -762,6 +763,36 @@ int main(void) {
         CHECK(sub < (track * 3u) / 4u);
         CHECK(fifth > (track * 5u) / 4u);
         CHECK(bounded(0, g_written));
+    }
+
+    /* All eight oscillator dispatch masks: every switch case runs, makes
+     * sound, and differs from the all-common mix. The special models are
+     * FM on slot 1, noise on slot 2 and Karplus on slot 3. */
+    {
+        uint8_t mask;
+
+        setup(0xffffu, 60);
+        setup_mask_part(0);
+        g_written = 0;
+        start_transport();
+        render(4000);
+
+        CHECK(peak_of(500, 3000) > 0.003f);
+        CHECK(bounded(0, g_written));
+        keep();
+
+        for (mask = 1; mask < 8u; mask++) {
+
+            setup(0xffffu, 60);
+            setup_mask_part(mask);
+            g_written = 0;
+            start_transport();
+            render(4000);
+
+            CHECK(peak_of(500, 3000) > 0.003f);
+            CHECK(difference_of(500, 3000) > 0.005f);
+            CHECK(bounded(0, g_written));
+        }
     }
 
     /* The plucked string: excited at the note, ringing, and dying away
@@ -1659,6 +1690,30 @@ static void setup_osc3_part(uint16_t mode) {
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_DETUNE),
                      EOS_PARAM_MAX / 2);
     module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_MODE), mode);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
+}
+
+/**
+ * @brief   All eight dispatch masks: each slot is common or special.
+ *
+ * A common slot is analog; special slot 1 is FM, slot 2 is noise and slot
+ * 3 is Karplus, so the eight masks also mix the three special models.
+ */
+static void setup_mask_part(uint8_t mask) {
+
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_TYPE),
+                     ((mask & 0x01u) != 0u) ? EOS_OSC_FM : EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_SHAPE), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_FM_DEPTH), 0);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_TYPE),
+                     ((mask & 0x02u) != 0u) ? EOS_OSC_NOISE : EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_SHAPE),
+                     EOS_PARAM_MAX / 2);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC2_LEVEL), EOS_PARAM_MAX);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_TYPE),
+                     ((mask & 0x04u) != 0u) ? EOS_OSC_KARPLUS : EOS_OSC_ANALOG);
+    module_set_param((uint16_t)((0u << 8) | EOS_P_OSC3_LEVEL), EOS_PARAM_MAX);
     module_set_param((uint16_t)((0u << 8) | EOS_P_AMP_ATTACK), 0);
 }
 

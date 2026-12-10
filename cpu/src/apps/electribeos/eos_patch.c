@@ -66,6 +66,7 @@ typedef struct {
     uint32_t crc;
     uint32_t remaining;
     int status;
+    bool bad;
 } t_reader;
 
 /*----- Static function prototypes -----------------------------------*/
@@ -226,19 +227,18 @@ void eos_patch_set(t_eos_part_patch *part, uint16_t param, int32_t value) {
 }
 
 /**
- * @brief   Check every stored field against the range the engine can use.
+ * @brief   Check every value that can reach the engine or name a slot.
  *
  * The CRC proves the bytes are intact, not that they make sense. A hand
  * edited or hostile file can carry a MIDI channel of 200 or a chain slot
  * that does not exist. This rejects it before the parser result can replace
- * a live pattern.
+ * a live pattern. Fields the parser can repair safely are clamped first.
  */
 bool eos_patch_validate(const t_eos_pattern *pattern) {
 
     static const uint8_t step_flags =
         EOS_STEP_ACTIVE | EOS_STEP_TIE | EOS_STEP_SLIDE | EOS_STEP_FILL |
         EOS_STEP_MUTED;
-    uint16_t part_mask;
     uint8_t i;
     uint8_t part;
     uint8_t step;
@@ -267,15 +267,6 @@ bool eos_patch_validate(const t_eos_pattern *pattern) {
         }
     }
 
-    part_mask = _part_mask();
-
-    for (i = 0; i < EOS_SCENE_COUNT; i++) {
-        if (((pattern->scene[i].mute & (uint16_t)~part_mask) != 0u) ||
-            ((pattern->scene[i].solo & (uint16_t)~part_mask) != 0u)) {
-            return false;
-        }
-    }
-
     for (part = 0; part < EOS_PART_COUNT; part++) {
 
         const t_eos_part_patch *patch = &pattern->part[part];
@@ -290,7 +281,8 @@ bool eos_patch_validate(const t_eos_pattern *pattern) {
         }
 
         for (step = 0; step < EOS_PART_PARAM_COUNT; step++) {
-            if (patch->p[step] > EOS_PARAM_MAX) {
+            if (patch->p[step] !=
+                eos_param_clamp(step, patch->p[step])) {
                 return false;
             }
         }
@@ -335,8 +327,12 @@ bool eos_patch_validate(const t_eos_pattern *pattern) {
             }
 
             for (lock = 0; lock < value->lock_count; lock++) {
-                if ((value->locks[lock].param >= EOS_PART_PARAM_COUNT) ||
-                    (value->locks[lock].value > EOS_PARAM_MAX)) {
+
+                uint8_t param = value->locks[lock].param;
+
+                if ((param >= EOS_PART_PARAM_COUNT) ||
+                    (value->locks[lock].value !=
+                     eos_param_clamp(param, value->locks[lock].value))) {
                     return false;
                 }
             }
@@ -532,6 +528,11 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
             break;
         }
 
+        if (reader.bad) {
+            eos_patch_defaults(pattern);
+            return EOS_PATCH_E_INVALID;
+        }
+
         if (reader.status != 0) {
             break;
         }
@@ -724,7 +725,7 @@ static void _write_section_header(t_writer *w, uint8_t tag, uint32_t length) {
 
 static void _write_meta(t_writer *w, const t_eos_pattern *pattern) {
 
-    uint32_t length = EOS_PATTERN_NAME_LEN + 8u;
+    uint32_t length = EOS_PATTERN_NAME_LEN + 10u;
 
     _write_section_header(w, EOS_TAG_META, length);
 
@@ -758,7 +759,7 @@ static void _write_parts(t_writer *w, const t_eos_pattern *pattern) {
     uint8_t s;
 
     uint32_t part_length = 8u + EOS_PART_NAME_LEN + (EOS_PART_PARAM_COUNT * 2) +
-                           (EOS_MOD_SLOT_COUNT * 3);
+                           (EOS_MOD_SLOT_COUNT * 4);
 
     _write_section_header(w, EOS_TAG_PARTS, part_length * EOS_PART_COUNT);
 
@@ -1008,7 +1009,8 @@ static void _read_patterns(t_reader *r, t_eos_pattern *pattern) {
             locks = _rd_u8(r);
 
             if (locks > EOS_STEP_LOCK_COUNT) {
-                locks = EOS_STEP_LOCK_COUNT;
+                r->bad = true;
+                return;
             }
 
             step->lock_count = locks;

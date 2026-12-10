@@ -94,10 +94,13 @@ bool knl_tasks_start(void) {
 
     size_t i;
 
+    DLOG("kernel tasks starting");
+
     g_user_events = xQueueCreate(KNL_USER_EVENT_QUEUE_LENGTH,
                                  sizeof(t_knl_user_event));
 
     if (g_user_events == NULL) {
+        DLOG("kernel start failed: user event queue");
         return false;
     }
 
@@ -105,6 +108,7 @@ bool knl_tasks_start(void) {
         g_fs_mutex = xSemaphoreCreateRecursiveMutex();
 
         if (g_fs_mutex == NULL) {
+            DLOG("kernel start failed: filesystem lock");
             return false;
         }
     }
@@ -115,9 +119,14 @@ bool knl_tasks_start(void) {
                                         g_tasks[i].stack_words, NULL,
                                         g_tasks[i].priority, NULL);
 
+        /* The name is in the log because the FreeRTOS assert names the
+         * line, not the task that could not be created. */
         if (result != pdPASS) {
+            DLOG("kernel start failed: task %s", g_tasks[i].name);
             return false;
         }
+
+        DLOG("task %s started", g_tasks[i].name);
     }
 
     return true;
