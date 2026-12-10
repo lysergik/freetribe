@@ -50,6 +50,7 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "dev_delay.h"
 #include "svc_dsp.h"
+#include "svc_dsp_boot.h"
 
 #include "knl_tasks.h"
 #include "bfin_ldr.h"
@@ -102,8 +103,7 @@ static volatile bool g_dsp_ready = false;
 
 static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
-static u8 g_boot_attempts;
-static u32 g_ready_started;
+static t_dsp_boot g_boot;
 
 typedef void (*t_module_param_value_callback)(u16 module_id,
                                               u16 param_index,
@@ -202,6 +202,7 @@ void svc_dsp_process(void)
 
 	case STATE_INIT:
 		dev_dsp_init();
+		dsp_boot_init(&g_boot);
 		state = STATE_ASSERT_RESET;
 		break;
 
@@ -225,14 +226,16 @@ void svc_dsp_process(void)
 		// Wait 1 ms after reset released.
 		if (dev_delay_us(&reset_delay)) {
 
-			g_boot_attempts++;
+			{
+				bool loaded = _dsp_boot();
 
-			if (!_dsp_boot()) {
-				state = STATE_ERROR;
-				break;
+				if (dsp_boot_loaded(&g_boot, loaded, _now_ms(),
+				                    DSP_READY_TIMEOUT_MS) ==
+				    DSP_BOOT_FAULT_LOAD) {
+					PANIC(PANIC_DSP_BOOT);
+				}
 			}
 
-			g_ready_started = _now_ms();
 			state = STATE_CHECK_READY;
 		}
 		break;
@@ -242,26 +245,26 @@ void svc_dsp_process(void)
 		state = STATE_WAIT_READY;
 		break;
 
-	case STATE_WAIT_READY:
+	case STATE_WAIT_READY: {
+
+		t_dsp_boot_action action;
 
 		/* The DSP announces itself on the boot SPI; the CPU has to
 		 * clock the reply in before the ready flag can change. */
 		_dsp_poll_rx();
 
-		if (g_dsp_ready) {
+		action = dsp_boot_poll(&g_boot, g_dsp_ready, _now_ms(),
+		                       DSP_BOOT_ATTEMPTS);
+
+		if (action == DSP_BOOT_READY) {
 			state = STATE_RUN;
-			break;
-		}
-
-		if ((u32)(_now_ms() - g_ready_started) > DSP_READY_TIMEOUT_MS) {
-
-			if (g_boot_attempts < DSP_BOOT_ATTEMPTS) {
-				state = STATE_ASSERT_RESET;
-			} else {
-				state = STATE_ERROR;
-			}
+		} else if (action == DSP_BOOT_RETRY) {
+			state = STATE_ASSERT_RESET;
+		} else if (action == DSP_BOOT_FAULT_READY) {
+			PANIC(PANIC_DSP_READY);
 		}
 		break;
+	}
 
 	case STATE_RUN:
 		_dsp_poll_rx();

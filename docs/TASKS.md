@@ -27,7 +27,7 @@ This board holds the work that is ready or in progress. The order comes from
 | M6.2 | `done` | Exercise all eight oscillator dispatch masks in the render suite | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `test/test_dsp.c`, `docs/STATUS.md` | Every mask renders sound, differs from the all-common mix and is bounded; the render suite passes |
 | M6.1 | `done` | Recover the oscillator control cost against the pre-M6 tree | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `electribeos.c`, `test/bench_dsp.c`, `ELECTRIBEOS.md`, `TODO.md`, `docs/STATUS.md` | Three runs at 32 voices on this tree and on `3f21556`; the five controls still have tests; the count is recorded or the docs say it cannot beat the old count |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
-| P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
+| P1.2 | `done` | DSP ready handshake and bounded retry | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `svc_dsp`, `svc_dsp_boot.*`, `ft_error.h`, `test/test_boot.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
@@ -89,6 +89,22 @@ This board holds the work that is ready or in progress. The order comes from
 - The masks put FM on slot 1, noise on slot 2 and Karplus on slot 3, so all
   eight switch cases run.
 - `make -C test dsp`: 211 checks, 0 failures.
+
+## P1.2 evidence
+
+- The boot policy is in `svc_dsp_boot.c`: a refused load returns a load
+  fault, and a ready window closes after `DSP_READY_TIMEOUT_MS`. Three
+  attempts are allowed.
+- `svc_dsp.c` panics with `PANIC_DSP_BOOT` when the loader refuses the image
+  and with `PANIC_DSP_READY` when the last window closes. The two faults are
+  now distinguishable in the panic output.
+- `test_boot.c` adds 28 host checks: init, refused load, one window, the
+  deadline, retries 1 to 3, a ready inside the window, a late poll with a
+  waiting reply, a wrapped tick counter and an idle poll.
+- `make -C test`: 1519 logic and 61 queue checks. `make -C test dsp`: 211
+  render checks. Sanitize, syntax and kernel syntax pass.
+- Not target-verified: no loader ran, no DSP sent `SYSTEM_READY` and no
+  serial or panel output was observed on a board.
 
 ## Claim template
 

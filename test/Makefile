@@ -11,6 +11,7 @@ CFLAGS ?= -std=c99 -O1 -g -Wall -Wextra -Werror \
           -I../common/apps/electribeos \
           -I../cpu/src/apps/electribeos \
           -I../cpu/src/kernel/device \
+          -I../cpu/src/kernel/service \
           -I../common
 
 SHARED_DIR := ../common/apps/electribeos
@@ -29,6 +30,8 @@ SOURCES := test_eos.c \
            test_record.c \
            test_step.c \
            test_proto.c \
+           test_boot.c \
+           ../cpu/src/kernel/service/svc_dsp_boot.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
            $(SHARED_DIR)/eos_live.c \
