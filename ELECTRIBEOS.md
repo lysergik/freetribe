@@ -335,9 +335,11 @@ switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
 Those rows come from `BENCH_OSC`, which the benchmark records. The
 common/special oscillator split, ported from the freebuff experiment, then
 took the host CPU time at 32 voices from a 148,845 ns/block median to
-139,372 ns/block over seven runs each, about 6.4% lower. That is host timing,
-not an instruction count; `icount` did not produce a usable count on this
-host, so the instruction figures above remain pre-split.
+139,372 ns/block over seven runs each, about 6.4% lower. That is host timing.
+The instruction count on the merged tree, one run of `BENCH_MARK=1
+BENCH_VOICES=N ./test/icount ./test/bench_pcs`, is 1,780,065 at 32 voices and
+973,037 at 14. The instruction figures above are pre-split and are kept as
+history.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up

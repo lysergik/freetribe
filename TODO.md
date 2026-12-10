@@ -642,12 +642,13 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   experiment is on the integration branch: analog, wavetable and phase
   distortion stay in an inlined `_osc_common`, while FM, noise and Karplus
   take `_osc_special`, selected by a cached `c_special` mask. The host suite
-  passes 1519 logic checks, 61 queue checks and 188 render checks, plus ASan,
+  passes 1491 logic checks, 61 queue checks and 188 render checks, plus ASan,
   UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
   same host, moved from a 148,845 ns/block median before the split to
-  139,372 ns/block after, about 6.4% lower. The instruction count was not
-  re-recorded: `icount` stopped after 800 instructions on this host, so the
-  1,763,457 figure above is pre-port. No target code ran.
+  139,372 ns/block after, about 6.4% lower. The instruction count on the
+  merged tree, one run of `BENCH_MARK=1 BENCH_VOICES=N ./test/icount
+  ./test/bench_pcs`, is 1,780,065 at 32 voices and 973,037 at 14. The figures
+  above are pre-port and are kept as history. No target code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only

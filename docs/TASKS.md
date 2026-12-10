@@ -23,7 +23,7 @@ This board holds the work that is ready or in progress. The order comes from
 | --- | --- | --- | --- | --- | --- | --- |
 | D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains |
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
-| D0.2 | `ready` | Reconcile the manual, control map and TODO with the new authorities | docs | — | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md` | No contradiction on scene count, voice budget, workspace names or status words |
+| D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
@@ -43,6 +43,21 @@ This board holds the work that is ready or in progress. The order comes from
 - This row is a completion record; the next task starts with a `claimed`
   row before the first edit.
 - Not target-verified: no WAV has been imported on a board.
+
+## D0.2 evidence
+
+- Scenes: `README.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`,
+  `docs/PRODUCT.md` and `docs/UI.md` all say 8; no 16-scene claim remains.
+- Voice budget: every document says 32 slots and about 14 in the current
+  budget; none describes 32 as a shipping capability.
+- Workspaces: `usermanual.md` and `ELECTRIBEOS-CONTROLS.md` now use
+  `PERFORM`, `SEQUENCE`, `SOUND` and `LIBRARY`. The old `PART`, `SEQ`,
+  `PATTERN` and `PERFORMANCE` layer names are gone. `SCENE`, `SYSTEM` and
+  `DIALOG` are named as overlays.
+- Status words: the manual's `BUILT` and `TARGET` tags are now `BUILT-HOST`
+  and `SPEC`; its legend links to `docs/README.md`. The old section 18.1
+  status table is replaced by a link to `docs/STATUS.md`.
+- The manual's chapter 17 headings now match the workspace names.
 
 ## Claim template
 
