@@ -30,7 +30,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `done` | Implement the UI frame contract | openhands | `ui/p2.1-frame-contract` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract |
-| P2.2 | `claimed` | PERFORM grid with live data | openhands | `ui/p2.2-perform-live` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live |
+| P2.2 | `done` | PERFORM grid with live data | openhands | `ui/p2.2-perform-live` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
 
@@ -130,10 +130,37 @@ This board holds the work that is ready or in progress. The order comes from
   screen-shell row) and `ELECTRIBEOS.md` (visual shell).
 - Not target-verified: no LCD or panel has drawn this frame. The rail uses
   the printed labels; per-page dynamic labels and the PERFORM last-knob
-  highlight wait for P2.4 and P2.2 because the control map and `docs/UI.md`
-  still disagree on the page order.
+  highlight wait for P2.4 because the control map and `docs/UI.md` still
+  disagree on the page order.
 - Not merged: this branch is stacked on the D0.2 branch and is ready for
   integration into `electribeos` after D0.2.
+
+## P2.2 evidence
+
+- Claim `d9b6a3f`; implementation `d1336f9`; this record follows on
+  `ui/p2.2-perform-live`.
+- PERFORM draws the workspace title `PERFORM  <part>` (and `  KEYBOARD` in
+  the keyboard layer), the 4 by 4 grid at 8 pixels per row and the inspector
+  row `KIC  LVL 82  CUT 640  PAN C` for the selected part. The playing dot is
+  drawn inside the cell and stays visible on the inverted selection.
+- The unsaved mark is a separate app flag, `g_unsaved`, not the publish flag
+  `g_dirty`. Pattern edits set it, workspace switches do not, a successful
+  save or load clears it, and a failed save leaves it set. The status row
+  appends ` *` when it is set.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1580 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- New checks cover the dirty mark and the clean case in the status line, the
+  8-pixel grid row, the inspector row, and the edit, layer-switch and
+  failed-save routes.
+- Docs updated: `docs/UI.md` (inspector row), `usermanual.md` (dirty mark
+  row), `docs/STATUS.md` (1580 and the UI wiring row) and `ELECTRIBEOS.md`
+  (PERFORM body and dirty mark).
+- Not target-verified: no LCD or panel has drawn the grid or the mark. The
+  keyboard layer title is drawn, but the keyboard body (octave and last note)
+  still needs its own state and is not part of this task.
+- Not merged: this branch is stacked on P2.1 and is ready for integration
+  after P2.1.
 
 ## Claim template
 
