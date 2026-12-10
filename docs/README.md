@@ -83,6 +83,8 @@ side effect of a feature branch.
 - `AGENTS.md` — the short operating rules for any agent or human.
 - `SKILLS.md` — repeatable recipes, not project status.
 - `suggestion.md` — moved to `docs/audits/2026-12-09-code-audit.md`.
+- `docs/audits/2026-12-09-branch-audit.md` — what to collect before deleting
+  the extra branches; reference patches live in `docs/audits/patches/`.
 
 ## Documentation rules
 
