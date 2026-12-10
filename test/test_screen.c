@@ -496,7 +496,14 @@ void run_screen(void) {
 
     /* The sample screen shows a real registry entry, not a fixed waveform. */
     {
+        int16_t pcm[256];
         uint32_t loaded_hash;
+        uint32_t wave_hash;
+        uint16_t i;
+
+        for (i = 0; i < 256u; i++) {
+            pcm[i] = (int16_t)(((i & 1u) != 0u) ? 20000 : -20000);
+        }
 
         g_screen.sample_valid = true;
         g_screen.sample_rate = 48000u;
@@ -505,10 +512,29 @@ void run_screen(void) {
         g_screen.sample_loop_end = 20000u;
         g_screen.sample_channels = 1u;
         g_screen.sample_root = 48u;
+        g_screen.sample_pcm = NULL;
+        g_screen.sample_editable = true;
+        g_screen.sample_start = 0u;
+        g_screen.sample_end = EOS_PARAM_MAX;
+        g_screen.sample_loop = 1u;
+        g_screen.sample_tune = 512u;
         _draw(EOS_SCREEN_SAMPLE);
         loaded_hash = _hash(&g_gfx);
 
+        g_screen.sample_pcm = pcm;
+        g_screen.sample_frames = 256u;
+        _draw(EOS_SCREEN_SAMPLE);
+        wave_hash = _hash(&g_gfx);
+        check(wave_hash != loaded_hash,
+              "sample PCM draws a waveform", __LINE__);
+
+        g_screen.sample_editable = false;
+        _draw(EOS_SCREEN_SAMPLE);
+        check(_hash(&g_gfx) != wave_hash,
+              "an unassigned sample asks for assignment", __LINE__);
+
         g_screen.sample_valid = false;
+        g_screen.sample_pcm = NULL;
         _draw(EOS_SCREEN_SAMPLE);
         check(_hash(&g_gfx) != loaded_hash,
               "a loaded sample changes the sample screen", __LINE__);

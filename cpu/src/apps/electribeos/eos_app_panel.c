@@ -197,6 +197,7 @@ static void _refresh_sample_info(void) {
         &eos_shared_cpu()->samples.entry[g_screen.slot];
 
     g_screen.sample_valid = entry->used != 0;
+    g_screen.sample_pcm = 0;
 
     if (g_screen.sample_valid) {
         g_screen.sample_frames = entry->frames;
@@ -205,7 +206,24 @@ static void _refresh_sample_info(void) {
         g_screen.sample_loop_end = entry->loop_end;
         g_screen.sample_channels = entry->channels;
         g_screen.sample_root = entry->root;
+        g_screen.sample_pcm =
+            (const int16_t *)(uintptr_t)(EOS_SAMPLE_ARENA_CPU_BASE +
+                                         entry->offset);
     }
+
+    g_screen.sample_editable =
+        (g_screen.slot == _part_sample_slot()) &&
+        (eos_patch_get(&g_pattern.part[g_ui.part], EOS_P_OSC1_TYPE) ==
+         EOS_OSC_SAMPLE);
+
+    g_screen.sample_start = eos_patch_get(&g_pattern.part[g_ui.part],
+                                          EOS_P_SAMPLE_START);
+    g_screen.sample_end = eos_patch_get(&g_pattern.part[g_ui.part],
+                                        EOS_P_SAMPLE_END);
+    g_screen.sample_loop = eos_patch_get(&g_pattern.part[g_ui.part],
+                                         EOS_P_SAMPLE_LOOP);
+    g_screen.sample_tune = eos_patch_get(&g_pattern.part[g_ui.part],
+                                         EOS_P_SAMPLE_TUNE);
 }
 
 static void _load_pattern(void) {
@@ -631,6 +649,17 @@ static void _button_callback(uint8_t index, bool state) {
 
             volatile t_eos_live_ring *live = &eos_shared_cpu()->live;
 
+            if (state && g_ui.shift) {
+                eos_patch_set(&g_pattern.part[g_ui.part],
+                              EOS_P_SAMPLE_SLOT, g_screen.slot);
+                eos_patch_set(&g_pattern.part[g_ui.part],
+                              EOS_P_OSC1_TYPE, EOS_OSC_SAMPLE);
+                g_screen.sample_editable = true;
+                _mark_unsaved();
+                eos_screen_toast(&g_screen, "SAMPLE ASSIGNED");
+                return;
+            }
+
             if (!state) {
                 if (g_sample_audition) {
                     eos_live_note_off(live, g_ui.part, g_sample_audition_note);
@@ -826,6 +855,25 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
 static void _knob_callback(uint8_t index, uint8_t value) {
 
     t_eos_panel_edit_result result;
+
+    /* The fifth knob edits the selected slot's root note, not the part. */
+    if ((g_screen.kind == EOS_SCREEN_SAMPLE) && (index == 4u)) {
+
+        uint8_t root = (uint8_t)(((uint16_t)value * 127u + 127u) / 255u);
+
+        if (eos_app_sample_set_root(g_screen.slot, root)) {
+            g_screen.sample_root = root;
+            eos_screen_overlay(&g_screen, "SAMPLE ROOT", root, 127u);
+        }
+        return;
+    }
+
+    /* Trim belongs to the part that plays this slot, not to a preview. */
+    if ((g_screen.kind == EOS_SCREEN_SAMPLE) && (index < 4u) &&
+        (!g_screen.sample_editable)) {
+        eos_screen_toast(&g_screen, "ASSIGN TO EDIT");
+        return;
+    }
 
     eos_panel_knob(&g_screen, &g_ui, &g_pattern, index, value, &result);
 

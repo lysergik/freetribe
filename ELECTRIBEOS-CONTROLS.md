@@ -229,6 +229,20 @@ the selected slot inverted.
 The sample detail keeps the selected slot. Hold `ENTER` there to audition the
 sample through the live ring; release it to stop. `EXIT` returns to the list.
 
+| Detail control | Action |
+| --- | --- |
+| Knob 1 | Sample start for the current part |
+| Knob 2 | Sample end for the current part |
+| Knob 3 | Loop mode for the current part |
+| Knob 4 | Sample tune for the current part |
+| Knob 5 | Root note of the selected sample |
+| `SHIFT` + `ENTER` | Assign the selected slot to the current part |
+
+The detail draws the real PCM from the sample arena and shows the start, end,
+loop, tune, channels, root and rate. A slot opened from the list is a preview
+until it is assigned; the trim knobs then ask for assignment instead of
+editing another part's sampler settings.
+
 ### SCENE overlay (mute scenes)
 
 `PART_MUTE` opens the overlay over the current workspace. Scenes are 8

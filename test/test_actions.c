@@ -94,6 +94,47 @@ void run_actions(void) {
           "the overlay shows the range", __LINE__);
     check(screen.focus == 4u, "the part knob focuses its cell", __LINE__);
 
+    /* The sample detail maps its first four knobs to the sample trim. */
+    eos_ui_init(&ui);
+    eos_patch_defaults(&pattern);
+    screen.kind = EOS_SCREEN_SAMPLE;
+    screen.slot = 3u;
+
+    eos_panel_knob(&screen, &ui, &pattern, 0, 255, &result);
+    check(result.handled, "sample start is handled", __LINE__);
+    check(result.param == EOS_P_SAMPLE_START,
+          "knob 1 edits sample start", __LINE__);
+    check(eos_patch_get(&pattern.part[0], EOS_P_SAMPLE_START) ==
+              EOS_PARAM_MAX,
+          "sample start reaches the top", __LINE__);
+    check(strcmp(screen.overlay_title, "SAMPLE START") == 0,
+          "sample start names the overlay", __LINE__);
+
+    eos_panel_knob(&screen, &ui, &pattern, 1, 255, &result);
+    check(result.param == EOS_P_SAMPLE_END,
+          "knob 2 edits sample end", __LINE__);
+    check(eos_patch_get(&pattern.part[0], EOS_P_SAMPLE_END) == EOS_PARAM_MAX,
+          "sample end reaches the top", __LINE__);
+
+    eos_panel_knob(&screen, &ui, &pattern, 2, 255, &result);
+    check(result.param == EOS_P_SAMPLE_LOOP,
+          "knob 3 edits sample loop", __LINE__);
+    check(eos_patch_get(&pattern.part[0], EOS_P_SAMPLE_LOOP) == 3u,
+          "sample loop selects the last mode", __LINE__);
+    check(strcmp(screen.overlay_title, "SAMPLE LOOP") == 0,
+          "sample loop names the overlay", __LINE__);
+
+    eos_panel_knob(&screen, &ui, &pattern, 3, 255, &result);
+    check(result.param == EOS_P_SAMPLE_TUNE,
+          "knob 4 edits sample tune", __LINE__);
+    check(eos_patch_get(&pattern.part[0], EOS_P_SAMPLE_TUNE) ==
+              EOS_PARAM_MAX,
+          "sample tune reaches the top", __LINE__);
+
+    eos_panel_knob(&screen, &ui, &pattern, 4, 255, &result);
+    check(!result.handled, "the root knob belongs to the app route",
+          __LINE__);
+
     /* The master edit key takes the knob before the part. */
     eos_ui_init(&ui);
     ui.master_edit = true;

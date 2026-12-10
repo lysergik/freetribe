@@ -43,7 +43,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P2.6 | `done` | Scene overlay: mute, solo, trim, scene select and fade while the transport runs | openhands | `electribeos` | `eos_ui`, `eos_panel_actions`, `electribeos.c`, tests | Pads mute, SHIFT + pad solos, LEVEL trims, bars select and the fade uses the trim | — | — |
 | P2.7 | `done` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
 | P2.8 | `done` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
-| P3.1 | `claimed` | Sample manager: list, detail, import, assign and audition; waveform edit, loop and root controls remain | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_app_panel.c`, `eos_app_sample.c`, `test_screen.c`, `test_panel.c`, `test_app_routes.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports the selected slot; SHIFT + ENTER assigns it; ENTER opens the detail and auditions while held | — | — |
+| P3.1 | `done` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
 
 ## P1.1 evidence
 
@@ -466,14 +466,18 @@ merge. No document conflict was left open; the merge needed none.
   `EOS_P_OSC1_TYPE` for the selected part, so the list can assign without a
   second screen. `ENTER` opens the detail and keeps the list's slot; `ENTER`
   there auditions while held.
-- `test_screen` pins the new list bitmap; `test_panel` covers the layer
-  mapping and follow-layer rule; `test_app_routes` drives the real callbacks
-  for open, page, select, import, assign and detail.
-- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1938 logic,
+- `test_screen` pins the new list bitmap and checks that real PCM changes the
+  detail; `test_panel` covers the layer mapping and follow-layer rule;
+  `test_app_routes` drives the real callbacks for open, page, select, import,
+  assign and detail, including the preview gate and SHIFT + ENTER assign;
+  `test_actions` covers the four sample trim knobs; `test_sample` covers the
+  registry root helper and its bounds.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1964 logic,
   64 queue and 217 render checks, all pass.
-- Remaining for P3.1: waveform drawing, start/end/loop and root/tune editing,
-  and a card-backed import on target. Host-only: no panel, LCD or sample
-  playback on target. The Phase 1 exit gate is still open.
+- The fifth knob's app route calls the tested registry helper; the route
+  itself is not host-tested because the shared block is a fixed target
+  address. Host-only: no panel, LCD or sample playback on target. The Phase 1
+  exit gate is still open.
 
 ## Claim template
 

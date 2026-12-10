@@ -94,6 +94,12 @@ typedef struct {
     uint32_t sample_loop_end;
     uint8_t sample_channels;
     uint8_t sample_root;
+    const int16_t *sample_pcm;
+    bool sample_editable;
+    uint16_t sample_start;
+    uint16_t sample_end;
+    uint16_t sample_loop;
+    uint16_t sample_tune;
     uint8_t song;
     uint8_t entry;
     uint8_t system_page;

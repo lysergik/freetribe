@@ -313,8 +313,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
          * against the rate this engine runs at. Dividing by the sample rate
          * alone would crawl at a few samples a second. */
         float step = (eos_dsp_note_hz(note, 0, 0) /
-                      eos_dsp_note_hz((entry->root != 0) ? entry->root : 60,
-                                      0, 0)) *
+                      eos_dsp_note_hz(entry->root, 0, 0)) *
                      ((float)entry->rate / sr) * (1.0f + tune);
 
         /* SAMPLE_END trims the tail; the play range is start..end. */

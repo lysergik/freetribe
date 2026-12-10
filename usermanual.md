@@ -1434,42 +1434,40 @@ on the list. The screen is in section 3.8.
 | Control | Action |
 | --- | --- |
 | Pads | Select a slot |
-| `LEFT` / `RIGHT` | Previous or next page of 8 |
-| `ENTER` | Open the waveform |
+| `LEFT` / `RIGHT` | Previous or next page of 16 |
+| `BAR_1` to `BAR_4` | Select page 1 to 4 |
+| `ENTER` | Open the sample detail |
+| `SHIFT` + `ENTER` | Assign the slot to the selected part |
 | `WRITE` | Import a WAV into this slot |
-| `SHIFT` + `WRITE` | Assign the slot to the selected part |
-| `PART_ERASE` | Delete the slot, then confirm |
-| `SHIFT` + `PART_ERASE` | Rename the sample |
 | `EXIT` | Back |
 
-A slot is empty, loaded or missing. The pad LED is red when the slot is used,
-blue when it is selected and blinking when the sample is missing. The list
-shows used and free memory as a bar and as MB. `R9`, `M11`.
+A slot is empty or loaded. The pad LED is red when the slot is used and blue
+when it is selected. The list shows 64 slots on four pages of 16. Delete,
+rename and a memory bar are not implemented yet. `R9`, `M11`.
 
 ### 13.2 The waveform
 
-`ENTER` opens the waveform. The whole sample is drawn once, with start, end
-and loop markers.
+`ENTER` opens the sample detail. The whole sample is drawn once as a min/max
+waveform. Start and end trim the playback range; loop selects the loop mode.
 
 | Knob | Parameter | Notes |
 | --- | --- | --- |
-| 1 | Start | Frame inside the sample |
-| 2 | End | Frame inside the sample |
+| 1 | Start | Part playback start, 0 to 1023 |
+| 2 | End | Part playback end, 0 to 1023 |
 | 3 | Loop | `OFF`, `FWD`, `PING`, `REV` |
-| 4 | Root note | The note that plays at 1x |
-| 5 | Tune | About 0.5x to 1.5x |
-| 6 | Assign | Part 1 to 16 |
+| 4 | Tune | Bipolar, centre is 1x |
+| 5 | Root note | The note that plays at 1x |
 
 | Control | Action |
 | --- | --- |
-| `BAR_1` to `BAR_4` | Zoom 1x, 4x, 16x, 64x |
-| `LEFT` / `RIGHT` | Move the view |
-| `ENTER` | Audition from the start marker |
-| `SHIFT` + `ENTER` | Actions: normalise, trim to loop, fade in, fade out |
+| `ENTER` | Audition the sample while held |
+| `SHIFT` + `ENTER` | Assign the selected slot to the current part |
 | `EXIT` | Back to the list |
 
-The markers snap to zero crossings when the zoom is 4x or more. A trim that
-would cut the loop start shows `LOOP OUTSIDE` and does not apply. `R9`, `M19`.
+A slot opened from the list is a preview. Its trim knobs ask for assignment
+instead of changing another part's sampler settings. The detail shows the
+sample channels, root and rate below the waveform. Zoom, marker snapping,
+normalise, trim and fades are not implemented yet. `R9`, `M19`.
 
 ### 13.3 Import
 
@@ -1927,16 +1925,12 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Control | Action |
 | --- | --- |
 | Pads | Select slot |
-| `LEFT` / `RIGHT` | Page of 8 |
-| `ENTER` | Open the waveform, or audition |
+| `LEFT` / `RIGHT` | Page of 16 |
+| `BAR_1` to `BAR_4` | Select page 1 to 4 |
+| `ENTER` | Open the sample detail |
+| `SHIFT` + `ENTER` | Assign the slot to the part |
 | `WRITE` | Import a WAV |
-| `SHIFT` + `WRITE` | Assign the slot to the part |
-| `PART_ERASE` | Delete, then confirm |
-| `SHIFT` + `PART_ERASE` | Rename the sample |
-| `BAR_1` to `BAR_4` | Zoom 1x, 4x, 16x, 64x |
-| `LEFT` / `RIGHT` | Move the waveform view |
-| Knobs 1 to 6 | Start, end, loop, root, tune, assign |
-| `SHIFT` + `ENTER` | Normalise, trim, fade in or fade out |
+| Knobs 1 to 5 | Start, end, loop, tune, root |
 | `EXIT` | Back |
 
 ### 17.6 SCENE overlay
@@ -1986,7 +1980,7 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Display live data wiring | `WIRED` |
 | Part editor | `WIRED` |
 | Note entry and record | `BUILT-HOST` |
-| Sample manager | `WIRED`; list, import, assign, detail and audition; waveform edit open |
+| Sample manager | `WIRED`; list, waveform, start/end/loop/tune/root edit, import, assign, detail and audition |
 | MIDI and USB | `SPEC` |
 | System menu | `SPEC` |
 | Songs and projects | `SPEC` |

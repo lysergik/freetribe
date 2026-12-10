@@ -84,6 +84,9 @@ void eos_app_sample_import(void);
 /** Import one sample slot's WAV from the card. */
 void eos_app_sample_import_slot(uint8_t slot);
 
+/** Set the root note of a registered sample slot. */
+bool eos_app_sample_set_root(uint8_t slot, uint8_t root);
+
 /** Import every sample the live pattern's sampler parts name. */
 void eos_app_sample_import_pattern(void);
 

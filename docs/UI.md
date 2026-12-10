@@ -15,7 +15,8 @@ those disagree about interaction, this document wins.
 The code can draw a shell. Ten screen kinds exist; the pattern browser,
 system, song, sample and boot screens use live state or explicit unknown
 values, and save, load, sample and tap results are on the panel. The sample
-list and detail have panel routes; waveform, loop and root editing remain.
+list and detail have panel routes, a real waveform and start/end/loop/tune/root
+editing.
 
 The target is not “more screens”. It is fewer workspaces, each with a strong
 visual, a persistent focus and a control rail that tells the player what the
@@ -357,20 +358,27 @@ current part, and `ENTER` opens the detail:
 
 ```
 SAMPLE 03 KICK
-RATE 48000 HZ
-FRAMES 48000
-LOOP 0-47999
-CH 1 ROOT 60
-ENTER AUD WRI IMP SH ASSIGN
++--------------------------+
+|  __/\___/\___/\___/\__   |
+|_/                      \_|
++--------------------------+
+START 0 END 1023
+LOOP Fwd TUNE 512
+CH 1 ROOT 60 48K
+K1-5 EDIT ENTER AUD
 ```
 
 The SOUND sampler page opens the same detail for the part's slot. `ENTER`
 in the detail auditions the sample while held; `EXIT` returns to the list or
-the sampler page.
+the sampler page. `SHIFT` + `ENTER` assigns the selected slot to the current
+part.
 
-The detail rows show rate, frames, loop points, channels and root. A missing
-file is `NO SAMPLE` with `WRITE TO IMPORT`; it is never a silent empty slot.
-Waveform drawing, loop and root editing are still open in P3.1.
+The waveform is the real PCM at the sample's arena offset. The rows show the
+part's start, end, loop mode and tune, plus the sample's channels, root and
+rate. Knobs 1 to 4 edit start, end, loop and tune; knob 5 edits the root note
+of the selected sample. A slot opened from the list is a preview until it is
+assigned, so its trim knobs do not silently edit another part. A missing file
+is `NO SAMPLE` with `WRITE TO IMPORT`; it is never a silent empty slot.
 
 The song view is a list of entries with the playing entry inverted. The
 pattern picker is the same pattern grid, used to choose an entry, not to load

@@ -97,6 +97,7 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
                        const t_eos_pattern *pattern,
                        const t_eos_screen_status *status);
+static void _draw_sample_wave(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_pattern *pattern, const t_eos_ui *ui,
                          const t_eos_screen_status *status);
@@ -1391,10 +1392,99 @@ static void _draw_samples(t_eos_gfx *gfx, const t_eos_screen *screen,
     _footer(gfx, "ENTER OPEN SH ASSIGN");
 }
 
+static void _draw_sample_wave(t_eos_gfx *gfx, const t_eos_screen *screen) {
+
+    uint32_t frames = screen->sample_frames;
+    uint8_t channels = screen->sample_channels;
+    int16_t x;
+
+    eos_gfx_box(gfx, 0, 14, EOS_GFX_WIDTH, 16, true);
+
+    if ((screen->sample_pcm == NULL) || (frames == 0u) ||
+        ((channels != 1u) && (channels != 2u))) {
+        eos_gfx_text(gfx, 3, 19, "NO WAVEFORM", 1);
+        return;
+    }
+
+    for (x = 1; x <= 126; x++) {
+
+        uint32_t base = (uint32_t)(((uint64_t)frames * (uint32_t)(x - 1)) /
+                                   126u);
+        uint32_t span = frames / 126u;
+        uint32_t stride;
+        uint32_t count;
+        uint32_t i;
+        int32_t low = 32767;
+        int32_t high = -32768;
+        int16_t y0;
+        int16_t y1;
+
+        if (span == 0u) {
+            span = 1u;
+        }
+
+        stride = span / 32u;
+        if (stride == 0u) {
+            stride = 1u;
+        }
+
+        count = span / stride;
+        if (count > 32u) {
+            count = 32u;
+        }
+        if (count == 0u) {
+            count = 1u;
+        }
+
+        for (i = 0; i < count; i++) {
+
+            uint32_t frame = base + (i * stride);
+            int32_t value;
+
+            if (frame >= frames) {
+                break;
+            }
+
+            value = screen->sample_pcm[frame * channels];
+
+            if (value < low) {
+                low = value;
+            }
+            if (value > high) {
+                high = value;
+            }
+        }
+
+        if (low > high) {
+            low = 0;
+            high = 0;
+        }
+
+        y0 = (int16_t)(21 - ((high * 6) / 32768));
+        y1 = (int16_t)(21 - ((low * 6) / 32768));
+
+        if (y0 < 15) {
+            y0 = 15;
+        }
+        if (y0 > 28) {
+            y0 = 28;
+        }
+        if (y1 < 15) {
+            y1 = 15;
+        }
+        if (y1 > 28) {
+            y1 = 28;
+        }
+
+        eos_gfx_line(gfx, x, y0, x, y1, true);
+    }
+}
+
 static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_pattern *pattern, const t_eos_ui *ui,
                          const t_eos_screen_status *status) {
 
+    const char *loop;
     char line[EOS_SCREEN_LINE];
     char name[8];
     uint8_t pos = 0;
@@ -1415,32 +1505,42 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
         return;
     }
 
-    pos = 0;
-    _append(line, &pos, "RATE ");
-    _append_u32(line, &pos, screen->sample_rate);
-    _append(line, &pos, " HZ");
-    eos_gfx_text(gfx, 1, 14, line, 1);
+    _draw_sample_wave(gfx, screen);
 
-    pos = 0;
-    _append(line, &pos, "FRAMES ");
-    _append_u32(line, &pos, screen->sample_frames);
-    eos_gfx_text(gfx, 1, 22, line, 1);
+    if (screen->sample_editable) {
 
-    pos = 0;
-    _append(line, &pos, "LOOP ");
-    _append_u32(line, &pos, screen->sample_loop_start);
-    _append(line, &pos, "-");
-    _append_u32(line, &pos, screen->sample_loop_end);
-    eos_gfx_text(gfx, 1, 30, line, 1);
+        pos = 0;
+        _append(line, &pos, "START ");
+        _append_num(line, &pos, screen->sample_start, 4);
+        _append(line, &pos, " END ");
+        _append_num(line, &pos, screen->sample_end, 4);
+        eos_gfx_text(gfx, 1, 32, line, 1);
+
+        loop = eos_param_value_name(EOS_P_SAMPLE_LOOP, screen->sample_loop);
+
+        pos = 0;
+        _append(line, &pos, "LOOP ");
+        _append(line, &pos, (loop != NULL) ? loop : "OFF");
+        _append(line, &pos, " TUNE ");
+        _append_num(line, &pos, screen->sample_tune, 4);
+        eos_gfx_text(gfx, 1, 40, line, 1);
+    } else {
+        eos_gfx_text(gfx, 1, 32, "SHIFT+ENTER ASSIGN", 1);
+        eos_gfx_text(gfx, 1, 40, "TO EDIT START END", 1);
+    }
 
     pos = 0;
     _append(line, &pos, "CH ");
     _append_num(line, &pos, screen->sample_channels, 1);
     _append(line, &pos, " ROOT ");
     _append_num(line, &pos, screen->sample_root, 3);
-    eos_gfx_text(gfx, 1, 38, line, 1);
+    _append(line, &pos, " ");
+    _append_u32(line, &pos, screen->sample_rate / 1000u);
+    _append(line, &pos, "K");
+    eos_gfx_text(gfx, 1, 48, line, 1);
 
-    _footer(gfx, "ENTER AUD WRI IMP SH ASSIGN");
+    _footer(gfx, screen->sample_editable ? "K1-5 EDIT ENTER AUD"
+                                         : "SH ASSIGN ENTER AUD");
 }
 
 static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,

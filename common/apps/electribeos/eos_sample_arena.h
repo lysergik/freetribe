@@ -57,6 +57,10 @@ uint32_t eos_sample_arena_alloc(const t_eos_sample_registry *registry,
 bool eos_sample_register(t_eos_sample_registry *registry, uint8_t slot,
                          const t_eos_sample_header *header, uint32_t offset);
 
+/** Change the root note of a registered slot and publish the registry. */
+bool eos_sample_set_root(t_eos_sample_registry *registry, uint8_t slot,
+                         uint8_t root);
+
 void eos_sample_unregister(t_eos_sample_registry *registry, uint8_t slot);
 
 /** Rebuild the playback bank from the registry, pointing into the arena. */

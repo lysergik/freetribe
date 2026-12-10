@@ -280,6 +280,23 @@ static void test_sample_arena(void) {
     check(eos_sample_register(&registry, 5, &header, 4), "register at offset 4",
           __LINE__);
 
+    /* Root is per sample; changing it republishes the registry. */
+    {
+        uint32_t seq = registry.seq;
+
+        check(eos_sample_set_root(&registry, 5, 48),
+              "a registered root changes", __LINE__);
+        check(registry.entry[5].root == 48, "the root is stored", __LINE__);
+        check(registry.seq == (seq + 1u), "the root change publishes",
+              __LINE__);
+        check(!eos_sample_set_root(&registry, 4, 60),
+              "an empty slot refuses a root", __LINE__);
+        check(!eos_sample_set_root(&registry, 5, 128),
+              "a root above MIDI range is refused", __LINE__);
+        check(!eos_sample_set_root(&registry, EOS_SAMPLE_REGISTRY_SLOTS, 60),
+              "a slot past the registry is refused", __LINE__);
+    }
+
     eos_sample_bank_init(&bank);
     check(eos_sample_bank_apply(&bank, &registry, arena) == 1,
           "one slot applied", __LINE__);

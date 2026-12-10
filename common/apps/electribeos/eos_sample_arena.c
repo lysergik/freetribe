@@ -190,6 +190,22 @@ bool eos_sample_register(t_eos_sample_registry *registry, uint8_t slot,
     return true;
 }
 
+bool eos_sample_set_root(t_eos_sample_registry *registry, uint8_t slot,
+                         uint8_t root) {
+
+    if ((registry == 0) || (slot >= EOS_SAMPLE_REGISTRY_SLOTS) ||
+        (registry->entry[slot].used == 0) || (root > 127u)) {
+        return false;
+    }
+
+    registry->entry[slot].root = root;
+
+    __asm__ volatile("" ::: "memory");
+    registry->seq++;
+
+    return true;
+}
+
 void eos_sample_unregister(t_eos_sample_registry *registry, uint8_t slot) {
 
     if ((registry == 0) || (slot >= EOS_SAMPLE_REGISTRY_SLOTS)) {

@@ -66,6 +66,12 @@ void eos_app_sample_import_slot(uint8_t slot) {
                         false);
 }
 
+bool eos_app_sample_set_root(uint8_t slot, uint8_t root) {
+
+    return eos_sample_set_root((t_eos_sample_registry *)&eos_shared_cpu()->samples,
+                               slot, root);
+}
+
 void eos_app_sample_import(void) {
 
     uint8_t slot = (uint8_t)(eos_patch_get(&g_pattern.part[g_ui.part],

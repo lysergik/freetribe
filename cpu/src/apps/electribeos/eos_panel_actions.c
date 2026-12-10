@@ -62,6 +62,30 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
         return;
     }
 
+    if (screen->kind == EOS_SCREEN_SAMPLE) {
+
+        static const uint16_t sample_params[4] = {
+            EOS_P_SAMPLE_START, EOS_P_SAMPLE_END, EOS_P_SAMPLE_LOOP,
+            EOS_P_SAMPLE_TUNE};
+
+        if (index >= 4u) {
+            return;
+        }
+
+        param = sample_params[index];
+        scaled = eos_param_knob_to_value(param, value);
+        eos_patch_set(&pattern->part[ui->part], param, scaled);
+        screen->focus = index;
+        eos_screen_overlay(screen, eos_param_name(param), scaled,
+                           EOS_PARAM_MAX);
+        out->handled = true;
+        out->dirty = true;
+        out->send = true;
+        out->param = param;
+        out->value = scaled;
+        return;
+    }
+
     if (screen->kind == EOS_SCREEN_STEP) {
 
         if (eos_panel_step_edit(screen, ui, pattern, index, value)) {

@@ -561,6 +561,39 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_ENTER, false);
     g_ui.shift = false;
 
+    /* A preview does not edit the current part's trim. */
+    check(g_knob_callback != NULL, "the app registers its knob callback",
+          __LINE__);
+    if (g_knob_callback != NULL) {
+        uint16_t start = eos_patch_get(&g_pattern.part[0],
+                                       EOS_P_SAMPLE_START);
+
+        g_knob_callback(0, 255);
+        check(eos_patch_get(&g_pattern.part[0], EOS_P_SAMPLE_START) == start,
+              "a preview knob does not edit the part", __LINE__);
+        check(strcmp(g_screen.toast_text, "ASSIGN TO EDIT") == 0,
+              "a preview asks for assignment", __LINE__);
+    }
+
+    /* SHIFT + ENTER in the detail assigns the selected slot. */
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(eos_patch_get(&g_pattern.part[0], EOS_P_SAMPLE_SLOT) == 32u,
+          "SHIFT + ENTER in the detail assigns the slot", __LINE__);
+    check(eos_patch_get(&g_pattern.part[0], EOS_P_OSC1_TYPE) ==
+              EOS_OSC_SAMPLE,
+          "SHIFT + ENTER in the detail selects the sample oscillator",
+          __LINE__);
+    g_button_callback(EOS_BTN_ENTER, false);
+    g_ui.shift = false;
+
+    if (g_knob_callback != NULL) {
+        g_knob_callback(0, 255);
+        check(eos_patch_get(&g_pattern.part[0], EOS_P_SAMPLE_START) ==
+                  EOS_PARAM_MAX,
+              "an assigned detail knob edits the part", __LINE__);
+    }
+
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);
 }
