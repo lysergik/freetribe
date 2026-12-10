@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "dsp_protocol_version.h"
+
 #define DSP_MSG_START 0xf0u
 #define DSP_MSG_MAX_PAYLOAD 0xffu
 

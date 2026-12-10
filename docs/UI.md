@@ -482,9 +482,8 @@ The UI is not done until all of these are true:
 These need a decision before the UI work is considered settled:
 
 - The input indices for `MAIN` and `INSERT` encoders.
-- Whether scenes are 8 or 16; this document uses 8 because the manual, the
-  control map and the scene model agree on 8, while one stale sentence says
-  16.
+- Scenes are **8**. This document, the manual, the control map and the scene
+  model agree, and no document says 16 any more (decision 0002).
 - Whether a chain belongs to a pattern, a song or the project. The target is
   the project, because loading a pattern must not replace the chain.
 - Whether the home grid shows 16 parts as 4 by 4 cells with a meter or a

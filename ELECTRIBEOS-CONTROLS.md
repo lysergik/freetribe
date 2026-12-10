@@ -10,6 +10,11 @@ control the hardware actually has (from the firmware's own input tables,
 workspace model and screen behaviour are in [`docs/UI.md`](docs/UI.md); the
 status ledger is [`docs/STATUS.md`](docs/STATUS.md).
 
+The workspace names are the ones in [`docs/UI.md`](docs/UI.md): `PERFORM`,
+`SEQUENCE`, `SOUND` and `LIBRARY`, with the `SCENE` and `SYSTEM` overlays.
+The sections below use those names. A screen button still selects a screen;
+`KEYBOARD` changes the pad mode without leaving `PERFORM`.
+
 Page 1 of the knobs follows the printed labels. Pages 2 to 6 are edit pages;
 the screen names the target and shows the value while the knob moves. A
 control that is not reachable without a menu is not a performance control.
@@ -38,7 +43,7 @@ confirmed on hardware.
 `OSC_EDIT 0x09`, `MOD_SPEED 0x0A`.
 
 They are one physical row of eleven knobs above the pads; their meaning
-never changes with the layer, only their target does. That is the whole
+never changes with the workspace, only their target does. That is the whole
 point: the row is the sound.
 
 `TRIGGER` steps the row through three pages, so every part parameter that
@@ -58,7 +63,7 @@ Transport and motion: `RECORD 0x00`, `STOP 0x01`, `PLAY 0x02`, `TAP 0x03`,
 Navigation: `LEFT 0x08`, `ENTER 0x09`, `SHIFT 0x0A`, `PART_PREV 0x0B`,
 `RIGHT 0x0C`, `EXIT 0x0D`, `WRITE 0x0E`, `PART_NEXT 0x0F`.
 
-Part and layer: `PART_MUTE 0x10`, `PART_ERASE 0x11`, `LPF 0x12`,
+Part and screen: `PART_MUTE 0x10`, `PART_ERASE 0x11`, `LPF 0x12`,
 `TRIGGER 0x13`, `HPF 0x14`, `SEQUENCER 0x15`, `BPF 0x16`,
 `KEYBOARD 0x17`, `CHORD 0x18`, `STEP_JUMP 0x19`, `MFX_SEND 0x1A`,
 `PATTERN_SET 0x1B`, `AMP_EG 0x20`, `IFX_ON 0x21`.
@@ -70,14 +75,15 @@ Bars: `BAR_0..BAR_3 0x1C..0x1F`, each with a red and a blue LED.
 16 pads, each with a red and a blue LED; 4 bar LEDs (red/blue); 4 RGB
 LEDs; a touch strip (`XY_PAD_EVENT`) and a touch scale.
 
-## Layers
+## Workspaces and overlays
 
-Exactly one layer is active. `SEQUENCER`, `KEYBOARD`, `CHORD`,
-`PATTERN_SET`, `MASTER_FX`, `IFX_ON` select a layer and light their LED;
-pressing the lit one again returns to PERFORMANCE. `SHIFT` never changes
-layer — it is the second function of the control under your finger.
+Exactly one workspace is active, with at most one overlay on top of it.
+`SEQUENCER`, `KEYBOARD`, `CHORD`, `PATTERN_SET`, `MASTER_FX` and `IFX_ON`
+open a workspace or a screen and light their LED; pressing the lit one again
+returns to `PERFORM`. `SHIFT` never changes workspace — it is the second
+function of the control under your finger.
 
-### PERFORMANCE (default)
+### PERFORM (default workspace)
 
 | Control | Action |
 | --- | --- |
@@ -90,7 +96,7 @@ layer — it is the second function of the control under your finger.
 | Encoder MAIN | Master volume |
 | Encoder INSERT | Insert FX type |
 | `PART_MUTE` + pad | Toggle that part's mute in the current scene |
-| `PART_MUTE` alone | Arm mute layer: pads show part mute state, blue = audible |
+| `PART_MUTE` alone | Arm the `SCENE` overlay: pads show part mute state, blue = audible |
 | `MASTER_FX`, `MFX_SEND` | Master FX type / send level |
 | `CHORD` | Latch played notes: a pad keeps sounding until pressed again |
 | `GATE_ARP` | Held pads retrigger on every beat while it is lit |
@@ -112,19 +118,19 @@ layer — it is the second function of the control under your finger.
 | `STEP_JUMP` | Jump to the next bar on the DSP's boundary |
 | Touch strip | X = mod depth, Y = mod speed of the selected part |
 
-### KEYBOARD
+### PERFORM with the pads as a keyboard
 
 | Control | Action |
 | --- | --- |
 | Pads | Play the selected part chromatically from C4, held until release |
 | `RECORD` + pad while playing | Write the nearest step with the pad note and velocity |
 | `PART_PREV`/`PART_NEXT` | Choose the part being played |
-| Knobs, encoders | Same targets as PERFORMANCE, so a sound can be shaped while playing |
+| Knobs, encoders | Same targets as `PERFORM`, so a sound can be shaped while playing |
 
 Notes are queued for the DSP on press and release rather than waiting for a
 step, so a pad sounds on the next audio frame.
 
-### SEQUENCER
+### SEQUENCE
 
 | Control | Action |
 | --- | --- |
@@ -133,7 +139,7 @@ step, so a pad sounds on the next audio frame.
 | `BAR_0..3` | Step page 1..4 (steps 1..64) |
 | `SHIFT` + `BAR_0..3` | Step pages 5..8 (steps 65..128) |
 | `SHIFT` + pad | Select part (pads stop being steps for that press) |
-| Knobs | Same eleven targets as PERFORMANCE, but recorded as parameter locks on the last touched step when `RECORD` is lit |
+| Knobs | Same eleven targets as `PERFORM`, but recorded as parameter locks on the last touched step when `RECORD` is lit |
 | `STEP_JUMP` | Jump to the next bar; the DSP applies it at the next step boundary |
 | `TAP` | Tap tempo: the average of the last four taps, two seconds apart at most, so 20..300 BPM; the red PLAY/TAP area keeps clicking at the new rate |
 | `LEFT`/`RIGHT` | Shift the visible page by one bar |
@@ -147,10 +153,10 @@ Two rows of bar LEDs show the page (red) and whether the page holds data
 fill. Pads set the note and audition it. `ENTER` or `EXIT` returns to the
 grid; the header shows the step's lock count.
 
-### PART (sound edit)
+### SOUND (part edit)
 
 Entered by holding `SHIFT` and turning any encoder, or by `ENTER` on a
-part. `EXIT` backs out to the previous screen; from PERFORMANCE it returns
+part. `EXIT` backs out to the previous screen; from `PERFORM` it returns
 there with the sound intact.
 
 | Control | Action |
@@ -181,7 +187,11 @@ the page: red bars one to four, blue bars five and six.
 Every part parameter is on exactly one page, which the host test suite
 asserts, so no sound needs a menu to reach.
 
-### PATTERN_SET
+### LIBRARY
+
+The `LIBRARY` workspace holds the pattern, song and sample views. This
+section is the pattern view; the song and sample views use the same pads,
+bars and `ENTER`/`EXIT`.
 
 | Control | Action |
 | --- | --- |
@@ -197,9 +207,10 @@ asserts, so no sound needs a menu to reach.
 | `SHIFT` + `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected part's sample slot |
 | `EXIT` | Back to the previous screen |
 
-### Mute scenes
+### SCENE overlay (mute scenes)
 
-Scenes are 8 pre-made gate masks per pattern (`t_eos_scene`).
+`PART_MUTE` opens the overlay over the current workspace. Scenes are 8
+pre-made gate masks per pattern (`t_eos_scene`).
 `BAR_0..3` selects scenes 1..4, `SHIFT` + bar selects 5..8; each scene
 stores mute, solo and per-part trim. Crossfading between scenes is a 40-byte control write, so
 mute edits never disturb the DSP's pattern buffer.
@@ -207,13 +218,14 @@ mute edits never disturb the DSP's pattern buffer.
 With `PART_MUTE` armed the pads edit the scene, so `ENTER` copies the
 current scene, `SHIFT` + `ENTER` pastes it onto the selected scene and
 `PART_ERASE` asks before it clears the scene back to every part audible at
-unity trim; `ENTER` clears and `EXIT` keeps it. Without the mute layer armed
-`ENTER` still copies the part, so the two clipboards never fight over the
-same key.
+unity trim; `ENTER` clears and `EXIT` keeps it. Without the `SCENE` overlay
+open, `ENTER` still copies the part, so the two clipboards never fight over the
+same key. `EXIT` returns to the workspace underneath.
 
 #### Naming a scene
 
-`SHIFT` + `PART_ERASE` with the mute layer armed opens the name editor. The
+`SHIFT` + `PART_ERASE` with the `SCENE` overlay open opens the name
+editor. The
 scene's name is emptied and the pads become a keyboard: three character
 pages of sixteen, picked with `BAR_0..2` (or `LEFT`/`RIGHT`) and shown on
 the bar LEDs. Page one is space and `A`..`O`, page two `P`..`Z` and `0`..`4`,
@@ -236,9 +248,9 @@ with a cursor while it is being typed.
 * The eleven knobs are the sound: six pages reach every parameter, the
   last knob is always the level, and one press of `AMP_EG` is the whole
   envelope section, so a part can be shaped without looking at the screen.
-* The pads are the only 16-wide surface, so they take the current layer's
-  16 things: notes, steps, patterns or parts. `SHIFT` disambiguates when
-  the layer is steps.
+* The pads are the only 16-wide surface, so they take the 16 things of the
+  current workspace: notes, steps, patterns or parts. `SHIFT` disambiguates
+  when the pads are steps.
 * 128 steps need eight pages, so pages live on four bar buttons times two
   shift states — one press, never a menu.
 * Everything that must happen *now* (mute, tempo, fill) is a control write

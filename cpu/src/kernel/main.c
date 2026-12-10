@@ -96,7 +96,7 @@ static void _startup_task(void *params)
 {
 	(void)params;
 
-	DLOG(__FUNCTION__);
+	DLOG("startup task running");
 	
 	// @TODO: wait for MCU to be ready
 	
@@ -111,7 +111,14 @@ static void _startup_task(void *params)
 	/* Panel, display and DSP each get their own FreeRTOS task. They used to
 	 * be written as tasks and never created, which left the whole firmware
 	 * running on one thread. */
-	configASSERT(knl_tasks_start());
+	if (!knl_tasks_start()) {
+		/* knl_tasks_start logged which queue, lock or task failed. The
+		 * trap below halts with that message and the register frame. */
+		DLOG("kernel service tasks did not start");
+		fatal_error_impl("kernel service task did not start");
+	}
+
+	DLOG("kernel service tasks running");
 
 	// svc_system_print("Starting user task...");
 
@@ -135,6 +142,11 @@ static void _create_startup_task(void)
 		STARTUP_TASK_STACK_WORDS, NULL,
 		STARTUP_TASK_PRIORITY, NULL
 	);
+
+	if (result != pdPASS) {
+		DLOG("startup task create failed");
+	}
+
 	configASSERT(result == pdPASS);
 }
 
@@ -148,6 +160,11 @@ static void _create_user_task(void)
 		USER_TASK_STACK_WORDS, NULL,
 		USER_TASK_PRIORITY, NULL
 	);
+
+	if (result != pdPASS) {
+		DLOG("user task create failed");
+	}
+
 	configASSERT(result == pdPASS);
 }
 

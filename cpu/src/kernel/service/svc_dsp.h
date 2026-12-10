@@ -45,6 +45,8 @@ extern "C" {
 
 #include "ft.h"
 
+#include "dev_dsp_boot.h"
+
 
 
 /*----- Macros -------------------------------------------------------*/
@@ -90,6 +92,14 @@ void svc_dsp_get_module_param(u16 module_id, u16 param_index);
 
 void svc_dsp_get_port_state(void);
 void svc_dsp_wait_ready(void);
+
+/**
+ * @brief   Why the DSP is not running, or DSP_FAULT_NONE.
+ *
+ * The fault is sticky until the DSP task starts again. The task traps on
+ * the same value, so the fatal screen carries the reason.
+ */
+t_dsp_fault svc_dsp_fault(void);
 
 void svc_dsp_get_profile(void);
 

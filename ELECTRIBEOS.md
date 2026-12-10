@@ -210,8 +210,23 @@ naming:
   wrapping after 49 days does not fire it. The guard is plain C, so the
   overrun, the limit boundary, two requests with one answer and the wrap are
   host checks.
+* **The boot has a deadline and a named fault.** `dev_dsp_boot` counts the
+  loader attempts (three), gives the DSP 500 ms after each load to send
+  `SYSTEM_READY`, and returns a retry while an attempt remains or a sticky
+  fault with its reason (`loader failed`, `no ready`). On a fault `svc_dsp`
+  logs the reason and calls the fatal screen, so a DSP that never started is
+  not reported as ready. A reset clears the ready flag and the stale receive
+  ring. The policy is plain C, so the loader failure, the retry, the timeout,
+  the limit boundary and the 49-day counter wrap are host checks.
+* **The ready message carries the protocol version.** `DSP_PROTOCOL_VERSION`
+  in `common/dsp_protocol_version.h` is the one number both images read; the
+  DSP puts it in `SYSTEM_READY` as two little-endian bytes, and so does its
+  answer to `SYSTEM_CHECK_READY`. The CPU compares it against its own build
+  and refuses a different number, or a message with no version, as a `version
+  mismatch` fault. The fault is final: the two images disagree, so reloading
+  the same bytes cannot help.
 
-Both fixes are parsed by `kernel_syntax` and have never run on hardware; the
+These paths are parsed by `kernel_syntax` and have never run on hardware; the
 register sequence in `per_emifa.c` is unchanged.
 
 ### Pattern format

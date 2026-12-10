@@ -507,7 +507,8 @@ panel yet.
 fills, inversions, bitmaps and 1x/2x text into the 1 KiB buffer.
 `eos_screen.c` owns one focus stack and draws the home, parameter, step,
 pattern, song, sample, system, boot and dialog screens from the live pattern
-and UI state. The panel paints the shell for PERFORM, PART, SEQ and PATTERN;
+and UI state. The panel paints the shell for PERFORM, SOUND, SEQUENCE and
+LIBRARY;
 the name and performance overlays show the same status row. Every screen has
 the fixed status row, a knob overlay and a dialog stack. Layer keys push
 their screen, `EXIT` pops the stack and moves the layer with it, and a scene
@@ -579,7 +580,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   run from C0 to G10 as the manual says; pads start at C4. `MFX_HOLD`
   copies the focused step's locks, matching the manual, since `ENTER` now
   opens the detail. The step detail is mapped to the sequencer layer, so
-  `EXIT` cannot drop the layer to PERFORMANCE while the detail stays
+  `EXIT` cannot drop the workspace to `PERFORM` while the detail stays
   visible. Nothing here has run on the panel.
 
 - [x] **M3 Screen framework.** The paint function has three screens
