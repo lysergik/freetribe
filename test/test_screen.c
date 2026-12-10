@@ -43,7 +43,7 @@ static t_eos_screen_status g_status;
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
     0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x1016db48u,
     0x68f4b04du, 0x121f0587u, 0x91582ac2u, 0x30d92483u,
-    0x697c93ebu};
+    0x697c93ebu, 0x9e65b90fu};
 
 static const uint32_t g_dialog_hash = 0x223391bfu;
 static const uint32_t g_toast_hash = 0x31c719b6u;

@@ -47,6 +47,8 @@
 #define EOS_SCREEN_BODY_LEN 32
 #define EOS_SCREEN_TOAST_LEN 24
 #define EOS_SCREEN_OVERLAY_LEN 16
+#define EOS_SCREEN_PATTERN_MAP_BYTES 32u
+#define EOS_SCREEN_SAMPLE_MAP_BYTES 8u
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -60,6 +62,7 @@ typedef enum {
     EOS_SCREEN_SYSTEM,
     EOS_SCREEN_BOOT,
     EOS_SCREEN_STEP,
+    EOS_SCREEN_SAMPLES,
     EOS_SCREEN_COUNT
 } eos_screen_kind;
 
@@ -82,6 +85,8 @@ typedef struct {
     uint8_t depth;
     uint8_t step;
     uint8_t slot;
+    uint8_t sample_map[EOS_SCREEN_SAMPLE_MAP_BYTES];
+    bool sample_map_valid;
     bool sample_valid;
     uint32_t sample_frames;
     uint32_t sample_rate;

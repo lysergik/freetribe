@@ -167,6 +167,22 @@ static void _scan_bank(void) {
     g_ui.bank_map_valid = g_bank_map_valid;
 }
 
+static void _refresh_sample_map(void) {
+
+    const volatile t_eos_sample_registry *registry =
+        &eos_shared_cpu()->samples;
+    uint8_t slot;
+
+    memset(g_screen.sample_map, 0, sizeof(g_screen.sample_map));
+    g_screen.sample_map_valid = true;
+
+    for (slot = 0; slot < EOS_SAMPLE_BANK_SLOTS; slot++) {
+        if (registry->entry[slot].used != 0) {
+            g_screen.sample_map[slot >> 3] |= (uint8_t)(1u << (slot & 7u));
+        }
+    }
+}
+
 static uint8_t _part_sample_slot(void) {
 
     uint16_t slot = eos_patch_get(&g_pattern.part[g_ui.part],
@@ -246,6 +262,25 @@ static void _paint_leds(uint16_t elapsed_ms) {
                    leds.pad_blue[pad]);
     }
 
+    /* The sample list shows occupancy on the pad LEDs, not the keyboard. */
+    if ((g_screen.kind == EOS_SCREEN_SAMPLES) && g_screen.sample_map_valid) {
+        uint8_t page = (uint8_t)(g_screen.slot / EOS_PAD_COUNT);
+
+        if (page > 3u) {
+            page = 3u;
+        }
+
+        for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
+            uint8_t slot = (uint8_t)((page * EOS_PAD_COUNT) + pad);
+            bool used = ((g_screen.sample_map[slot >> 3] >>
+                          (slot & 7u)) & 1u) != 0;
+
+            ft_set_led((t_led_index)(LED_PAD_0_RED + (pad * 2)), used);
+            ft_set_led((t_led_index)(LED_PAD_0_BLUE + (pad * 2)),
+                       slot == g_screen.slot);
+        }
+    }
+
     for (bar = 0; bar < EOS_BAR_COUNT; bar++) {
         ft_set_led((t_led_index)(LED_BAR_0_RED + bar), leds.bar_red[bar]);
     }
@@ -321,8 +356,10 @@ static void _paint_display(uint16_t elapsed_ms) {
         g_screen.slot = g_ui.browse_slot;
     }
     if (g_screen.kind == EOS_SCREEN_SAMPLE) {
-        g_screen.slot = _part_sample_slot();
         _refresh_sample_info();
+    } else if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+        g_screen.slot = eos_ui_sample_slot_of(&g_ui);
+        _refresh_sample_map();
     } else {
         g_screen.slot = g_ui.browse_slot;
     }
@@ -452,6 +489,45 @@ static void _button_callback(uint8_t index, bool state) {
 
     switch (index) {
 
+    case EOS_BTN_KEYBOARD:
+
+        /* SHIFT + KEYBOARD opens the sample list from any workspace. */
+        if (state && g_ui.shift) {
+            g_ui.layer = EOS_LAYER_PART;
+            g_screen.slot = eos_ui_sample_slot_of(&g_ui);
+            eos_screen_open(&g_screen, EOS_SCREEN_SAMPLES);
+            return;
+        }
+        break;
+
+    case EOS_BTN_LEFT:
+    case EOS_BTN_RIGHT:
+
+        if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+            if (state) {
+                uint8_t step = (index == EOS_BTN_RIGHT) ? 1u : 3u;
+
+                g_ui.sample_page = (uint8_t)((g_ui.sample_page + step) & 0x03u);
+                g_screen.slot = eos_ui_sample_slot_of(&g_ui);
+            }
+            return;
+        }
+        break;
+
+    case EOS_BTN_BAR_0:
+    case EOS_BTN_BAR_1:
+    case EOS_BTN_BAR_2:
+    case EOS_BTN_BAR_3:
+
+        if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+            if (state) {
+                g_ui.sample_page = (uint8_t)(index - EOS_BTN_BAR_0);
+                g_screen.slot = eos_ui_sample_slot_of(&g_ui);
+            }
+            return;
+        }
+        break;
+
     case EOS_BTN_PLAY:
         if (state) {
             g_playing = true;
@@ -502,6 +578,12 @@ static void _button_callback(uint8_t index, bool state) {
         int result;
 
         if (!state) {
+            return;
+        }
+
+        /* In the sample list WRITE imports the selected slot. */
+        if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+            eos_app_sample_import_slot(eos_ui_sample_slot_of(&g_ui));
             return;
         }
 
@@ -559,6 +641,26 @@ static void _button_callback(uint8_t index, bool state) {
                 g_sample_audition = eos_live_note_on(live, g_ui.part,
                                                      g_sample_audition_note,
                                                      100);
+            }
+            return;
+        }
+
+        /* ENTER opens the selected slot; SHIFT + ENTER assigns it to the part. */
+        if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+            if (state) {
+                uint8_t slot = eos_ui_sample_slot_of(&g_ui);
+
+                if (g_ui.shift) {
+                    eos_patch_set(&g_pattern.part[g_ui.part],
+                                  EOS_P_SAMPLE_SLOT, slot);
+                    eos_patch_set(&g_pattern.part[g_ui.part],
+                                  EOS_P_OSC1_TYPE, EOS_OSC_SAMPLE);
+                    _mark_unsaved();
+                    eos_screen_toast(&g_screen, "SAMPLE ASSIGNED");
+                } else {
+                    g_screen.slot = slot;
+                    eos_screen_open(&g_screen, EOS_SCREEN_SAMPLE);
+                }
             }
             return;
         }
@@ -638,6 +740,15 @@ static void _record_result(uint8_t step) {
 }
 
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
+
+    /* In the sample list the pads select a slot, they do not play. */
+    if (g_screen.kind == EOS_SCREEN_SAMPLES) {
+        if (state) {
+            g_ui.sample_slot = (uint8_t)(pad & 0x0fu);
+            g_screen.slot = eos_ui_sample_slot_of(&g_ui);
+        }
+        return;
+    }
 
     /* In the step detail the pads set the note and audition it. */
     if (g_screen.kind == EOS_SCREEN_STEP) {

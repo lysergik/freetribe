@@ -66,10 +66,17 @@ void run_panel(void) {
           "the browser maps to the pattern layer", __LINE__);
     check(eos_panel_layer_for_kind(EOS_SCREEN_SAMPLE) == EOS_LAYER_PART,
           "the sample detail maps to the part layer", __LINE__);
+    check(eos_panel_layer_for_kind(EOS_SCREEN_SAMPLES) == EOS_LAYER_PART,
+          "the sample list maps to the part layer", __LINE__);
 
-    /* The sample detail sits over the part layer and is not replaced by it. */
-    eos_screen_open(&screen, EOS_SCREEN_SAMPLE);
+    /* The sample list and detail sit over the part layer. */
+    eos_screen_open(&screen, EOS_SCREEN_SAMPLES);
     ui.layer = EOS_LAYER_PART;
+    eos_panel_follow_layer(&screen, ui.layer);
+    check(screen.kind == EOS_SCREEN_SAMPLES,
+          "the part layer leaves the sample list open", __LINE__);
+
+    eos_screen_open(&screen, EOS_SCREEN_SAMPLE);
     eos_panel_follow_layer(&screen, ui.layer);
     check(screen.kind == EOS_SCREEN_SAMPLE,
           "the part layer leaves the sample detail open", __LINE__);

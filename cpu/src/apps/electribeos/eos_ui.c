@@ -168,6 +168,27 @@ uint8_t eos_ui_slot_of(const t_eos_ui *ui) {
 }
 
 /**
+ * @brief   Sample slot under the sample list: 4 pages of 16 pads.
+ */
+uint8_t eos_ui_sample_slot_of(const t_eos_ui *ui) {
+
+    uint32_t slot;
+
+    if (ui == 0) {
+        return 0;
+    }
+
+    slot = ((uint32_t)(ui->sample_page & 0x03u) * EOS_PAD_COUNT) +
+           (ui->sample_slot & 0x0fu);
+
+    if (slot >= EOS_SAMPLE_REGISTRY_SLOTS) {
+        slot = EOS_SAMPLE_REGISTRY_SLOTS - 1u;
+    }
+
+    return (uint8_t)slot;
+}
+
+/**
  * @brief   Chromatic note for a pad: C4 upwards, sixteen pads to a page.
  */
 uint8_t eos_ui_note_of(uint8_t pad) {

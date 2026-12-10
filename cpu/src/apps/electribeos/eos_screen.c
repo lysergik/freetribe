@@ -69,6 +69,7 @@ static void _copy_text(char *dst, uint8_t cap, const char *src);
 static void _append(char *line, uint8_t *pos, const char *text);
 static void _append_num(char *line, uint8_t *pos, uint16_t value,
                         uint8_t digits);
+static void _append_u32(char *line, uint8_t *pos, uint32_t value);
 static void _append_plain(char *line, uint8_t *pos, uint16_t value);
 static void _part_name(const t_eos_pattern *pattern, uint8_t part, char *out,
                        uint8_t cap);
@@ -99,6 +100,8 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_pattern *pattern, const t_eos_ui *ui,
                          const t_eos_screen_status *status);
+static void _draw_samples(t_eos_gfx *gfx, const t_eos_screen *screen,
+                          const t_eos_pattern *pattern, const t_eos_ui *ui);
 static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_screen_status *status);
 static void _draw_knob_rail(t_eos_gfx *gfx, const t_eos_screen *screen);
@@ -388,6 +391,10 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
         _draw_sample(gfx, screen, pattern, ui, status);
         break;
 
+    case EOS_SCREEN_SAMPLES:
+        _draw_samples(gfx, screen, pattern, ui);
+        break;
+
     case EOS_SCREEN_SYSTEM:
         _draw_system(gfx, screen, status);
         break;
@@ -459,11 +466,11 @@ static void _append(char *line, uint8_t *pos, const char *text) {
 static void _append_num(char *line, uint8_t *pos, uint16_t value,
                         uint8_t digits) {
 
-    char buf[5];
+    char buf[6];
     uint8_t i;
 
-    if (digits > 4u) {
-        digits = 4u;
+    if (digits > 5u) {
+        digits = 5u;
     }
 
     for (i = 0; i < digits; i++) {
@@ -473,6 +480,25 @@ static void _append_num(char *line, uint8_t *pos, uint16_t value,
 
     buf[digits] = '\0';
     _append(line, pos, buf);
+}
+
+static void _append_u32(char *line, uint8_t *pos, uint32_t value) {
+
+    char buf[11];
+    uint8_t i = 0;
+
+    do {
+        buf[i++] = (char)('0' + (value % 10u));
+        value /= 10u;
+    } while ((value > 0u) && (i < 10u));
+
+    while (i > 0u) {
+        i--;
+        line[*pos] = buf[i];
+        (*pos)++;
+    }
+
+    line[*pos] = '\0';
 }
 
 static void _append_plain(char *line, uint8_t *pos, uint16_t value) {
@@ -1306,6 +1332,65 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
     _footer(gfx, "ENTER ADD KNOB ED ERASE DEL");
 }
 
+static void _draw_samples(t_eos_gfx *gfx, const t_eos_screen *screen,
+                          const t_eos_pattern *pattern, const t_eos_ui *ui) {
+
+    char line[EOS_SCREEN_LINE];
+    uint8_t pos = 0;
+    uint8_t page = (uint8_t)(screen->slot / EOS_PAD_COUNT);
+    uint8_t i;
+
+    if (page > 3u) {
+        page = 3u;
+    }
+
+    _append(line, &pos, "LIBRARY SAMPLES ");
+    _append_num(line, &pos, (uint16_t)(page + 1u), 1);
+    _append(line, &pos, "/4");
+    _header(gfx, line);
+
+    for (i = 0; i < EOS_PAD_COUNT; i++) {
+
+        uint8_t col = (uint8_t)(i % 4u);
+        uint8_t row = (uint8_t)(i / 4u);
+        int16_t x = (int16_t)(col * 32);
+        int16_t y = (int16_t)(12 + (row * 10));
+        uint8_t slot = (uint8_t)((page * EOS_PAD_COUNT) + i);
+        bool used = screen->sample_map_valid &&
+                    ((screen->sample_map[slot >> 3] >> (slot & 7u)) & 1u);
+        bool selected = (slot == screen->slot);
+        char mark[5];
+        uint8_t mark_pos = 0;
+
+        if (selected) {
+            eos_gfx_fill(gfx, x, y, 31, 9, true);
+        } else {
+            eos_gfx_box(gfx, x, y, 31, 9, true);
+        }
+
+        _append_num(mark, &mark_pos, (uint16_t)(slot + 1u), 2);
+        mark[mark_pos++] = used ? '*' : '.';
+        mark[mark_pos] = '\0';
+
+        if (selected) {
+            eos_gfx_text_inv(gfx, (int16_t)(x + 2), (int16_t)(y + 1), mark, 1);
+        } else {
+            eos_gfx_text(gfx, (int16_t)(x + 2), (int16_t)(y + 1), mark, 1);
+        }
+    }
+
+    pos = 0;
+    _append(line, &pos, "PART ");
+    _append_num(line, &pos, (uint16_t)(ui->part + 1u), 2);
+    _append(line, &pos, " SMP ");
+    _append_num(line, &pos, pattern->part[ui->part].p[EOS_P_SAMPLE_SLOT], 2);
+    _append(line, &pos, " SEL ");
+    _append_num(line, &pos, (uint16_t)(screen->slot + 1u), 2);
+    eos_gfx_text(gfx, 1, 46, line, 1);
+
+    _footer(gfx, "ENTER OPEN SH ASSIGN");
+}
+
 static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_pattern *pattern, const t_eos_ui *ui,
                          const t_eos_screen_status *status) {
@@ -1332,20 +1417,20 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
 
     pos = 0;
     _append(line, &pos, "RATE ");
-    _append_num(line, &pos, (uint16_t)screen->sample_rate, 5);
+    _append_u32(line, &pos, screen->sample_rate);
     _append(line, &pos, " HZ");
     eos_gfx_text(gfx, 1, 14, line, 1);
 
     pos = 0;
     _append(line, &pos, "FRAMES ");
-    _append_num(line, &pos, (uint16_t)screen->sample_frames, 5);
+    _append_u32(line, &pos, screen->sample_frames);
     eos_gfx_text(gfx, 1, 22, line, 1);
 
     pos = 0;
     _append(line, &pos, "LOOP ");
-    _append_num(line, &pos, (uint16_t)screen->sample_loop_start, 5);
+    _append_u32(line, &pos, screen->sample_loop_start);
     _append(line, &pos, "-");
-    _append_num(line, &pos, (uint16_t)screen->sample_loop_end, 5);
+    _append_u32(line, &pos, screen->sample_loop_end);
     eos_gfx_text(gfx, 1, 30, line, 1);
 
     pos = 0;

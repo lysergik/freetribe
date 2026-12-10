@@ -1982,11 +1982,11 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Sample arena, bank and WAV import model | `BUILT-HOST` |
 | Sample import route, one hidden path | `WIRED` |
 | Panel state machine | `BUILT-HOST` |
-| Display shell and nine screen kinds | `BUILT-HOST` |
+| Display shell and ten screen kinds | `BUILT-HOST` |
 | Display live data wiring | `WIRED` |
 | Part editor | `WIRED` |
 | Note entry and record | `BUILT-HOST` |
-| Sample manager | `SPEC` |
+| Sample manager | `WIRED`; list, import, assign, detail and audition; waveform edit open |
 | MIDI and USB | `SPEC` |
 | System menu | `SPEC` |
 | Songs and projects | `SPEC` |

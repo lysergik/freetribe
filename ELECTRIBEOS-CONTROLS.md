@@ -210,6 +210,25 @@ bars and `ENTER`/`EXIT`.
 | `SHIFT` + `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected part's sample slot |
 | `EXIT` | Back to the previous screen |
 
+### LIBRARY (samples)
+
+`SHIFT` + `KEYBOARD` opens the sample list on the part layer. The list shows
+four pages of sixteen slots, occupancy from the shared sample registry, and
+the selected slot inverted.
+
+| Control | Action |
+| --- | --- |
+| Pads | Select slot 1..16 of the current page; the pad lights show occupancy |
+| `BAR_0..3` | Select sample page 1..4 |
+| `LEFT`/`RIGHT` | Step back or forward one sample page |
+| `ENTER` | Open the selected slot's sample detail |
+| `SHIFT` + `ENTER` | Assign the selected slot to the current part and select the sample oscillator |
+| `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected slot |
+| `EXIT` | Back to the previous screen |
+
+The sample detail keeps the selected slot. Hold `ENTER` there to audition the
+sample through the live ring; release it to stop. `EXIT` returns to the list.
+
 ### SCENE overlay (mute scenes)
 
 `PART_MUTE` opens the overlay over the current workspace. Scenes are 8

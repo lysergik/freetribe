@@ -60,13 +60,19 @@ static uint8_t g_sample_missing;
 
 /*----- Extern function implementations ------------------------------*/
 
+void eos_app_sample_import_slot(uint8_t slot) {
+
+    _import_sample_slot((uint8_t)(slot & (EOS_SAMPLE_BANK_SLOTS - 1u)),
+                        false);
+}
+
 void eos_app_sample_import(void) {
 
     uint8_t slot = (uint8_t)(eos_patch_get(&g_pattern.part[g_ui.part],
                                            EOS_P_SAMPLE_SLOT) &
                              (EOS_SAMPLE_BANK_SLOTS - 1u));
 
-    _import_sample_slot(slot, false);
+    eos_app_sample_import_slot(slot);
 }
 
 void eos_app_sample_import_pattern(void) {

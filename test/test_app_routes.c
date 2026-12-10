@@ -511,6 +511,56 @@ void run_app_routes(void) {
           "the detail shows the part's sample slot", __LINE__);
     g_button_callback(EOS_BTN_ENTER, false);
 
+    /* SHIFT + KEYBOARD opens the sample list; bars page, pads select. */
+    check(g_trigger_callback != NULL,
+          "the app registered a trigger callback", __LINE__);
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    g_ui.shift = true;
+    g_ui.layer = EOS_LAYER_PERFORM;
+    g_ui.sample_slot = 5;
+    g_button_callback(EOS_BTN_KEYBOARD, true);
+    check(g_screen.kind == EOS_SCREEN_SAMPLES,
+          "SHIFT + KEYBOARD opens the sample list", __LINE__);
+    check(g_ui.layer == EOS_LAYER_PART,
+          "the sample list sits on the part layer", __LINE__);
+    g_ui.shift = false;
+
+    g_button_callback(EOS_BTN_BAR_2, true);
+    check(g_screen.slot == 37u, "bar 3 selects sample page 3", __LINE__);
+
+    if (g_trigger_callback != NULL) {
+        g_trigger_callback(0, 100, true);
+    }
+    check(g_screen.slot == 32u, "pad 1 selects the page's first slot",
+          __LINE__);
+
+    /* WRITE in the list imports the selected slot through the mount gate. */
+    g_mount_status = EOS_STORAGE_MOUNT_FAILED;
+    g_button_callback(EOS_BTN_WRITE, true);
+    CHECK_DIALOG(g_screen, "CARD ERROR", "CHECK THE CARD");
+
+    /* SHIFT + ENTER assigns the slot to the part without leaving the list. */
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(g_screen.kind == EOS_SCREEN_SAMPLES,
+          "SHIFT + ENTER keeps the sample list open", __LINE__);
+    check(eos_patch_get(&g_pattern.part[0], EOS_P_SAMPLE_SLOT) == 32u,
+          "SHIFT + ENTER assigns the selected sample slot", __LINE__);
+    check(eos_patch_get(&g_pattern.part[0], EOS_P_OSC1_TYPE) ==
+              EOS_OSC_SAMPLE,
+          "SHIFT + ENTER selects the sample oscillator", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, false);
+    g_ui.shift = false;
+
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(g_screen.kind == EOS_SCREEN_SAMPLE,
+          "ENTER in the sample list opens the detail", __LINE__);
+    check(g_screen.slot == 32u, "the detail keeps the selected slot",
+          __LINE__);
+    g_button_callback(EOS_BTN_ENTER, false);
+    g_ui.shift = false;
+
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);
 }

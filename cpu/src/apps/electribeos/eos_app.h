@@ -81,6 +81,9 @@ void eos_app_panel_paint(uint32_t now_half_ms);
 /** Import the selected part's WAV into its sample slot. */
 void eos_app_sample_import(void);
 
+/** Import one sample slot's WAV from the card. */
+void eos_app_sample_import_slot(uint8_t slot);
+
 /** Import every sample the live pattern's sampler parts name. */
 void eos_app_sample_import_pattern(void);
 

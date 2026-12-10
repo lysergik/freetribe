@@ -12,10 +12,10 @@ those disagree about interaction, this document wins.
 
 ## The problem with the current interface
 
-The code can draw a shell. Nine screen kinds exist; the pattern browser,
+The code can draw a shell. Ten screen kinds exist; the pattern browser,
 system, song, sample and boot screens use live state or explicit unknown
 values, and save, load, sample and tap results are on the panel. The sample
-screen has no panel route yet.
+list and detail have panel routes; waveform, loop and root editing remain.
 
 The target is not “more screens”. It is fewer workspaces, each with a strong
 visual, a persistent focus and a control rail that tells the player what the
@@ -339,27 +339,38 @@ mirror the screen: red occupied, blue selected, both current, off empty.
 slot that cannot be read reports `NO FILE` or the mount reason and keeps the
 live pattern. A save rescans the card so the new occupancy appears at once.
 
-The sample view is a waveform, not a list of numbers:
+The sample list is four pages of sixteen slots:
 
 ```
-S1 P01 120 PLAY B1
-LIBRARY SAMPLE 03 KICK
-+----------------------------+
-|  __/\___/\___/\___/\___    |
-|_/                        \_|
-| ^START   ^LOOP   ^END      |
-+----------------------------+
-48k MONO 1.0s 96KB  LOOP FWD
-LV PA PI RS EG MD AT IF DE OS MS
-PAD SLOT  WRITE IMPORT  ENTER AUD
+LIBRARY SAMPLES 1/4
+01* 02. 03* 04.
+05. 06. 07. 08.
+09. 10. 11. 12.
+13. 14. 15. 16.
+PART 01 SMP 05 SEL 03
+ENTER OPEN SH ASSIGN
 ```
 
-The SOUND sampler page opens this detail with `ENTER`. `ENTER` in the detail
-auditions the sample while held; `EXIT` returns to the sampler page.
+`*` is occupied and `.` is empty. Pads select a slot, bars and arrows page,
+`WRITE` imports the selected slot, `SHIFT` + `ENTER` assigns it to the
+current part, and `ENTER` opens the detail:
 
-The waveform shows start, loop and end markers. The detail rows show rate,
-channels, length, memory and loop mode. A missing file is `MISSING` in the
-list and a dialog on open; it is never a silent empty slot.
+```
+SAMPLE 03 KICK
+RATE 48000 HZ
+FRAMES 48000
+LOOP 0-47999
+CH 1 ROOT 60
+ENTER AUD WRI IMP SH ASSIGN
+```
+
+The SOUND sampler page opens the same detail for the part's slot. `ENTER`
+in the detail auditions the sample while held; `EXIT` returns to the list or
+the sampler page.
+
+The detail rows show rate, frames, loop points, channels and root. A missing
+file is `NO SAMPLE` with `WRITE TO IMPORT`; it is never a silent empty slot.
+Waveform drawing, loop and root editing are still open in P3.1.
 
 The song view is a list of entries with the playing entry inverted. The
 pattern picker is the same pattern grid, used to choose an entry, not to load
@@ -465,10 +476,12 @@ diagnostics, not for the player.
 ### Sample import and assign
 
 1. `SHIFT` + `KEYBOARD` opens `LIBRARY/SAMPLES`.
-2. Select a slot; `WRITE` opens the file browser.
-3. The waveform preview shows start, loop and end.
-4. `ENTER` imports; a failed import leaves the old sample and shows why.
-5. Assign the slot to a part; the part's oscillator page shows `SAMPLE`.
+2. Select a slot with a pad; bars or arrows page.
+3. `WRITE` imports `/EOS/SMP_nnn.wav`; a failed import leaves the old
+   sample and shows why.
+4. `ENTER` opens the detail; hold `ENTER` there to audition it.
+5. `EXIT` returns to the list; `SHIFT` + `ENTER` assigns the slot to the
+   current part and selects the sample oscillator.
 
 ## Acceptance criteria
 

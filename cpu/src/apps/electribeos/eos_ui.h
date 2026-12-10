@@ -114,6 +114,8 @@ typedef struct {
     uint8_t browse_slot;  ///< 0..15 inside the page.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Occupancy, one bit per slot.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
+    uint8_t sample_page;  ///< 0..3, each page is 16 sample slots.
+    uint8_t sample_slot;  ///< 0..15 inside the sample page.
     uint8_t part_page;    ///< 0..EOS_PART_PAGES-1, knob target row.
     bool master_edit;     ///< The knobs edit the master effect.
     bool shift;
@@ -159,6 +161,7 @@ void eos_ui_init(t_eos_ui *ui);
 
 uint8_t eos_ui_step_of(const t_eos_ui *ui, uint8_t pad);
 uint8_t eos_ui_slot_of(const t_eos_ui *ui);
+uint8_t eos_ui_sample_slot_of(const t_eos_ui *ui);
 uint8_t eos_ui_note_of(uint8_t pad);
 uint16_t eos_ui_knob_param(uint8_t knob);
 
