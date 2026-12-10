@@ -166,6 +166,26 @@ void eos_dsp_cache_part(uint8_t part) {
     p->c_filter = (uint8_t)p->param[EOS_P_FILTER_TYPE];
     p->c_loop = (uint8_t)((p->param[EOS_P_SAMPLE_LOOP] != 0u) ? 1u : 0u);
 
+    p->c_special = 0;
+
+    if ((p->param[EOS_P_OSC1_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC1_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x01u;
+    }
+
+    if ((p->param[EOS_P_OSC2_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC2_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x02u;
+    }
+
+    if ((p->param[EOS_P_OSC3_TYPE] == EOS_OSC_FM) ||
+        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_NOISE) ||
+        (p->param[EOS_P_OSC3_TYPE] == EOS_OSC_KARPLUS)) {
+        p->c_special |= 0x04u;
+    }
+
     p->c_shape1 = (float)p->param[EOS_P_OSC1_SHAPE] / (float)EOS_PARAM_MAX;
     p->c_fm1 = (float)p->param[EOS_P_OSC1_FM_DEPTH] / (float)EOS_PARAM_MAX;
     p->c_fm_ratio1 =

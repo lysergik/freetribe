@@ -332,7 +332,12 @@ then took the merged tree to 1,763,457 (median of three,
 switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
 24,170 above the default; switched to Karplus it is 1,889,355
 (1,889,287..1,889,478), 125,898 above the default, about 3,930 a voice.
-Those rows come from `BENCH_OSC`, which the benchmark records.
+Those rows come from `BENCH_OSC`, which the benchmark records. The
+common/special oscillator split, ported from the freebuff experiment, then
+took the host CPU time at 32 voices from a 148,845 ns/block median to
+139,372 ns/block over seven runs each, about 6.4% lower. That is host timing,
+not an instruction count; `icount` did not produce a usable count on this
+host, so the instruction figures above remain pre-split.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up

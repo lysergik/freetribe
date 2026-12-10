@@ -637,6 +637,17 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   voice. `bench_dsp` gained `BENCH_OSC=noise` and `BENCH_OSC=karplus` for
   those rows. No target code ran.
 
+  **Ported 2026-12-09.** The common/special split from the freebuff
+  experiment is on the integration branch: analog, wavetable and phase
+  distortion stay in an inlined `_osc_common`, while FM, noise and Karplus
+  take `_osc_special`, selected by a cached `c_special` mask. The host suite
+  passes 1519 logic checks, 61 queue checks and 188 render checks, plus ASan,
+  UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
+  same host, moved from a 148,845 ns/block median before the split to
+  139,372 ns/block after, about 6.4% lower. The instruction count was not
+  re-recorded: `icount` stopped after 800 instructions on this host, so the
+  1,763,457 figure above is pre-port. No target code ran.
+
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
   `LPF`, `HPF` and `BPF` have keys
