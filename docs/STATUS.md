@@ -23,7 +23,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 2064 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle and the performance controls |
+| Host logic (`make -C test`) | 2138 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the song model and the song file |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
@@ -51,7 +51,8 @@ count is needed, link here.
 | Pattern lifecycle | Save as, temporary save and reload, clear slot, initialise, rename, copy and paste run through the real panel routes against a RAM backend that renames and lists like FatFS; the tests load the stored file back; an occupied slot, a clear and an initialise ask first; the two full-pattern history copies are capped at 192 KiB (0.25% of the 64 MiB external RAM) and a route test proves they stay independent; chain run and clear have route tests | `test_app_routes`, `test_ui` | `BUILT-HOST` | The same routes on a card and a panel; a target memory high-water measurement |
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
-| Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |
+| Songs | The song model, bar-clock playback (repeats, transpose, scene, bars, loop) and the song file format are host-tested; the LIBRARY editor and the card path are open | `test_song` | `BUILT-HOST` | Save and load a song on a card; play it on target |
+| Projects | Target design; current files are patterns and songs | `usermanual.md` chapters 11, 15 | `SPEC` | Project container |
 | Diagnostics | The boot log runs in the real startup path and names each task and failure; a DSP boot fault logs its reason and traps with it; the watchdog is still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `dev_dsp_boot.c`; kernel syntax only | `WIRED` for the log and the fault, `SPEC` for the watchdog | A serial log from a board; the fault screen seen |
 | Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
 

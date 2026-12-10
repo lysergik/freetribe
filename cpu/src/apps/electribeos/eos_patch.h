@@ -60,6 +60,7 @@
 
 #define EOS_PATTERN_FILE_EXT ".eospat"
 #define EOS_PROJECT_FILE_EXT ".eosproj"
+#define EOS_SONG_FILE_EXT ".eosong"
 
 /* Part engine flavours. */
 enum eos_engine_type {
@@ -80,7 +81,8 @@ enum eos_section_tag {
     EOS_TAG_PARTS = 3,
     EOS_TAG_PATTERNS = 4,
     EOS_TAG_SCENES = 5,
-    EOS_TAG_CHAIN = 6
+    EOS_TAG_CHAIN = 6,
+    EOS_TAG_SONG = 7
 };
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -120,6 +122,22 @@ typedef struct {
     uint8_t reserved[2];
 } t_eos_pattern;
 
+typedef struct {
+    uint8_t pattern;   ///< Pattern slot.
+    uint8_t repeats;   ///< 1..16; how many times the entry plays.
+    int8_t transpose;  ///< Semitones, -24..+24.
+    uint8_t scene;     ///< 0..EOS_SCENE_COUNT-1.
+    uint8_t bars;      ///< Bars per repeat, 1..16.
+} t_eos_song_entry;
+
+typedef struct {
+    char name[EOS_PATTERN_NAME_LEN];
+    t_eos_song_entry entry[EOS_SONG_ENTRIES];
+    uint8_t length;
+    uint8_t loop;
+    uint8_t reserved[2];
+} t_eos_song;
+
 /** Byte sink used by the writer. Returns 0 on success. */
 typedef int (*t_eos_write_fn)(void *ctx, const uint8_t *data, uint32_t length);
 
@@ -149,6 +167,16 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx);
 
 /** True when every field is inside the range the engine can use. */
 bool eos_patch_validate(const t_eos_pattern *pattern);
+
+uint32_t eos_song_crc(const t_eos_song *song);
+int eos_song_write(const t_eos_song *song, t_eos_write_fn write, void *ctx);
+
+/**
+ * Read and validate a song file. Returns 0, a negative parse error, or
+ * EOS_PATCH_E_INVALID for a well-formed file with an out-of-range field.
+ * On every error the song is reset, never half loaded.
+ */
+int eos_song_read(t_eos_song *song, t_eos_read_fn read, void *ctx);
 
 /*----- End of file --------------------------------------------------*/
 

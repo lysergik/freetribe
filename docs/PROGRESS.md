@@ -27,14 +27,14 @@ reports implementation and target evidence separately.
 | UI shell and screens | 14% | 85% | 0% | ten screens, hashes, live wiring; no LCD |
 | Panel and controls | 10% | 90% | 0% | every route host-tested; no panel |
 | Boot and DSP handshake | 8% | 70% | 0% | host policy; no serial log or ready observation |
-| Songs, projects, system menu | 5% | 10% | 0% | `SPEC` only |
+| Songs, projects, system menu | 5% | 40% | 0% | song model, tick and file round trip; editor and project open |
 | MIDI and USB | 3% | 5% | 0% | stubs only |
 | Docs and workflow | 2% | 90% | — | this pass |
-| **Weighted** | **100%** | **~82%** | **0%** | |
+| **Weighted** | **100%** | **~84%** | **0%** | |
 
 ## The chart
 
-    Host implementation   [################----]  82%
+    Host implementation   [#################---]  84%
     Target verification   [--------------------]   0%
     Test-use readiness    [#########-----------]  45%
 
@@ -49,7 +49,7 @@ runs the code. The blend is a planning convention, not a measurement.
 | --- | --- | --- |
 | `P0` | P1.1 boot log, P1.2 DSP handshake, P1.3 audio clock | host-tested, blocked on a board |
 | `P1` | P1.4 pattern playback, P1.5 panel input, P1.6 card round trip, P1.7 WAV round trip | host-tested, blocked on a board |
-| `P2` | P3.3 songs and chains | ready, host work |
+| `P2` | P3.3b song editor and card path | ready, host work |
 | `P3` | P3.4 project container, P3.6 registry and MIDI map, Phase 4 and 5 | ready, later |
 
 ## How to update

@@ -257,6 +257,13 @@ error, and the live pattern stays. Fields it can repair safely, such as BPM,
 engine, parameter values, pattern length and play mode, are clamped; scene
 mute/solo words are masked to real parts.
 
+A song file (`SONG_nnn.eosong`) uses the same `EOSP` header, version and
+CRC32, with one `EOS_TAG_SONG` section: entry count, loop flag, a 16 byte
+name, then five bytes per entry (pattern slot, repeats, transpose, scene and
+bars). The reader requires the song section, so a pattern file is not a song
+and a song file is not a pattern. The chain inside a pattern is the temporary
+arrangement; the song file is the saved one.
+
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of
 32 bit words, one word per stereo sample pair. A chunk the link refuses
