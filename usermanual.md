@@ -1705,7 +1705,7 @@ Every error is a dialog, not a serial line. The dialog is in section 3.10.
 | `CARD ERROR` | The card did not mount, or recovery failed | Reinsert or replace the card |
 | `CARD FULL` | No space for the temporary | Delete a pattern or sample |
 | `WRITE ERROR` | Card removed or bad block | Reinsert, retry |
-| `BAD FILE` | Wrong magic, version or CRC | Keep the old pattern |
+| `BAD FILE` | Wrong magic, version, CRC or field range | Keep the old pattern |
 | `NO FILE` | Slot is empty | Choose another slot |
 | `NO SAMPLE MEMORY` | Arena is full | Delete a sample |
 | `PROJECT MISSING` | The boot project is absent | Load another or make a new one |

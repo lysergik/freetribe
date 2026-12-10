@@ -240,9 +240,12 @@ boot image and below the sample arena at 16 MiB.
 
 Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
 newer writer can add sections without breaking older readers. After the CRC
-passes, every stored part, step, master, scene and chain field is checked
-against the range the engine uses. A well-formed file with an out-of-range
-field returns a distinct error, and the live pattern stays.
+passes, the loader checks the values that reach the engine or name a slot:
+MIDI channel, pad, scale, root, step fields, locks, master values and chain
+slots. A well-formed file with one of these out of range returns a distinct
+error, and the live pattern stays. Fields it can repair safely, such as BPM,
+engine, parameter values, pattern length and play mode, are clamped; scene
+mute/solo words are masked to real parts.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of

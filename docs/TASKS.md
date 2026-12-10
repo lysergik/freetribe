@@ -25,7 +25,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes |
 | S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
-| S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range part, step, scene, master or chain field is refused with a distinct error; the live pattern stays; boundary values still load; the host suite passes |
+| S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range part, step, master or chain field is refused with a distinct error; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes |
 | P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
 | D0.2 | `review` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/9df49b21f659f114e7c5ef56` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
@@ -157,17 +157,25 @@ State: the reconcile below is merged. The remaining sweep of
 
 ## S4 evidence
 
-- Claim commit `546d005`; implementation and tests are in `5a6a925`; this
-  evidence and the status updates are in the follow-up commit.
-- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1573 logic,
-  61 queue and 188 render checks, all pass.
-- `eos_patch_read` validates after the CRC: part channel/pad/scale/root,
-  step note/velocity/gate/flags/probability/micro/ratchet/locks, master
-  values, scene mute/solo bits and chain slots. A bad field returns
+- Claim commit `546d005`; initial implementation and tests are in `5a6a925`;
+  the audit fixes are in `ebb3d54`; this evidence and the status updates are
+  in the follow-up commit.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1636 logic,
+  64 queue and 211 render checks, all pass.
+- `eos_patch_read` validates after the CRC: part channel/pad/scale/root and
+  per-parameter ranges, step note/velocity/gate/flags/probability/micro/
+  ratchet/locks, master values and chain slots. A bad field returns
   `EOS_PATCH_E_INVALID`; a card load maps it to `EOS_STORAGE_E_FORMAT`.
-- `test_proto` adds 36 boundary, rejection and direct-validator checks;
-  `test_storage` adds a CRC-valid file with a bad MIDI channel, checks the
-  bad-file result and that the live pattern is unchanged (4 checks).
+  A step claiming more than eight locks is refused before it can shift the
+  stream. Scene mute/solo words are masked to real parts.
+- `test_proto` adds 44 checks: boundary and rejection values, direct
+  validator cases for fields the parser repairs, a crafted CRC-valid file
+  with a nine-lock step, and a section walk that checks the writer's meta
+  and parts lengths. `test_storage` adds a CRC-valid file with a bad MIDI
+  channel, checks the bad-file result and that the live pattern is unchanged
+  (4 checks).
+- The writer declares the meta (26 bytes) and parts (172 bytes per part)
+  section lengths it emits.
 - Not target-verified: no card load or power cycle has run.
 
 ## Claim template
