@@ -32,7 +32,7 @@ This board holds the work that is ready or in progress. The order comes from
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
 | P1.4 | `blocked` | Pattern playback: CPU publishes the pattern, DSP playhead walks it, panel PLAY and STOP drive it | openhands | `platform/p1.4-pattern-playback` | `common/apps/electribeos/eos_publish.*`, `eos_playhead.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_dsp.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: publish and playhead agree on step and frame, and the panel PLAY/STOP routes set the transport; board: a pattern walks and a pad sounds on the instrument | `No Electribe 2 board; no pattern has played and no pad has sounded.` | Play a pattern on the instrument and record the step and the audio. |
-| P1.5 | `blocked` | Panel input reaches the real callbacks without blocking audio | — | — | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
+| P1.5 | `blocked` | Panel input reaches the real callbacks without blocking audio | openhands | `platform/p1.5-panel-routes` | `svc_panel.*`, `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | Host: every button, pad, knob and encoder route has a callback test; board: a pad note and a panel edit are observed while audio runs | `No board to read a panel packet or a pad while audio runs.` | Press a pad and turn an encoder on the instrument while a pattern plays. |
 | P1.6 | `blocked` | Save, load and power-cycle one pattern on the SD card | — | — | `eos_storage.*`, `eos_app_panel.c`, `test/test_storage.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: save/load and a failed save keep the old pattern; board: a saved pattern survives a power cycle | `No SD card and no board power-cycle run.` | Save a pattern on a card, power-cycle the instrument and load it. |
 | P1.7 | `blocked` | Import one WAV, assign it, play it, reboot and play it again | — | — | `eos_wav.*`, `eos_app_sample.c`, `eos_sample_arena.*`, `test/test_sample.c`, `test/test_app_routes.c`, `docs/STATUS.md` | Host: import, registry and assignment bounds pass; board: the assigned WAV plays before and after a reboot | `No board, no card and no sample arena run on target.` | Import a WAV, assign it, play it, reboot and play it again. |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract | — | — |
@@ -227,6 +227,25 @@ merge. No document conflict was left open; the merge needed none.
 - Host-only. No pattern has played on a board, no pad has sounded and the
   target cycle budget is unchanged. The task stays `blocked` on the board
   observation.
+
+## P1.5 evidence
+
+- `test_app_routes` registers and drives all four panel callbacks: button,
+  trigger, knob and encoder. It presses and releases every button from
+  RECORD through IFX ON and checks that each route leaves a valid screen.
+- It checks SHIFT hold/release, PART_NEXT, SEQUENCER, KEYBOARD, all sixteen
+  pattern pads, all sixteen sequencer pads and the KEYBOARD pad live-note
+  ring. It drives every knob and encoder index.
+- The KEYBOARD test maps the CPU shared block at its target address so the
+  real `eos_live_note_on` and `eos_live_note_off` run. ASan cannot place a
+  fixed mapping there, so that one check is skipped under ASan; the route is
+  still exercised in the normal host build.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1750 logic,
+  64 queue and 217 render checks, all pass. ASan and UBSan pass with 1747
+  logic checks.
+- Host-only. No panel packet, encoder or pad has been read on a board, and
+  audio has not run while a panel edit was made. The task stays `blocked` on
+  that observation.
 
 ## Claim template
 

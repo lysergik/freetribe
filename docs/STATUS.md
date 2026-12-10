@@ -21,7 +21,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1657 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint |
+| Host logic (`make -C test`) | 1750 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint and panel routes |
 | Queue (`make -C test`) | 64 checks | Kernel user-event queue |
 | Render (`make -C test dsp`) | 217 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
@@ -41,8 +41,9 @@ count is needed, link here.
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
 | Sequencer and playhead | 128 steps, part lengths, swing, micro, ratchet, probability, seek, chains; the CPU publisher feeds the DSP consumer through the shared block | Host suite, `test_dsp` publisher test | `BUILT-HOST` | Play a pattern on target without dropout |
 | Pattern playback | The real CPU publisher, shared block, DSP playhead and panel PLAY/STOP routes are host-tested together | `test_dsp` publisher test, `test_app_routes` | `BUILT-HOST`, `BLOCKED` on hardware | A pattern walks and a pad sounds on the instrument |
+| Panel routes | Every button, pad, knob and encoder callback reaches the app; the KEYBOARD pad publishes live notes through the shared ring | `test_app_routes` | `BUILT-HOST`, `BLOCKED` on hardware | A panel packet and a pad note while audio runs |
 | Parameter locks | Lock scheduling and host routes | Host suite | `BUILT-HOST` | Locks land on the frame of the step on target |
-| CPU app and panel | The app panel and sample sources link on the host; the NULL-storage routes, the 30 Hz paint throttle, real screen timers, the LED message cache and PLAY/STOP are host-tested | `make -C test`, `test_app_routes`, `test_panel_led`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
+| CPU app and panel | The app panel and sample sources link on the host; the NULL-storage routes, the 30 Hz paint throttle, real screen timers, the LED message cache, PLAY/STOP and every button, pad, knob and encoder route are host-tested | `make -C test`, `test_app_routes`, `test_panel_led`, `test_actions` | `BUILT-HOST` | Panel packets, LEDs and display on hardware |
 | Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
 | UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
 | Storage | Save/load/recovery over a stream backend; mount status mapping, more than eight backups, a failed repair, the card dialogs and the NULL-storage save, load and sample routes are host-tested; atomic order modelled | `test_storage`, `test_actions`, `test_app_routes` | `BUILT-HOST` | SD card mount, save, load and power cycle |
