@@ -2007,7 +2007,7 @@ as open.
 | `M10` | Effect split, labels and parameters |
 | `M11` | Sample manager and sample limits |
 | `M12` | Pattern browser and storage commands |
-| `M13` | Scene solo, trim, fade and count |
+| `M13` | Scene solo, trim and fade; the scene count is 8 |
 | `M14` | Tempo, swing, metronome and count in |
 | `M15` | MIDI clock, channels, USB and settings |
 | `M16` | Chain ownership and dirty handling |

@@ -2,7 +2,7 @@
 
 Status: historical detail and defect archive
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This file is not the order of work. The only order is
 [`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
@@ -16,6 +16,21 @@ status claim from here into another document.
 
 Each item says why it existed and what made it done; a number without a
 measurement behind it does not belong in this file.
+
+## Fixed counts and names
+
+The authorities own these; this file only uses them:
+
+- 8 scenes per pattern (`EOS_SCENE_COUNT` in `eos_proto.h`), see
+  `usermanual.md` chapter 12 and `ELECTRIBEOS-CONTROLS.md`, SCENE overlay.
+- 32 voice slots, about 14 inside the budget; see Voice budget below and
+  `docs/STATUS.md`.
+- Workspaces `PERFORM`, `SEQUENCE`, `SOUND` and `LIBRARY`, with `SCENE` and
+  `SYSTEM` overlays (`docs/UI.md`).
+- Status words from `docs/README.md`; evidence only in `docs/STATUS.md`.
+
+Older entries below use the names of their time (`PART`, `SEQ`, `PATTERN`,
+`SAMPLE`, `PERFORMANCE`). Read those as history, not as a second contract.
 
 ## P0 gates
 

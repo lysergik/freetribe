@@ -45,7 +45,7 @@ never sends you into a menu for something a knob can reach.
 | Path | Contents |
 | --- | --- |
 | `common/apps/electribeos/` | Shared, hardware free: pattern format, playhead, effect algorithms |
-| `cpu/src/apps/electribeos/` | Editor, layer UI, params, modulation, scenes, patch format, storage, publisher, 3x5 text display and visual shell |
+| `cpu/src/apps/electribeos/` | Editor, workspace UI, params, modulation, scenes, patch format, storage, publisher, 3x5 text display and visual shell |
 | `dsp/src/modules/electribeos/` | Playhead driven sound engine |
 | `test/` | Host tests for everything portable |
 
@@ -615,8 +615,8 @@ Verified on host:
 * per part step index published for the editor
 * all sixteen effects: dry-mix bypass, delay tap timing, pingpong channel
   crossing, reverb tail decay, insert bounds and a stability sweep
-* the layer state machine: pages 1..8, step mapping, part select, scene and
-  mute edits, panel LED model
+* the workspace state machine: pages 1..8, step mapping, part select, scene
+  and mute edits, panel LED model
 * patch to engine sync: part packing, every-part sweep, master effect
   mapping, clamping, and a missing sink doing nothing
 * storage round trip over a stream backend: save, load, existence, erase,
@@ -676,10 +676,10 @@ Verified on host:
   ignores a double hit below 200 ms and clamps to the 20..300 BPM range
 * knobs: six pages hold all 60 part parameters, the last knob is the level
   everywhere, `AMP_EG` toggles the envelope page and blue bars five and six
-* scenes: with the mute layer armed `ENTER` copies a scene, `SHIFT` + `ENTER`
-  pastes it and `PART_ERASE` clears it, while a plain `ENTER` still copies
-  the part
-* names: `SHIFT` + `PART_ERASE` with the mute layer armed renames the scene
+* scenes: with the `SCENE` overlay open `ENTER` copies a scene, `SHIFT` +
+  `ENTER` pastes it and `PART_ERASE` clears it, while a plain `ENTER` still
+  copies the part
+* names: `SHIFT` + `PART_ERASE` with the `SCENE` overlay open renames the scene
   from three pages of sixteen characters on the pads; `ENTER` keeps, `EXIT`
   restores, `PART_ERASE` deletes and the name is drawn on the panel
 * display: the font and lines are drawn into a plain pixel buffer in the
@@ -695,12 +695,13 @@ Verified on host:
   the fixed `S1 P01 120 PLAY B1` status row and a title below it, and the
   name and performance text overlays use the same status line. A knob turn
   shows a 1.5 second overlay with the name, value, bar and range. Dialogs
-  stack; the newest is visible and PERFORM clears the stack. Layer keys push
-  their screen, `EXIT` pops the stack and moves the layer with it. 91 screen
+  stack; the newest is visible and `PERFORM` clears the stack. Workspace keys
+  push their screen, `EXIT` pops the stack and moves the workspace with it.
+  91 screen
   checks cover the primitives, the stack, the status row, the overlay, the
   dialog stack, a held button, the toast timeout, the parameter and utility
   pages, and a 128 by 64 hash for each screen plus the dialog and toast; 65
-  panel checks cover the layer mapping, the stack walk, held keys and the
+  panel checks cover the workspace mapping, the stack walk, held keys and the
   modal dialog; 105 action checks run the real part, master, lock, step-detail
   and performance knob routes, the three encoders and their exact overlays,
   every save and load result, and every sample import result. The pattern
@@ -738,7 +739,7 @@ Verified on host:
   the string's period from the measurement that was meant to check it
 * master effect: MFX_SEND reaches every model in turn and wraps back to none,
   MFX_HOLD puts mix, A, B and C on the first four knobs, and the bars show
-  which knob page the part layer is on
+  which knob page the part is on
 * filter envelope: the coefficient ignores it at zero, opens with a positive
   amount, closes with a negative one, is clamped either way, and moves the
   cutoff evenly in octaves so a sweep of the same depth sounds the same
@@ -751,7 +752,7 @@ Verified on host:
   and a reverse part's locks reach the ring
 * lock editing: a focused step takes the knob instead of the part, a repeated
   knob turn updates the same lock, PART_ERASE clears it, ENTER copies the
-  step's locks and SHIFT + ENTER pastes them, and the perform layer is left
+  step's locks and SHIFT + ENTER pastes them, and `PERFORM` is left
   alone
 * patch file format, CRC, truncation, bad magic and out-of-range fields
 * scene mute/solo with crossfade gains
@@ -770,8 +771,9 @@ type and warning mistakes but proves nothing about linking or behaviour:
 * `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena; the no-card route is host-tested
 * `cpu/src/apps/electribeos/eos_panel_actions.c` — knob, storage and sample routes, host-tested
 
-The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
-scene and mute edits all go through `eos_ui`, and the app lights the pads
+The panel is wired to the workspace state machine: pads, bars, SHIFT,
+workspaces, scene and mute edits all go through `eos_ui`, and the app lights
+the pads
 and bars from the same model it acts on. On boot, and whenever the selected part
 changes, the app publishes the part's stored parameters and the master effect
 settings through the shared parameter block, so what the pattern holds is
@@ -784,7 +786,8 @@ playhead moved to the DSP. `eos_seq.h` remains because it holds the step
 fields, flags and part length that the UI, storage and DSP share.
 
 Patterns are saved to and loaded from the SD card through `eos_storage` and
-its FatFS backend (`/EOS/PAT_nnn.eospat`). The PATTERN layer is a browser
+its FatFS backend (`/EOS/PAT_nnn.eospat`). The `LIBRARY` patterns view is a
+browser
 over all 250 slots: pads pick a slot on the page, bars pick pages 1..8,
 `LEFT`/`RIGHT` walk the sixteen pages, `WRITE` saves and `ENTER` loads.
 
@@ -796,7 +799,8 @@ publishes a registry entry, and the DSP rebuilds its bank on every sequence
 change. `SHIFT` + `WRITE` imports `/EOS/SMP_nnn.wav` for the selected part's
 sample slot: the header sizes the arena allocation, the file streams to the
 DSP over the link, and the registry entry is published when it lands.
-`CHORD` and `STEP_JUMP` select a layer or do nothing beyond it. Effects
+`CHORD` latches played notes and `STEP_JUMP` jumps to the next bar; both
+are functions, not workspaces. Effects
 exist and are hosted on both signal paths (a mono insert per part, a
 stereo master bus), but only the master bus is reachable from the panel
 parameters so far; insert edits are wired through `_update_coefficients`.
