@@ -346,16 +346,8 @@ static void _render(float *left, float *right) {
                       p->c_level3;
             break;
 
-        case 0x04u:
-            sample += _osc_common(type1, voice->phase1, p->c_shape1) *
-                      p->c_level1;
-            sample += _osc_common(type2, voice->phase2, p->c_shape2) *
-                      p->c_level2;
-            sample += _osc_special(type3, voice->phase3, 0.5f,
-                                   voice->phase1, 0.0f, 1.0f,
-                                   p->c_pitch3, voice, 2u) * p->c_level3;
-            break;
-
+        /* Case 0x04 is the default mix, handled above; it cannot reach this
+         * switch. */
         case 0x05u:
             sample += _osc_special(type1, voice->phase1, p->c_shape1,
                                    voice->phase2, p->c_fm1, p->c_fm_ratio1,
