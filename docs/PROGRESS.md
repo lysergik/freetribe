@@ -47,7 +47,7 @@ runs the code. The blend is a planning convention, not a measurement.
 
 | Priority | Work | State |
 | --- | --- | --- |
-| `P0` | P1.1 boot log, P1.2 DSP handshake, P1.3 audio clock | host-tested, blocked on a board |
+| `P0` | P1.1 boot log, P1.2 DSP handshake, P1.3 audio clock | host-tested; P1.3 profile request in; blocked on a board |
 | `P1` | P1.4 pattern playback, P1.5 panel input, P1.6 card round trip, P1.7 WAV round trip | host-tested, blocked on a board |
 | `P2` | P3.3b song editor and card path | claimed, chain ownership done |
 | `P3` | P3.4 project container, P3.6 registry and MIDI map, Phase 4 and 5 | ready, later |
