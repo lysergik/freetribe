@@ -1,8 +1,9 @@
 # Branch patches
 
-These are reference diffs saved before the extra branches are deleted. They
+These are reference diffs saved before the extra branches were deleted. They
 are not guaranteed to apply cleanly to the current `electribeos`; they were
-cut from older trees and the DSP has moved since.
+cut from older trees and the DSP has moved since. The remote branches have
+been deleted; these files are the archive.
 
 | Patch | Origin | Use |
 | --- | --- | --- |
