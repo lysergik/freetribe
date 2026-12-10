@@ -23,7 +23,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 | --- | ---: | --- |
 | Host logic (`make -C test`) | 1491 checks | Portable sequencing, formats, storage, UI model, shared layout |
 | Queue (`make -C test`) | 61 checks | Kernel user-event queue |
-| Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
+| Render (`make -C test dsp`) | 211 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
@@ -37,7 +37,7 @@ count is needed, link here.
 | Build and link | ARM kernel and DSP images cross-link with the recorded toolchains and sizes | `README.md`, build log | `BUILT-HOST` | A clean build in CI from a fresh checkout |
 | Boot and DSP handshake | The state machine and loader logic are parsed and host-modelled | `svc_dsp`, `dev_dsp` syntax checks; no hardware log | `WIRED` at best, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` observed |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
-| DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host | `make -C test dsp`, 188 checks | `BUILT-HOST` | BF527 build, cycle count at 48 kHz, no overrun |
+| DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host | `make -C test dsp`, 211 checks | `BUILT-HOST` | BF527 build, cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported, the default mix takes one dispatch path and the other seven masks take one switch | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
 | Sequencer and playhead | 128 steps, part lengths, swing, micro, ratchet, probability, seek, chains | Host suite | `BUILT-HOST` | Play a pattern on target without dropout |
 | Parameter locks | Lock scheduling and host routes | Host suite | `BUILT-HOST` | Locks land on the frame of the step on target |

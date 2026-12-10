@@ -24,6 +24,7 @@ This board holds the work that is ready or in progress. The order comes from
 | D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains |
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
+| M6.2 | `done` | Exercise all eight oscillator dispatch masks in the render suite | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `test/test_dsp.c`, `docs/STATUS.md` | Every mask renders sound, differs from the all-common mix and is bounded; the render suite passes |
 | M6.1 | `done` | Recover the oscillator control cost against the pre-M6 tree | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `electribeos.c`, `test/bench_dsp.c`, `ELECTRIBEOS.md`, `TODO.md`, `docs/STATUS.md` | Three runs at 32 voices on this tree and on `3f21556`; the five controls still have tests; the count is recorded or the docs say it cannot beat the old count |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
@@ -77,9 +78,17 @@ This board holds the work that is ready or in progress. The order comes from
   lower. The general path is not slower.
 - The five controls keep their render checks: FM ratio, OSC1 phase, OSC3
   mode, noise colour and Karplus pitch, detune and glide. `make -C test dsp`
-  passes 188 checks.
+  passes 211 checks.
 - Not target-verified. The 1,763,457 figure is from another host and session
   and is kept as history.
+
+## M6.2 evidence
+
+- `test_dsp.c` adds 23 checks. Mask 0 (all common) must be audible and
+  bounded; masks 1 to 7 must be audible, different from mask 0 and bounded.
+- The masks put FM on slot 1, noise on slot 2 and Karplus on slot 3, so all
+  eight switch cases run.
+- `make -C test dsp`: 211 checks, 0 failures.
 
 ## Claim template
 
