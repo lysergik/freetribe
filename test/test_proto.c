@@ -469,11 +469,41 @@ static void test_dsp_boot(void) {
           "a loaded image starts the deadline", __LINE__);
     check(dev_dsp_boot_poll(&boot, 1500) == DSP_BOOT_WAIT,
           "ready at the limit is in time", __LINE__);
-    check(dev_dsp_boot_ready(&boot) == DSP_BOOT_READY,
-          "a ready message ends the wait", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_READY, "a ready message ends the wait", __LINE__);
     check(dev_dsp_boot_poll(&boot, 99999) == DSP_BOOT_WAIT,
           "a ready DSP never times out", __LINE__);
     check(boot.attempts == 1, "a good boot takes one attempt", __LINE__);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION,
+          "an accepted DSP records its version", __LINE__);
+
+    /* The DSP must agree on the message protocol. A wrong number is a final
+     * fault: the two images disagree and a reload cannot fix that. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.expected_version == DSP_PROTOCOL_VERSION,
+          "a fresh boot expects this build's protocol", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION + 1) ==
+          DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION + 1,
+          "a refused DSP records the version it sent", __LINE__);
+    CHECK(dev_dsp_boot_poll(&boot, 1) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 100) == DSP_BOOT_FAULT,
+          "a version fault is not retried", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late good version does not clear it", __LINE__);
+
+    /* Version 0 is a DSP that sends no version at all: an old build. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0xffffu) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
 
     /* A silent DSP: two retries, then a named fault. */
     dev_dsp_boot_init(&boot, 3, 500);
@@ -493,8 +523,8 @@ static void test_dsp_boot(void) {
     check(dev_dsp_boot_attempt(&boot, true, 3000) == DSP_BOOT_FAULT,
           "a fault is not cleared by another load", __LINE__);
     CHECK(boot.attempts == 3);
-    check(dev_dsp_boot_ready(&boot) == DSP_BOOT_FAULT,
-          "a late ready does not clear a fault", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late ready does not clear a fault", __LINE__);
 
     /* A loader that refuses the image faults at once, without a retry. */
     dev_dsp_boot_init(&boot, 3, 500);
@@ -520,7 +550,7 @@ static void test_dsp_boot(void) {
     dev_dsp_boot_init(NULL, 3, 500);
     CHECK(dev_dsp_boot_attempt(NULL, true, 0) == DSP_BOOT_FAULT);
     CHECK(dev_dsp_boot_poll(NULL, 0) == DSP_BOOT_FAULT);
-    CHECK(dev_dsp_boot_ready(NULL) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_version(NULL, DSP_PROTOCOL_VERSION) == DSP_BOOT_FAULT);
 
     /* The fault names are distinct, for the log and the fatal screen. */
     check(strcmp(dev_dsp_fault_name(DSP_FAULT_NONE),
@@ -529,6 +559,10 @@ static void test_dsp_boot(void) {
     check(strcmp(dev_dsp_fault_name(DSP_FAULT_LOADER),
                  dev_dsp_fault_name(DSP_FAULT_READY)) != 0,
           "a loader fault and a ready fault have different names",
+          __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_READY),
+                 dev_dsp_fault_name(DSP_FAULT_VERSION)) != 0,
+          "a ready fault and a version fault have different names",
           __LINE__);
     CHECK(dev_dsp_fault_name((t_dsp_fault)99) != NULL);
 }

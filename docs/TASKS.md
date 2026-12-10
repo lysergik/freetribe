@@ -25,7 +25,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
-| P1.2 | `blocked` | DSP ready handshake, bounded retry and a visible fault | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `test_proto`, `test/Makefile` | A loader failure and a missing ready message both produce a visible fault |
+| P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
@@ -60,14 +60,25 @@ This board holds the work that is ready or in progress. The order comes from
   screen. `svc_dsp_fault()` lets any task read the state, and
   `svc_dsp_wait_ready()` returns instead of waiting for ever. Each reset
   clears `g_dsp_ready` and drops the stale receive ring.
-- Check: `make -C test clean test` (1529 logic and 64 queue checks),
-  `make -C test kernel_syntax` and `make -C test sanitize` pass. 39 of the
-  logic checks are the new boot policy cases: success, the limit boundary,
+- The ready message carries `DSP_PROTOCOL_VERSION`, the one number in
+  `common/dsp_protocol_version.h` that both images read. The DSP sends it as
+  two little-endian bytes, from both its boot path and its answer to
+  `SYSTEM_CHECK_READY`. The CPU compares it with its own build; a different
+  number, or a message with no version, is a `version mismatch` fault at
+  once, with no retry, and the fatal screen shows both numbers.
+- Check: `make -C test clean test` (1545 logic and 64 queue checks),
+  `make -C test kernel_syntax`, `make -C test syntax` and `make -C test
+  sanitize` pass. The boot policy cases cover success, the limit boundary,
   two retries, the timeout, a loader failure, a sticky fault, a late ready,
-  zero attempts and the millisecond wrap.
-- Not verified: no board has drawn the fatal screen, so the visible fault is
-  `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in reset, boot,
-  and confirm the screen shows `DSP boot failed: no ready`.
+  zero attempts, the millisecond wrap, a version match, a version mismatch,
+  version 0 (an old build), the maximum number and a null state.
+- Not verified: the DSP half of the change is in `dsp/src/kernel/service/
+  svc_cpu.c`, which no host check parses; the Blackfin toolchain is not on
+  this machine. No board has drawn the fatal screen either, so the visible
+  fault is `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in
+  reset, boot, and confirm the screen shows `DSP boot failed: no ready`.
+  Then boot a DSP image built against another protocol version and confirm
+  `DSP boot failed: protocol 2, need 1`.
 
 ## D0.2 evidence
 

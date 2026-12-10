@@ -163,7 +163,7 @@ static bool _handle_module_message(u8 msg_id, u8 *payload, u8 length);
 static bool _handle_system_message(u8 msg_id, u8 *payload, u8 length);
 static bool _handle_module_param_value(u8 *payload, u8 length);
 static bool _handle_system_port_state(u8 *payload, u8 length);
-static bool _handle_system_ready(void);
+static bool _handle_system_ready(u8 *payload, u8 length);
 
 static bool _handle_system_profile(u8 *payload, u8 length);
 static void _dispatch_module_param_value(const void *payload);
@@ -291,6 +291,19 @@ void svc_dsp_process(void)
 		/* The reason is on the panel: the fatal screen shows the message,
 		 * and any task can read g_dsp_fault. */
 		_dsp_signal_fault(g_boot.fault);
+
+		/* A version fault names both numbers: the reader needs to know
+		 * which image to rebuild. */
+		if (g_boot.fault == DSP_FAULT_VERSION) {
+			DLOG("dsp fault: protocol %u, need %u",
+			     (unsigned)g_boot.seen_version,
+			     (unsigned)g_boot.expected_version);
+			fatal_error_impl("DSP boot failed: protocol %u, need %u",
+			                 (unsigned)g_boot.seen_version,
+			                 (unsigned)g_boot.expected_version);
+			break;
+		}
+
 		DLOG("dsp fault: %s", dev_dsp_fault_name(g_boot.fault));
 		fatal_error_impl("DSP boot failed: %s",
 		                 dev_dsp_fault_name(g_boot.fault));
@@ -579,8 +592,8 @@ static bool _handle_system_message(u8 msg_id, u8 *payload, u8 length) {
 
 	bool success = false;
 	switch (msg_id) {
-	case SYSTEM_READY:
-		success = _handle_system_ready();
+	    case SYSTEM_READY:
+		success = _handle_system_ready(payload, length);
 		break;
 	case SYSTEM_PORT_STATE:
 		success = _handle_system_port_state(payload, length);
@@ -628,8 +641,16 @@ static bool _handle_module_param_value(u8 *payload, u8 length)
 	return true;
 }
 
-static bool _handle_system_ready(void)
+static bool _handle_system_ready(u8 *payload, u8 length)
 {
+	/* A DSP that sends no version is version 0, an old build, and no
+	 * current CPU accepts it. */
+	u16 version = (length < 2) ? 0 : (u16)((payload[1] << 8) | payload[0]);
+
+	if (dev_dsp_boot_version(&g_boot, version) == DSP_BOOT_FAULT) {
+		_dsp_signal_fault(g_boot.fault);
+		return false;
+	}
 
 	_dsp_signal_ready();
 
@@ -737,8 +758,8 @@ static void _dsp_signal_ready(void)
 {
 	TaskHandle_t ready_wait_task = NULL;
 
-	(void)dev_dsp_boot_ready(&g_boot);
-
+	/* The boot policy has already checked the protocol version in
+	 * _handle_system_ready; a wrong one never reaches this point. */
 	taskENTER_CRITICAL();
 	if (!g_dsp_ready) {
 		g_dsp_ready = true;

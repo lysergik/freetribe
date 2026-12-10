@@ -212,6 +212,13 @@ naming:
   not reported as ready. A reset clears the ready flag and the stale receive
   ring. The policy is plain C, so the loader failure, the retry, the timeout,
   the limit boundary and the 49-day counter wrap are host checks.
+* **The ready message carries the protocol version.** `DSP_PROTOCOL_VERSION`
+  in `common/dsp_protocol_version.h` is the one number both images read; the
+  DSP puts it in `SYSTEM_READY` as two little-endian bytes, and so does its
+  answer to `SYSTEM_CHECK_READY`. The CPU compares it against its own build
+  and refuses a different number, or a message with no version, as a `version
+  mismatch` fault. The fault is final: the two images disagree, so reloading
+  the same bytes cannot help.
 
 These paths are parsed by `kernel_syntax` and have never run on hardware; the
 register sequence in `per_emifa.c` is unchanged.

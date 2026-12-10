@@ -43,6 +43,8 @@ extern "C" {
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "dsp_protocol_version.h"
+
 /*----- Typedefs -----------------------------------------------------*/
 
 /** What the caller should do after a policy call. */
@@ -57,7 +59,8 @@ typedef enum {
 typedef enum {
     DSP_FAULT_NONE = 0,
     DSP_FAULT_LOADER, /* the loader did not accept the image */
-    DSP_FAULT_READY   /* no ready message after the last attempt */
+    DSP_FAULT_READY,  /* no ready message after the last attempt */
+    DSP_FAULT_VERSION /* the DSP speaks another message protocol */
 } t_dsp_fault;
 
 typedef struct {
@@ -65,6 +68,8 @@ typedef struct {
     uint32_t timeout_ms;
     uint8_t attempts;
     uint8_t max_attempts;
+    uint16_t expected_version;
+    uint16_t seen_version;
     t_dsp_fault fault;
     bool waiting;
 } t_dsp_boot;
@@ -101,8 +106,18 @@ t_dsp_boot_result dev_dsp_boot_attempt(t_dsp_boot *boot, bool loaded,
  */
 t_dsp_boot_result dev_dsp_boot_poll(t_dsp_boot *boot, uint32_t now_ms);
 
-/** Record that the DSP sent its ready message. A fault is not cleared. */
-t_dsp_boot_result dev_dsp_boot_ready(t_dsp_boot *boot);
+/**
+ * @brief   Check the version the DSP put in its ready message.
+ *
+ * A DSP that answers with another number has a different idea of the message
+ * layout, so the CPU refuses it instead of speaking a protocol the two
+ * halves do not share. The mismatch is final: the image and the CPU
+ * disagree, and reloading the same bytes cannot fix that. Version 0 is a DSP
+ * that sends no version at all, which is an old build.
+ *
+ * A good version ends the ready deadline, and a fault is not cleared.
+ */
+t_dsp_boot_result dev_dsp_boot_version(t_dsp_boot *boot, uint16_t version);
 
 /** A short name for the fault, for the boot log and the fatal screen. */
 const char *dev_dsp_fault_name(t_dsp_fault fault);

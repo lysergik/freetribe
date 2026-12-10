@@ -44,6 +44,8 @@ void dev_dsp_boot_init(t_dsp_boot *boot, uint8_t attempts,
     boot->timeout_ms = timeout_ms;
     boot->attempts = 0;
     boot->max_attempts = (attempts == 0) ? 1 : attempts;
+    boot->expected_version = DSP_PROTOCOL_VERSION;
+    boot->seen_version = 0;
     boot->fault = DSP_FAULT_NONE;
     boot->waiting = false;
 }
@@ -108,13 +110,21 @@ t_dsp_boot_result dev_dsp_boot_poll(t_dsp_boot *boot, uint32_t now_ms) {
     return DSP_BOOT_FAULT;
 }
 
-t_dsp_boot_result dev_dsp_boot_ready(t_dsp_boot *boot) {
+t_dsp_boot_result dev_dsp_boot_version(t_dsp_boot *boot, uint16_t version) {
 
     if (boot == NULL) {
         return DSP_BOOT_FAULT;
     }
 
     if (boot->fault != DSP_FAULT_NONE) {
+        return DSP_BOOT_FAULT;
+    }
+
+    boot->seen_version = version;
+
+    if (version != boot->expected_version) {
+        boot->waiting = false;
+        boot->fault = DSP_FAULT_VERSION;
         return DSP_BOOT_FAULT;
     }
 
@@ -135,6 +145,9 @@ const char *dev_dsp_fault_name(t_dsp_fault fault) {
 
     case DSP_FAULT_READY:
         return "no ready";
+
+    case DSP_FAULT_VERSION:
+        return "version mismatch";
 
     default:
         return "unknown";
