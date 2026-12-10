@@ -62,14 +62,14 @@ This board holds the work that is ready or in progress. The order comes from
 
 ## S3 evidence
 
-- Claim commit `016fb32`; the test wiring and this evidence are in the
-  follow-up commit on `electribeos`.
-- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1529 logic,
+- Claim commit `016fb32`; route test `aeb33b8`; review fixes and this
+  evidence are in the follow-up commit on `electribeos`.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1533 logic,
   61 queue and 188 render checks, all pass.
 - `test_app_routes` links `eos_app_panel.c` and `eos_app_sample.c`, captures
   the real button callback, and drives WRITE, ENTER, SHIFT+WRITE and
   `eos_app_sample_import()` with NULL storage. It checks the exact mount
-  dialog for each (13 checks).
+  dialog and that only one dialog opens for each (17 checks).
 - The suite supplies only the target services those routes call: the panel
   callback registry, LEDs, print, clock, display pixel and DSP transfer. The
   storage pointer is NULL and the mount status is controlled by the test.

@@ -21,7 +21,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1529 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Host logic (`make -C test`) | 1533 checks | Portable sequencing, formats, storage, UI model, shared layout |
 | Queue (`make -C test`) | 61 checks | Kernel user-event queue |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
