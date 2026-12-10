@@ -300,8 +300,10 @@ TRIG PAGE  ENC SECTION  EXIT BACK
 
 The body has two rows of eight parameter cells and four rows of graph. The
 cell under the last moved knob is inverted. The graph is not decoration: it
-is the filter response, the envelope, the oscillator waveform or the matrix
-routing, depending on the page.
+follows the part, so the filter page shows the cutoff knee and the resonance
+peak, the envelope page the amp attack, decay and sustain, the oscillator
+pages the type and shape, the modulation page the eight matrix routes, and
+the sample page the start and end of the sample.
 
 The six pages are `SOUND`, `OSC1`, `OSC2`, `ENV`, `MOD`, `SAMPLE`. `TRIGGER`
 moves forward, `SHIFT` + `TRIGGER` moves back. `AMP_EG` jumps to `ENV`.

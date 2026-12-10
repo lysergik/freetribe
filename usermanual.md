@@ -380,6 +380,9 @@ PAGE 1/2 * .   KNOB EDIT
 ```
 
 The last row is a graph: filter curve, envelope, waveform or matrix routing.
+The graph is live: it follows the selected part's cutoff and resonance, the
+amp envelope times, the oscillator type and shape, the eight matrix routes
+and the sample start and end.
 The footer shows the page dots and the current page.
 
 `TRIGGER` steps the pages. The `OSC`, `FILTER`, `MOD` and `INSERT` encoders
@@ -392,16 +395,17 @@ The step screen shows the selected part as a 16 step grid, two rows of eight.
 The playhead is an inverted cell; the focused step is ringed.
 
 ```
-A01 KICK SEQUENCE 1-16 P01 120
+S1 P01 120 PLAY B1
+SEQUENCE KICK 1-16
 01# 02. 03# 04. 05# 06. 07# 08.
 09# 10. 11# 12. 13# 14. 15# 16.
              ^ playhead
 STEP 05 NOTE C5 VEL 100 GATE 50
-PROB 100 RAT 1 MICRO 0 LOCKS 2
+PROB 100 RAT 1 MICRO +00 LOCKS 2
 
 
 
-BAR PAGE SHIFT 5-8 ENTER DETAIL
+PAD STEP BAR PAGE ENTER DETAIL
 ```
 
 The grid shows active, fill, slide and tie marks. The bar buttons page 1 to
@@ -576,10 +580,12 @@ pages 2 to 6 are edit pages. The display names the knob when you turn it.
 
 ### 4.2 Page 1 in detail
 
-The SOUND page follows the grammar in section 3.4; the graph shows the filter curve.
+The SOUND page follows the grammar in section 3.4; the graph shows the
+filter curve from the cutoff, resonance and type.
 
 The page shows eight cells. `LEFT` and `RIGHT` move the focus by one cell.
-The three right knobs are fixed: shape, insert mix and master volume.
+The last knob is the part level on every page; the two before it are the
+page's performance controls.
 
 | Knob | Parameter | Range | Notes |
 | --- | --- | --- | --- |
@@ -660,7 +666,8 @@ RATIO` sets the modulator's frequency from half the carrier to eight times
 it. Low whole ratios are hollow; high ratios are metallic. `FM DEPTH` sets
 the index.
 
-The oscillator page follows section 3.4; the graph shows the wave shape or the FM ratio.
+The oscillator page follows section 3.4; the graph shows the oscillator
+type and shape.
 
 ### 5.4 Phase distortion
 
@@ -883,7 +890,8 @@ The target adds:
 - fade in over 0 to 5 seconds;
 - phase reset on note on.
 
-The LFO page follows section 3.4; the graph shows the LFO shape.
+The modulation page follows section 3.4; the graph shows the eight matrix
+routes.
 
 ### 8.2 The modulation matrix
 
@@ -1125,9 +1133,10 @@ lock count. `M2`.
    pad's velocity.
 5. Press `STOP` when done. The pattern keeps the last take.
 
-A note starts at the step it lands on. A held note does not set a tie yet.
-To remove a wrong note, focus the step and press `PART_ERASE`. It clears
-the note, its locks and its flags. `M1`.
+A note starts at the step it lands on. The step cell, the inspector and the
+dirty mark update as soon as the note lands. A held note does not set a tie
+yet. To remove a wrong note, focus the step and press `PART_ERASE`. It
+clears the note, its locks and its flags. `M1`.
 
 In `KEYBOARD`, a pad while `PLAY` runs writes the nearest step. In
 `SEQUENCER` with the transport stopped, a pad writes the focused step:
@@ -1142,7 +1151,8 @@ a pattern move without automation lanes.
 
 1. In the sequencer, press a pad to focus the step.
 2. Turn any knob. The value is written to that step, not to the part.
-3. The display shows `LOCK` and the parameter name.
+3. The display shows `LOCK` and the parameter name. The grid marks the
+   step with a dot, and the inspector shows `LOCKS n`.
 4. Press `PART_ERASE` to clear the step, including its locks.
 5. `MFX_HOLD` copies the locks, `SHIFT` + `MFX_HOLD` pastes them.
 
@@ -1150,9 +1160,9 @@ A step holds up to 8 locks. The part sound returns to its own value on
 the next step without a lock. The lock ring is shared by all parts today
 and holds 64 entries, so a busy step can lose a lock. `M19`.
 
-A focused step is the lock edit. The display shows `LOCK EDIT` and the
-parameter name while a knob moves. The current UI writes the lock but has
-no focus mark and no `LOCK EDIT` text. `M2`.
+A focused step is the lock edit. The grid shows `LOCK EDIT` and a dot on
+each step with locks; the knob overlay shows `LOCK <parameter>` while the
+knob moves. `M2`.
 
 ### 10.5 Fill, slide and tie
 

@@ -41,7 +41,7 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xad7eec40u, 0x0c0fbf3eu, 0xdeb9cd51u, 0x17ef2207u,
+    0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x17ef2207u,
     0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
     0x697c93ebu};
 
@@ -358,6 +358,103 @@ void run_screen(void) {
         g_screen.step = 0;
         g_status.playing = true;
         g_status.step = 0;
+    }
+
+    /* The SOUND graph follows the part, not a fixed shape. */
+    {
+        g_ui.part_page = EOS_PAGE_SOUND;
+        g_screen.focus = 0;
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 900);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 60, 30),
+              "a high cutoff opens the filter graph", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 100);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 60, 30),
+              "a low cutoff closes the filter graph", __LINE__);
+
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 512);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 64, 26),
+              "no resonance leaves the knee flat", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, EOS_PARAM_MAX);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 64, 26),
+              "resonance raises the knee", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_ENVELOPES;
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_ATTACK, EOS_PARAM_MAX);
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_SUSTAIN, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 31, 26),
+              "a long attack reaches the envelope peak", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_ATTACK, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 30, 26),
+              "a short attack leaves the peak early", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_OSC1;
+        eos_patch_set(&g_pattern.part[0], EOS_P_OSC1_TYPE, EOS_OSC_FM);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 1, 26),
+              "a square oscillator reaches the top", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_OSC1_TYPE, EOS_OSC_ANALOG);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 1, 26),
+              "a triangle oscillator starts low", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_MOD;
+        g_pattern.part[0].mod.slot[0].source = EOS_SRC_LFO1;
+        g_pattern.part[0].mod.slot[0].dest = EOS_P_CUTOFF;
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 7, 27),
+              "a matrix route draws a line", __LINE__);
+        g_pattern.part[0].mod.slot[0].source = EOS_SRC_NONE;
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 7, 27),
+              "an empty matrix slot draws nothing", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_SAMPLER;
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_START, 0);
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_END, EOS_PARAM_MAX);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 20, 41),
+              "the sample graph covers the sample", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_START, 900);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 20, 41),
+              "a late sample start leaves the head silent", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_SOUND;
+        g_screen.focus = 0;
+    }
+
+    /* Every part parameter has one home in the six pages. */
+    {
+        uint16_t param;
+
+        for (param = 0; param < EOS_PART_PARAM_COUNT; param++) {
+            uint8_t homes = 0;
+            uint8_t page;
+            uint8_t knob;
+
+            for (page = 0; page < EOS_PART_PAGES; page++) {
+                for (knob = 0; knob < 11u; knob++) {
+                    if (eos_ui_knob_param_for(page, knob) == param) {
+                        homes++;
+                    }
+                }
+            }
+
+            if (param == EOS_P_AMP_LEVEL) {
+                check(homes == EOS_PART_PAGES,
+                      "the level is the fixed knob on every page", __LINE__);
+            } else {
+                check(homes == 1u, "every parameter has one home", __LINE__);
+            }
+        }
     }
 
     /* The step detail selects one field and shows the step's lock count. */

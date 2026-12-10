@@ -105,7 +105,8 @@ static void _draw_boot(t_eos_gfx *gfx);
 static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_toast(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen);
-static void _draw_graph(t_eos_gfx *gfx, uint8_t page);
+static void _draw_graph(t_eos_gfx *gfx, uint8_t page,
+                        const t_eos_part_patch *part);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -800,7 +801,7 @@ static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
     }
 
-    _draw_graph(gfx, page);
+    _draw_graph(gfx, page, &pattern->part[ui->part]);
 
     pos = 0;
     _append(line, &pos, "PAGE ");
@@ -813,37 +814,171 @@ static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,
     _footer(gfx, line);
 }
 
-static void _draw_graph(t_eos_gfx *gfx, uint8_t page) {
+static int16_t _filter_graph_y(const t_eos_part_patch *part, int16_t x) {
+
+    uint16_t type = eos_patch_get(part, EOS_P_FILTER_TYPE);
+    uint16_t cutoff = eos_patch_get(part, EOS_P_CUTOFF);
+    uint16_t resonance = eos_patch_get(part, EOS_P_RESONANCE);
+    int16_t knee = (int16_t)(((uint32_t)cutoff * 127u) / EOS_PARAM_MAX);
+    int16_t y;
+
+    if (knee < 2) {
+        knee = 2;
+    }
+    if (knee > 125) {
+        knee = 125;
+    }
+
+    if (type == EOS_FILTER_HP) {
+        y = (x < knee) ? (int16_t)(50 - (x * 20 / knee)) : 30;
+    } else if (type == EOS_FILTER_BP) {
+        int16_t d = (x < knee) ? (int16_t)(knee - x) : (int16_t)(x - knee);
+
+        y = (int16_t)(26 + (d * 24 / 64));
+        if (y > 50) {
+            y = 50;
+        }
+    } else {
+        y = (x < knee) ? 30
+                       : (int16_t)(30 + ((x - knee) * 20 / (127 - knee)));
+    }
+
+    if ((x >= (knee - 2)) && (x <= (knee + 2))) {
+        y -= (int16_t)(((uint32_t)resonance * 4u) / EOS_PARAM_MAX);
+        if (y < 26) {
+            y = 26;
+        }
+    }
+
+    return y;
+}
+
+static int16_t _env_graph_y(const t_eos_part_patch *part, int16_t x) {
+
+    uint16_t attack = eos_patch_get(part, EOS_P_AMP_ATTACK);
+    uint16_t decay = eos_patch_get(part, EOS_P_AMP_DECAY);
+    uint16_t sustain = eos_patch_get(part, EOS_P_AMP_SUSTAIN);
+    int16_t ax = (int16_t)(((uint32_t)attack * 31u) / EOS_PARAM_MAX);
+    int16_t dx = (int16_t)(((uint32_t)decay * 31u) / EOS_PARAM_MAX);
+    int16_t sy = (int16_t)(50 - (((uint32_t)sustain * 24u) / EOS_PARAM_MAX));
+
+    if (ax < 2) {
+        ax = 2;
+    }
+    if (dx < 2) {
+        dx = 2;
+    }
+
+    if (x < ax) {
+        return (int16_t)(50 - (x * 24 / ax));
+    }
+    if (x < (ax + dx)) {
+        return (int16_t)(26 + ((x - ax) * (sy - 26) / dx));
+    }
+    if (x < 96) {
+        return sy;
+    }
+
+    return (int16_t)(sy + ((x - 96) * (50 - sy) / 31));
+}
+
+static int16_t _osc_graph_y(const t_eos_part_patch *part, uint8_t page,
+                            int16_t x) {
+
+    uint16_t type = eos_patch_get(part,
+                                  (page == EOS_PAGE_OSC1) ? EOS_P_OSC1_TYPE
+                                                          : EOS_P_OSC2_TYPE);
+    uint16_t shape = eos_patch_get(part,
+                                   (page == EOS_PAGE_OSC1) ? EOS_P_OSC1_SHAPE
+                                                           : EOS_P_OSC2_SHAPE);
+    int16_t phase = (int16_t)((x * 4) % 32);
+    int16_t tri = (int16_t)((phase < 16) ? phase : (31 - phase));
+    int16_t peak = (int16_t)(8 + (((uint32_t)shape * 8u) / 256u));
+
+    switch (type) {
+    case EOS_OSC_WAVETABLE:
+        return (int16_t)(50 - (phase * 24 / 31));
+    case EOS_OSC_FM:
+        return (phase < 16) ? 26 : 50;
+    case EOS_OSC_NOISE:
+        return (int16_t)(38 + ((x % 7) - 3));
+    case EOS_OSC_OFF:
+        return 38;
+    default: {
+        int16_t y = (int16_t)(50 - (tri * 24 / peak));
+
+        return (y < 26) ? 26 : y;
+    }
+    }
+}
+
+static int16_t _sample_graph_y(const t_eos_part_patch *part, int16_t x) {
+
+    uint16_t start = eos_patch_get(part, EOS_P_SAMPLE_START);
+    uint16_t end = eos_patch_get(part, EOS_P_SAMPLE_END);
+    int16_t sx = (int16_t)(((uint32_t)start * 127u) / EOS_PARAM_MAX);
+    int16_t ex = (int16_t)(((uint32_t)end * 127u) / EOS_PARAM_MAX);
+
+    if (ex <= sx) {
+        ex = sx + 1;
+    }
+    if ((x < sx) || (x > ex)) {
+        return 50;
+    }
+
+    return (int16_t)(38 + ((x % 7) - 3));
+}
+
+static void _draw_mod_graph(t_eos_gfx *gfx, const t_eos_part_patch *part) {
+
+    uint8_t i;
+
+    for (i = 0; i < EOS_MOD_SLOT_COUNT; i++) {
+
+        const t_eos_mod_slot *slot = &part->mod.slot[i];
+        int16_t y = (int16_t)(27 + (i * 3));
+        int16_t x1;
+        int16_t x2;
+
+        if (slot->source == EOS_SRC_NONE) {
+            continue;
+        }
+
+        x1 = (int16_t)(((uint16_t)slot->source * 40u) /
+                       (EOS_SRC_COUNT - 1u));
+        x2 = (int16_t)(40 + (((uint16_t)slot->dest * 86u) /
+                             EOS_PART_PARAM_COUNT));
+
+        eos_gfx_line(gfx, x1, y, x2, y, true);
+        eos_gfx_pixel(gfx, x1, y, true);
+        eos_gfx_pixel(gfx, x2, y, true);
+    }
+}
+
+static void _draw_graph(t_eos_gfx *gfx, uint8_t page,
+                        const t_eos_part_patch *part) {
 
     int16_t x;
-    int16_t y;
 
     eos_gfx_box(gfx, 0, 25, EOS_GFX_WIDTH, 27, true);
 
+    if (page == EOS_PAGE_MOD) {
+        _draw_mod_graph(gfx, part);
+        return;
+    }
+
     for (x = 1; x < 127; x++) {
 
+        int16_t y;
+
         if (page == EOS_PAGE_ENVELOPES) {
-            if (x < 32) {
-                y = (int16_t)(50 - ((x * 24) / 32));
-            } else if (x < 64) {
-                y = (int16_t)(26 + ((x - 32) * 12 / 32));
-            } else if (x < 96) {
-                y = 38;
-            } else {
-                y = (int16_t)(38 + ((x - 96) * 12 / 31));
-            }
+            y = _env_graph_y(part, x);
         } else if (page == EOS_PAGE_OSC1 || page == EOS_PAGE_OSC2) {
-            int16_t phase = (int16_t)((x * 4) % 32);
-
-            y = (int16_t)(38 - ((phase < 16) ? (phase - 8) : (24 - phase)));
-        } else if (page == EOS_PAGE_MOD) {
-            int16_t phase = (int16_t)((x * 2) % 32);
-
-            y = (int16_t)(38 - ((phase < 16) ? (phase - 8) : (24 - phase)));
+            y = _osc_graph_y(part, page, x);
         } else if (page == EOS_PAGE_SAMPLER) {
-            y = (int16_t)(38 + ((x % 7) - 3));
+            y = _sample_graph_y(part, x);
         } else {
-            y = (int16_t)(50 - ((x * 24) / 127));
+            y = _filter_graph_y(part, x);
         }
 
         eos_gfx_pixel(gfx, x, y, true);
