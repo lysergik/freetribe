@@ -315,7 +315,7 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
     }
 
     if (result != 0) {
-        return result;
+        return (result == EOS_PATCH_E_INVALID) ? EOS_STORAGE_E_FORMAT : result;
     }
 
     *pattern = scratch;

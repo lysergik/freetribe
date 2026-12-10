@@ -103,6 +103,7 @@ static void _read_patterns(t_reader *r, t_eos_pattern *pattern);
 static void _read_scenes(t_reader *r, t_eos_pattern *pattern);
 static void _read_chain(t_reader *r, t_eos_pattern *pattern);
 
+static uint16_t _part_mask(void);
 static void _copy_name(char *dest, uint32_t size, const char *src);
 
 /*----- Static variable definitions ----------------------------------*/
@@ -225,6 +226,133 @@ void eos_patch_set(t_eos_part_patch *part, uint16_t param, int32_t value) {
 }
 
 /**
+ * @brief   Check every stored field against the range the engine can use.
+ *
+ * The CRC proves the bytes are intact, not that they make sense. A hand
+ * edited or hostile file can carry a MIDI channel of 200 or a chain slot
+ * that does not exist. This rejects it before the parser result can replace
+ * a live pattern.
+ */
+bool eos_patch_validate(const t_eos_pattern *pattern) {
+
+    static const uint8_t step_flags =
+        EOS_STEP_ACTIVE | EOS_STEP_TIE | EOS_STEP_SLIDE | EOS_STEP_FILL |
+        EOS_STEP_MUTED;
+    uint16_t part_mask;
+    uint8_t i;
+    uint8_t part;
+    uint8_t step;
+
+    if (pattern == NULL) {
+        return false;
+    }
+
+    if ((pattern->bpm < 20u) || (pattern->bpm > 300u) ||
+        (pattern->swing > 100u) ||
+        (pattern->root >= EOS_ROOT_COUNT) ||
+        (pattern->scale >= EOS_SCALE_COUNT) ||
+        (pattern->chain_length > EOS_CHAIN_MAX) ||
+        (pattern->chain_active > 1u)) {
+        return false;
+    }
+
+    for (i = 0; i < EOS_MASTER_PARAM_COUNT; i++) {
+
+        if (i == EOS_M_FX_TYPE) {
+            if (pattern->master[i] >= EOS_FX_COUNT) {
+                return false;
+            }
+        } else if (pattern->master[i] > EOS_PARAM_MAX) {
+            return false;
+        }
+    }
+
+    part_mask = _part_mask();
+
+    for (i = 0; i < EOS_SCENE_COUNT; i++) {
+        if (((pattern->scene[i].mute & (uint16_t)~part_mask) != 0u) ||
+            ((pattern->scene[i].solo & (uint16_t)~part_mask) != 0u)) {
+            return false;
+        }
+    }
+
+    for (part = 0; part < EOS_PART_COUNT; part++) {
+
+        const t_eos_part_patch *patch = &pattern->part[part];
+        const t_eos_part_pattern *pat = &pattern->pattern[part];
+
+        if ((patch->engine >= EOS_ENGINE_COUNT) ||
+            (patch->midi_ch >= 16u) ||
+            (patch->pad >= EOS_PAD_COUNT) ||
+            (patch->scale >= EOS_SCALE_COUNT) ||
+            (patch->root >= EOS_ROOT_COUNT)) {
+            return false;
+        }
+
+        for (step = 0; step < EOS_PART_PARAM_COUNT; step++) {
+            if (patch->p[step] > EOS_PARAM_MAX) {
+                return false;
+            }
+        }
+
+        for (step = 0; step < EOS_MOD_SLOT_COUNT; step++) {
+
+            const t_eos_mod_slot *slot = &patch->mod.slot[step];
+
+            if ((slot->source >= EOS_SRC_COUNT) ||
+                (slot->dest >= EOS_PART_PARAM_COUNT) ||
+                ((slot->source != EOS_SRC_NONE) &&
+                 !eos_param_is_mod(slot->dest)) ||
+                (slot->depth < -EOS_MOD_DEPTH_MAX) ||
+                (slot->depth > EOS_MOD_DEPTH_MAX)) {
+                return false;
+            }
+        }
+
+        if ((pat->length < 1u) || (pat->length > EOS_MAX_STEPS) ||
+            (pat->play_mode >= EOS_PLAY_MODE_COUNT) ||
+            (pat->shuffle > 127u) ||
+            (pat->root_note >= EOS_ROOT_COUNT) ||
+            (pat->scale >= EOS_SCALE_COUNT)) {
+            return false;
+        }
+
+        for (step = 0; step < EOS_MAX_STEPS; step++) {
+
+            const t_eos_step *value = &pat->steps[step];
+            uint8_t lock;
+
+            if (((value->note > 127u) && (value->note != EOS_DSP_NO_NOTE)) ||
+                (value->vel < 1u) || (value->vel > 127u) ||
+                (value->gate < 1u) ||
+                ((value->flags & (uint8_t)~step_flags) != 0u) ||
+                (value->prob > 127u) ||
+                (value->micro < -24) || (value->micro > 24) ||
+                (value->ratchet < 1u) ||
+                (value->ratchet > EOS_RATCHET_MAX) ||
+                (value->lock_count > EOS_STEP_LOCK_COUNT)) {
+                return false;
+            }
+
+            for (lock = 0; lock < value->lock_count; lock++) {
+                if ((value->locks[lock].param >= EOS_PART_PARAM_COUNT) ||
+                    (value->locks[lock].value > EOS_PARAM_MAX)) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    for (i = 0; i < pattern->chain_length; i++) {
+        if (pattern->chain[i].pattern >= EOS_PATTERN_SLOTS) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
  * @brief   CRC32 of the payload, as stored in the file header.
  */
 uint32_t eos_patch_crc(const t_eos_pattern *pattern) {
@@ -320,6 +448,8 @@ int eos_patch_write(const t_eos_pattern *pattern, t_eos_write_fn write,
  * @brief   Read a pattern from a byte source.
  *
  * On error the pattern is left in the defaults state, never half loaded.
+ * A file that passes the CRC but holds an out-of-range field returns
+ * EOS_PATCH_E_INVALID after the same reset.
  */
 int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
 
@@ -440,6 +570,11 @@ int eos_patch_read(t_eos_pattern *pattern, t_eos_read_fn read, void *ctx) {
     if ((reader.crc ^ 0xffffffffu) != expected_crc) {
         eos_patch_defaults(pattern);
         return -9;
+    }
+
+    if (!eos_patch_validate(pattern)) {
+        eos_patch_defaults(pattern);
+        return EOS_PATCH_E_INVALID;
     }
 
     return 0;
@@ -901,14 +1036,15 @@ static void _read_patterns(t_reader *r, t_eos_pattern *pattern) {
 
 static void _read_scenes(t_reader *r, t_eos_pattern *pattern) {
 
+    uint16_t part_mask = _part_mask();
     uint8_t i;
 
     for (i = 0; i < EOS_SCENE_COUNT; i++) {
 
         t_eos_scene *scene = &pattern->scene[i];
 
-        scene->mute = _rd_u16(r);
-        scene->solo = _rd_u16(r);
+        scene->mute = (uint16_t)(_rd_u16(r) & part_mask);
+        scene->solo = (uint16_t)(_rd_u16(r) & part_mask);
         _rd_bytes(r, scene->trim, EOS_PART_COUNT);
         _rd_bytes(r, scene->name, EOS_SCENE_NAME_LEN);
         scene->name[EOS_SCENE_NAME_LEN - 1] = '\0';
@@ -932,6 +1068,13 @@ static void _read_chain(t_reader *r, t_eos_pattern *pattern) {
         pattern->chain[i].pattern = _rd_u8(r);
         pattern->chain[i].bars = _rd_u8(r);
     }
+}
+
+/** Low bits of a scene word that name a real part. */
+static uint16_t _part_mask(void) {
+
+    return (EOS_PART_COUNT >= 16u) ? 0xffffu
+                                   : (uint16_t)((1u << EOS_PART_COUNT) - 1u);
 }
 
 static void _copy_name(char *dest, uint32_t size, const char *src) {

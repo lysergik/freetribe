@@ -451,6 +451,195 @@ static void test_patch_rejects(void) {
 }
 
 
+/* Write a pattern, then read it back: the return value is the parser's. */
+static int _patch_read_result(const t_eos_pattern *source) {
+
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+
+    if (eos_patch_write(source, memory_write, &memory) != 0) {
+        return -1000;
+    }
+
+    memory.read_pos = 0;
+
+    return eos_patch_read(&restored, memory_read, &memory);
+}
+
+static void test_patch_validate(void) {
+
+    static t_eos_pattern pattern;
+
+    eos_patch_defaults(&pattern);
+    CHECK(eos_patch_validate(&pattern));
+    CHECK(!eos_patch_validate(NULL));
+
+    /* Every boundary is accepted, including the rest note and a 255 gate. */
+    pattern.part[0].midi_ch = 15;
+    pattern.part[0].pad = EOS_PAD_COUNT - 1;
+    pattern.part[0].scale = EOS_SCALE_COUNT - 1;
+    pattern.part[0].root = EOS_ROOT_COUNT - 1;
+    pattern.pattern[0].length = EOS_MAX_STEPS;
+    pattern.pattern[0].play_mode = EOS_PLAY_MODE_COUNT - 1;
+    pattern.pattern[0].shuffle = 127;
+    pattern.pattern[0].root_note = EOS_ROOT_COUNT - 1;
+    pattern.pattern[0].scale = EOS_SCALE_COUNT - 1;
+    pattern.pattern[0].steps[0].note = EOS_DSP_NO_NOTE;
+    pattern.pattern[0].steps[0].vel = 127;
+    pattern.pattern[0].steps[0].gate = 255;
+    pattern.pattern[0].steps[0].prob = 127;
+    pattern.pattern[0].steps[0].micro = -24;
+    pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX;
+    pattern.swing = 100;
+    pattern.root = EOS_ROOT_COUNT - 1;
+    pattern.scale = EOS_SCALE_COUNT - 1;
+    pattern.master[EOS_M_FX_TYPE] = EOS_FX_COUNT - 1;
+    pattern.master[EOS_M_FX_MIX] = EOS_PARAM_MAX;
+    pattern.chain_length = 1;
+    pattern.chain[0].pattern = EOS_PATTERN_SLOTS - 1;
+    pattern.chain[0].bars = 255;
+    pattern.chain_active = 1;
+    CHECK(eos_patch_validate(&pattern));
+    CHECK(_patch_read_result(&pattern) == 0);
+
+    /* A field outside the range is refused by the read, not clamped. */
+    eos_patch_defaults(&pattern);
+    pattern.part[0].midi_ch = 16;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].pad = EOS_PAD_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].root = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].shuffle = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].root_note = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].note = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].vel = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].vel = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].gate = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].flags = 0x20;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].prob = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].micro = 25;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].micro = -25;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].ratchet = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.swing = 101;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.root = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_FX_TYPE] = EOS_FX_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_FX_MIX] = EOS_PARAM_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_TEMPO_SYNC] = EOS_PARAM_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_active = 2;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_length = 1;
+    pattern.chain[0].pattern = EOS_PATTERN_SLOTS;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    /* The parser normalises some fields; the validator still rejects a raw
+     * struct that carries them out of range. */
+    eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_CUTOFF] = EOS_PARAM_MAX + 1;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].engine = EOS_ENGINE_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].length = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].play_mode = EOS_PLAY_MODE_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].lock_count = EOS_STEP_LOCK_COUNT + 1;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].mod.slot[0].source = EOS_SRC_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_length = EOS_CHAIN_MAX + 1;
+    CHECK(!eos_patch_validate(&pattern));
+}
+
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
 
     t_memory_file *memory = (t_memory_file *)ctx;
@@ -487,6 +676,7 @@ void run_proto(void) {
     test_publish();
     test_patch_roundtrip();
     test_patch_rejects();
+    test_patch_validate();
     test_live();
     test_dsp_guard();
 }

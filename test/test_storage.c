@@ -469,6 +469,27 @@ static void test_storage(void) {
         g_ram[7].data[20] ^= 0xff;
     }
 
+    /* A CRC-valid file with an out-of-range field is a bad file too: it
+     * must not replace the live pattern. */
+    {
+        static t_eos_pattern bad;
+        static t_eos_pattern before;
+
+        eos_patch_defaults(&bad);
+        bad.part[0].midi_ch = 16;
+        check(eos_storage_save_pattern(&storage, 0, 8, &bad) == 0,
+              "a file with a bad field saves", __LINE__);
+
+        memcpy(&before, &loaded, sizeof(before));
+        check(eos_storage_load_pattern(&storage, 0, 8, &loaded) ==
+                  EOS_STORAGE_E_FORMAT,
+              "a bad field is refused as a bad file", __LINE__);
+        check(memcmp(&loaded, &before, sizeof(loaded)) == 0,
+              "the live pattern survives a bad field", __LINE__);
+        check(eos_storage_erase_pattern(&storage, 0, 8) == 0,
+              "the bad field slot cleans up", __LINE__);
+    }
+
     check(!eos_storage_has_pattern(&storage, 0, 6), "empty slot empty", __LINE__);
     check(eos_storage_load_pattern(&storage, 0, 6, &loaded) < 0,
           "missing slot refused", __LINE__);
