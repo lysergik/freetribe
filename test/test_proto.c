@@ -471,9 +471,55 @@ static int _patch_read_result(const t_eos_pattern *source) {
     return eos_patch_read(&restored, memory_read, &memory);
 }
 
+static uint32_t _test_crc32(const uint8_t *data, uint32_t length) {
+
+    uint32_t crc = 0xffffffffu;
+    uint8_t bit;
+
+    while (length--) {
+
+        crc ^= *data++;
+
+        for (bit = 0; bit < 8u; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0u);
+        }
+    }
+
+    return crc ^ 0xffffffffu;
+}
+
+/* Payload start of a section, or 0 when it is missing. */
+static uint32_t _section_payload(const uint8_t *file, uint32_t length,
+                                 uint8_t wanted) {
+
+    uint32_t pos = 14u;
+
+    while ((pos + 5u) <= length) {
+
+        uint32_t section = (uint32_t)file[pos + 1u] |
+                           ((uint32_t)file[pos + 2u] << 8) |
+                           ((uint32_t)file[pos + 3u] << 16) |
+                           ((uint32_t)file[pos + 4u] << 24);
+
+        if (file[pos] == wanted) {
+            return pos + 5u;
+        }
+
+        if (section > (length - pos - 5u)) {
+            return 0;
+        }
+
+        pos += 5u + section;
+    }
+
+    return 0;
+}
+
 static void test_patch_validate(void) {
 
     static t_eos_pattern pattern;
+    static t_eos_pattern defaults;
+    static t_eos_pattern restored;
 
     eos_patch_defaults(&pattern);
     CHECK(eos_patch_validate(&pattern));
@@ -495,6 +541,7 @@ static void test_patch_validate(void) {
     pattern.pattern[0].steps[0].prob = 127;
     pattern.pattern[0].steps[0].micro = -24;
     pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX;
+    pattern.part[0].p[EOS_P_CUTOFF] = EOS_PARAM_MAX;
     pattern.swing = 100;
     pattern.root = EOS_ROOT_COUNT - 1;
     pattern.scale = EOS_SCALE_COUNT - 1;
@@ -507,7 +554,9 @@ static void test_patch_validate(void) {
     CHECK(eos_patch_validate(&pattern));
     CHECK(_patch_read_result(&pattern) == 0);
 
-    /* A field outside the range is refused by the read, not clamped. */
+    /* A field that reaches the engine or names a slot is refused by the
+     * read, not clamped. The parser still repairs fields it can clamp
+     * safely. */
     eos_patch_defaults(&pattern);
     pattern.part[0].midi_ch = 16;
     CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
@@ -616,6 +665,14 @@ static void test_patch_validate(void) {
     CHECK(!eos_patch_validate(&pattern));
 
     eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_VOICE_CAP] = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_FILTER_TYPE] = EOS_PARAM_MAX;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
     pattern.part[0].engine = EOS_ENGINE_COUNT;
     CHECK(!eos_patch_validate(&pattern));
 
@@ -638,6 +695,51 @@ static void test_patch_validate(void) {
     eos_patch_defaults(&pattern);
     pattern.chain_length = EOS_CHAIN_MAX + 1;
     CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].lock_count = 1;
+    pattern.pattern[0].steps[0].locks[0].param = EOS_P_VOICE_CAP;
+    pattern.pattern[0].steps[0].locks[0].value = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    /* A step that claims more locks than the format allows is refused
+     * before its stream can shift the following steps. */
+    {
+        static uint8_t file[100000];
+        t_memory_file memory;
+        uint32_t patterns;
+        uint32_t lock_byte;
+
+        eos_patch_defaults(&pattern);
+        memset(&memory, 0, sizeof(memory));
+        memory.data = file;
+        memory.capacity = sizeof(file);
+        CHECK(eos_patch_write(&pattern, memory_write, &memory) == 0);
+
+        patterns = _section_payload(memory.data, memory.length,
+                                    EOS_TAG_PATTERNS);
+        CHECK(patterns != 0);
+
+        lock_byte = patterns + 8u + 7u;
+        CHECK(file[lock_byte] == 0);
+        file[lock_byte] = 9;
+
+        {
+            uint32_t crc = _test_crc32(&file[14], memory.length - 14u);
+
+            file[10] = (uint8_t)(crc & 0xff);
+            file[11] = (uint8_t)((crc >> 8) & 0xff);
+            file[12] = (uint8_t)((crc >> 16) & 0xff);
+            file[13] = (uint8_t)((crc >> 24) & 0xff);
+        }
+
+        memory.read_pos = 0;
+        CHECK(eos_patch_read(&restored, memory_read, &memory) ==
+              EOS_PATCH_E_INVALID);
+
+        eos_patch_defaults(&defaults);
+        CHECK(memcmp(&restored, &defaults, sizeof(restored)) == 0);
+    }
 }
 
 
