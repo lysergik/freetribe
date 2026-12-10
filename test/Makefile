@@ -54,6 +54,7 @@ SOURCES := test_eos.c \
            $(SHARED_DIR)/eos_env.c \
            $(APP_DIR)/eos_scene.c \
            $(APP_DIR)/eos_storage.c \
+           ../cpu/src/kernel/device/dev_dsp_boot.c \
            ../cpu/src/kernel/device/dev_dsp_guard.c
 
 .PHONY: all test dsp sanitize syntax kernel_syntax clean
@@ -152,6 +153,7 @@ KERNEL_INCLUDES := -Istubs \
 
 KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/knl_tasks.c \
+                  ../cpu/src/kernel/device/dev_dsp_boot.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
                   ../cpu/src/kernel/service/svc_dsp.c \
                   ../cpu/src/kernel/service/svc_panel.c \

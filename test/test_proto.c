@@ -451,6 +451,88 @@ static void test_patch_rejects(void) {
 }
 
 
+static void test_dsp_boot(void) {
+
+    t_dsp_boot boot;
+
+    /* Nothing loaded yet: no attempt, no deadline, no fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.fault == DSP_FAULT_NONE, "a fresh boot has no fault",
+          __LINE__);
+    check(boot.attempts == 0, "a fresh boot has no attempt", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_WAIT,
+          "a boot that has not loaded just waits", __LINE__);
+
+    /* Success: ready ends the deadline, and no later poll faults it. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(dev_dsp_boot_attempt(&boot, true, 1000) == DSP_BOOT_WAIT,
+          "a loaded image starts the deadline", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 1500) == DSP_BOOT_WAIT,
+          "ready at the limit is in time", __LINE__);
+    check(dev_dsp_boot_ready(&boot) == DSP_BOOT_READY,
+          "a ready message ends the wait", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 99999) == DSP_BOOT_WAIT,
+          "a ready DSP never times out", __LINE__);
+    check(boot.attempts == 1, "a good boot takes one attempt", __LINE__);
+
+    /* A silent DSP: two retries, then a named fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 500) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 501) == DSP_BOOT_RETRY);
+    CHECK(boot.attempts == 1);
+    check(dev_dsp_boot_poll(&boot, 600) == DSP_BOOT_WAIT,
+          "a retry is reported once", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 600) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1101) == DSP_BOOT_RETRY);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 1200) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1701) == DSP_BOOT_FAULT);
+    CHECK(boot.attempts == 3);
+    CHECK(boot.fault == DSP_FAULT_READY);
+    CHECK(dev_dsp_boot_poll(&boot, 2000) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 3000) == DSP_BOOT_FAULT,
+          "a fault is not cleared by another load", __LINE__);
+    CHECK(boot.attempts == 3);
+    check(dev_dsp_boot_ready(&boot) == DSP_BOOT_FAULT,
+          "a late ready does not clear a fault", __LINE__);
+
+    /* A loader that refuses the image faults at once, without a retry. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, false, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_LOADER);
+    CHECK(boot.attempts == 1);
+    CHECK(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_FAULT);
+
+    /* Zero attempts means one, so a missing value cannot loop for ever. */
+    dev_dsp_boot_init(&boot, 0, 10);
+    CHECK(boot.max_attempts == 1);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 11) == DSP_BOOT_FAULT);
+
+    /* The millisecond counter wraps after 49 days; the deadline must not
+     * fire early because of it. */
+    dev_dsp_boot_init(&boot, 2, 32);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0xfffffff0u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000010u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000011u) == DSP_BOOT_RETRY);
+
+    /* A null state is not a crash. */
+    dev_dsp_boot_init(NULL, 3, 500);
+    CHECK(dev_dsp_boot_attempt(NULL, true, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_poll(NULL, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_ready(NULL) == DSP_BOOT_FAULT);
+
+    /* The fault names are distinct, for the log and the fatal screen. */
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_NONE),
+                 dev_dsp_fault_name(DSP_FAULT_LOADER)) != 0,
+          "no fault and a loader fault have different names", __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_LOADER),
+                 dev_dsp_fault_name(DSP_FAULT_READY)) != 0,
+          "a loader fault and a ready fault have different names",
+          __LINE__);
+    CHECK(dev_dsp_fault_name((t_dsp_fault)99) != NULL);
+}
+
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
 
     t_memory_file *memory = (t_memory_file *)ctx;
@@ -489,6 +571,7 @@ void run_proto(void) {
     test_patch_rejects();
     test_live();
     test_dsp_guard();
+    test_dsp_boot();
 }
 
 

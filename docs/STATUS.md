@@ -21,7 +21,7 @@ Last recorded host suite, on the current tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1490 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Host logic (`make -C test`) | 1529 checks | Portable sequencing, formats, storage, UI model, shared layout, DSP boot policy |
 | Queue (`make -C test`) | 64 checks | Kernel user-event queue and the boot log lines |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
@@ -35,7 +35,7 @@ count is needed, link here.
 | Area | What is proven | Evidence | Status | Next gate |
 | --- | --- | --- | --- | --- |
 | Build and link | ARM kernel and DSP images cross-link with the recorded toolchains and sizes | `README.md`, build log | `BUILT-HOST` | A clean build in CI from a fresh checkout |
-| Boot and DSP handshake | The state machine and loader logic are parsed and host-modelled | `svc_dsp`, `dev_dsp` syntax checks; no hardware log | `WIRED` at best, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` observed |
+| Boot and DSP handshake | The loader result, the ready deadline, the bounded retry and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` observed; the fault screen seen |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
 | DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host | `make -C test dsp`, 188 checks | `BUILT-HOST` | BF527 build, cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
@@ -48,7 +48,7 @@ count is needed, link here.
 | Samples | WAV parse/import, arena and registry bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |
-| Diagnostics | The boot log runs in the real startup path and names each task and failure; panic screen and watchdog are still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`; kernel syntax only | `WIRED` for the log, `SPEC` for the rest | A serial log from a board |
+| Diagnostics | The boot log runs in the real startup path and names each task and failure; a DSP boot fault logs its reason and traps with it; the watchdog is still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `dev_dsp_boot.c`; kernel syntax only | `WIRED` for the log and the fault, `SPEC` for the watchdog | A serial log from a board; the fault screen seen |
 | Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
 
 ## What is not verified

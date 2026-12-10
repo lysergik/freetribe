@@ -25,7 +25,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
-| P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
+| P1.2 | `blocked` | DSP ready handshake, bounded retry and a visible fault | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `test_proto`, `test/Makefile` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
@@ -47,6 +47,27 @@ This board holds the work that is ready or in progress. The order comes from
 - Not verified: no serial log exists. No board has run this code, so the
   order of the lines and the timing between them are unknown. Task P1.1 is
   `blocked` on a board, not done.
+
+## P1.2 evidence
+
+- `dev_dsp_boot` holds the boot policy with no kernel calls: three loader
+  attempts, a 500 ms ready deadline per attempt, `DSP_BOOT_RETRY` while an
+  attempt remains, and a sticky `DSP_BOOT_FAULT` with the reason `loader
+  failed` or `no ready`.
+- `svc_dsp` uses it. A refused image faults at once, a silent DSP retries
+  twice and then faults, and a fault logs its reason and calls
+  `fatal_error_impl("DSP boot failed: <reason>")`, which draws the fatal
+  screen. `svc_dsp_fault()` lets any task read the state, and
+  `svc_dsp_wait_ready()` returns instead of waiting for ever. Each reset
+  clears `g_dsp_ready` and drops the stale receive ring.
+- Check: `make -C test clean test` (1529 logic and 64 queue checks),
+  `make -C test kernel_syntax` and `make -C test sanitize` pass. 39 of the
+  logic checks are the new boot policy cases: success, the limit boundary,
+  two retries, the timeout, a loader failure, a sticky fault, a late ready,
+  zero attempts and the millisecond wrap.
+- Not verified: no board has drawn the fatal screen, so the visible fault is
+  `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in reset, boot,
+  and confirm the screen shows `DSP boot failed: no ready`.
 
 ## D0.2 evidence
 

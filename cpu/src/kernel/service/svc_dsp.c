@@ -45,8 +45,11 @@ under the terms of the GNU Affero General Public License as published by
 #include <task.h>
 
 #include "dev_dsp.h"
+#include "dev_dsp_boot.h"
 #include "dev_dsp_guard.h"
 #include "dev_dsp_ipc.h"
+
+#include "fatal_error.h"
 
 #include "dev_delay.h"
 #include "svc_dsp.h"
@@ -100,10 +103,13 @@ static t_dsp_guard g_response_guard;
 
 static volatile bool g_dsp_ready = false;
 
+/* Sticky reason the DSP is not running, readable from any task that can
+ * report it. The DSP task traps on the same value, so the panel shows it. */
+static volatile t_dsp_fault g_dsp_fault = DSP_FAULT_NONE;
+
 static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
-static u8 g_boot_attempts;
-static u32 g_ready_started;
+static t_dsp_boot g_boot;
 
 typedef void (*t_module_param_value_callback)(u16 module_id,
                                               u16 param_index,
@@ -146,6 +152,7 @@ static u32 _now_ms(void);
 static void _dsp_response_required(void);
 static void _dsp_response_received(void);
 static void _dsp_signal_ready(void);
+static void _dsp_signal_fault(t_dsp_fault fault);
 
 static void _transmit_message(u8 msg_type, u8 msg_id,
 							  u8 *payload, u8 length);
@@ -204,11 +211,18 @@ void svc_dsp_process(void)
 
 	case STATE_INIT:
 		dev_dsp_init();
+		dev_dsp_boot_init(&g_boot, DSP_BOOT_ATTEMPTS,
+		                  DSP_READY_TIMEOUT_MS);
+		g_dsp_fault = DSP_FAULT_NONE;
 		state = STATE_ASSERT_RESET;
 		break;
 
 	case STATE_ASSERT_RESET:
+		/* A ready message from the previous attempt is stale once the DSP
+		 * goes back into reset; drop it with the receive ring. */
 		g_dsp_ready = false;
+		g_dsp_fault = DSP_FAULT_NONE;
+		dev_dsp_init();
 		dev_dsp_reset(true);
 		dev_delay_start(&reset_delay, 2100);
 		state = STATE_RELEASE_RESET;
@@ -227,14 +241,12 @@ void svc_dsp_process(void)
 		// Wait 1 ms after reset released.
 		if (dev_delay_us(&reset_delay)) {
 
-			g_boot_attempts++;
-
-			if (!_dsp_boot()) {
+			if (dev_dsp_boot_attempt(&g_boot, _dsp_boot(), _now_ms()) ==
+			    DSP_BOOT_FAULT) {
 				state = STATE_ERROR;
 				break;
 			}
 
-			g_ready_started = _now_ms();
 			state = STATE_CHECK_READY;
 		}
 		break;
@@ -255,13 +267,18 @@ void svc_dsp_process(void)
 			break;
 		}
 
-		if ((u32)(_now_ms() - g_ready_started) > DSP_READY_TIMEOUT_MS) {
+		switch (dev_dsp_boot_poll(&g_boot, _now_ms())) {
 
-			if (g_boot_attempts < DSP_BOOT_ATTEMPTS) {
-				state = STATE_ASSERT_RESET;
-			} else {
-				state = STATE_ERROR;
-			}
+		case DSP_BOOT_RETRY:
+			state = STATE_ASSERT_RESET;
+			break;
+
+		case DSP_BOOT_FAULT:
+			state = STATE_ERROR;
+			break;
+
+		default:
+			break;
 		}
 		break;
 
@@ -271,7 +288,12 @@ void svc_dsp_process(void)
 
 	case STATE_ERROR:
 	default:
-		PANIC(PANIC_GENERIC);
+		/* The reason is on the panel: the fatal screen shows the message,
+		 * and any task can read g_dsp_fault. */
+		_dsp_signal_fault(g_boot.fault);
+		DLOG("dsp fault: %s", dev_dsp_fault_name(g_boot.fault));
+		fatal_error_impl("DSP boot failed: %s",
+		                 dev_dsp_fault_name(g_boot.fault));
 		break;
 	}
 }
@@ -357,10 +379,15 @@ void svc_dsp_wait_ready(void)
 	}
 	taskEXIT_CRITICAL();
 
-	while (!g_dsp_ready) {
+	while ((!g_dsp_ready) && (g_dsp_fault == DSP_FAULT_NONE)) {
 		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 	}
 	g_dsp_ready_wait_task = NULL;
+}
+
+t_dsp_fault svc_dsp_fault(void)
+{
+	return g_dsp_fault;
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -710,9 +737,27 @@ static void _dsp_signal_ready(void)
 {
 	TaskHandle_t ready_wait_task = NULL;
 
+	(void)dev_dsp_boot_ready(&g_boot);
+
 	taskENTER_CRITICAL();
 	if (!g_dsp_ready) {
 		g_dsp_ready = true;
+		ready_wait_task = g_dsp_ready_wait_task;
+	}
+	taskEXIT_CRITICAL();
+
+	if (ready_wait_task != NULL) {
+		xTaskNotifyGive(ready_wait_task);
+	}
+}
+
+static void _dsp_signal_fault(t_dsp_fault fault)
+{
+	TaskHandle_t ready_wait_task = NULL;
+
+	taskENTER_CRITICAL();
+	if (!g_dsp_ready) {
+		g_dsp_fault = fault;
 		ready_wait_task = g_dsp_ready_wait_task;
 	}
 	taskEXIT_CRITICAL();
