@@ -41,6 +41,9 @@
  *                                     CPU publishes it
  *   BENCH_OSC=noise ./bench_dsp       oscillator 1 becomes the noise source
  *   BENCH_OSC=karplus ./bench_dsp     oscillator 1 becomes a plucked string
+ *   BENCH_OSC2=fm BENCH_OSC3=karplus  oscillator 2 and 3 by type, so the
+ *                                     all-analog and special-heavy cases
+ *                                     can be measured against each other
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -100,8 +103,9 @@ static void render(uint32_t frames);
 static void publish_rests(void);
 static bool publish_sample(uint8_t slot);
 static int filter_from_name(const char *name);
+static int osc_from_name(const char *name);
 static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample,
-                       uint8_t osc);
+                       uint8_t osc, uint8_t osc2, uint8_t osc3);
 static void start_voices(uint32_t voices);
 
 /*----- Extern function implementations ------------------------------*/
@@ -114,6 +118,8 @@ int main(void) {
     uint8_t fx = EOS_FX_CHORUS;
     uint8_t filter = EOS_FILTER_LP;
     uint8_t osc = EOS_OSC_ANALOG;
+    uint8_t osc2 = EOS_OSC_ANALOG;
+    uint8_t osc3 = EOS_OSC_FM;
     const char *filter_name = "lp";
     const char *osc_name = "analog";
     bool sample = false;
@@ -169,6 +175,32 @@ int main(void) {
         osc_name = env;
     }
 
+    if ((env = getenv("BENCH_OSC2")) != 0) {
+
+        int found = osc_from_name(env);
+
+        if (found < 0) {
+            printf("bench: no oscillator called '%s' (analog wavetable "
+                   "phased fm noise karplus)\n", env);
+            return 1;
+        }
+
+        osc2 = (uint8_t)found;
+    }
+
+    if ((env = getenv("BENCH_OSC3")) != 0) {
+
+        int found = osc_from_name(env);
+
+        if (found < 0) {
+            printf("bench: no oscillator called '%s' (analog wavetable "
+                   "phased fm noise karplus)\n", env);
+            return 1;
+        }
+
+        osc3 = (uint8_t)found;
+    }
+
     mark = (getenv("BENCH_MARK") != 0);
 
     g_shared = map_shared();
@@ -190,7 +222,7 @@ int main(void) {
     }
 
     for (i = 0; i < EOS_PART_COUNT; i++) {
-        setup_part((uint8_t)i, fx, filter, sample, osc);
+        setup_part((uint8_t)i, fx, filter, sample, osc, osc2, osc3);
     }
 
     /* The master effect is part of the load: a hall on the whole bus costs
@@ -366,6 +398,37 @@ static int filter_from_name(const char *name) {
     return -1;
 }
 
+/**
+ * @brief   Oscillator types for the second and third slots.
+ *
+ * @return  The type, or -1 if the name is not one of them.
+ */
+static int osc_from_name(const char *name) {
+
+    static const struct {
+        const char *name;
+        uint8_t type;
+    } types[] = {
+        { "analog", EOS_OSC_ANALOG },
+        { "wavetable", EOS_OSC_WAVETABLE },
+        { "phased", EOS_OSC_PHASE_DIST },
+        { "fm", EOS_OSC_FM },
+        { "noise", EOS_OSC_NOISE },
+        { "karplus", EOS_OSC_KARPLUS }
+    };
+
+    uint32_t i;
+
+    for (i = 0; i < (uint32_t)(sizeof(types) / sizeof(types[0])); i++) {
+
+        if (strcmp(name, types[i].name) == 0) {
+            return (int)types[i].type;
+        }
+    }
+
+    return -1;
+}
+
 static double now(clockid_t clock_id) {
 
     struct timespec t;
@@ -426,7 +489,7 @@ static void publish_rests(void) {
  * envelope: the most a part can ask of a voice.
  */
 static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample,
-                       uint8_t osc) {
+                       uint8_t osc, uint8_t osc2, uint8_t osc3) {
 
     uint16_t id = (uint16_t)((uint16_t)part << 8);
 
@@ -455,11 +518,11 @@ static void setup_part(uint8_t part, uint8_t fx, uint8_t filter, bool sample,
         module_set_param((uint16_t)(id | EOS_P_OSC1_LEVEL), EOS_PARAM_MAX);
     }
 
-    module_set_param((uint16_t)(id | EOS_P_OSC2_TYPE), EOS_OSC_ANALOG);
+    module_set_param((uint16_t)(id | EOS_P_OSC2_TYPE), osc2);
     module_set_param((uint16_t)(id | EOS_P_OSC2_SHAPE), 0);
     module_set_param((uint16_t)(id | EOS_P_OSC2_LEVEL), EOS_PARAM_MAX);
 
-    module_set_param((uint16_t)(id | EOS_P_OSC3_TYPE), EOS_OSC_FM);
+    module_set_param((uint16_t)(id | EOS_P_OSC3_TYPE), osc3);
     module_set_param((uint16_t)(id | EOS_P_OSC3_LEVEL), EOS_PARAM_MAX);
 
     module_set_param((uint16_t)(id | EOS_P_CUTOFF), 900);

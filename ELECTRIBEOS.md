@@ -340,13 +340,17 @@ took the host CPU time at 32 voices from a 148,845 ns/block median to
 The same-tree instruction comparison was measured on this host, three runs
 each, with `BENCH_MARK=1 BENCH_VOICES=N ./test/icount ./test/bench_pcs`: the
 pre-M6 commit `3f21556` is 1,738,894 (1,738,890..1,738,930) at 32 voices and
-the recovered tree is 1,726,670 (1,726,670..1,726,846), 12,224 lower. At 14
-voices the recovered tree is 949,725 (949,677..949,731). The recovery is a
-fast path for the default combination, two analog-family slots and a special
-third slot: it tests `c_special` once per frame instead of three times. The
-figures above and the 1,763,457 row are from earlier sessions on other trees
-and are kept as history; they cannot be compared with a count from this
-host.
+the recovered tree is 1,722,524 (1,722,506..1,722,641), 16,370 lower. At 14
+voices the recovered tree is 947,953 (947,861..948,015). The default mix, two
+common slots and a special third, takes its own path; the other seven
+combinations take one switch. Against the pre-change tree `6511bb3`, the
+all-analog mask (`BENCH_OSC3=analog`) is 1,622,059 (1,622,052..1,622,169)
+against 1,630,361 (1,630,287..1,630,438), 8,302 lower, and the special-heavy
+mask (`BENCH_OSC=noise BENCH_OSC2=fm BENCH_OSC3=karplus`) is 1,941,474
+(1,941,445..1,941,580) against 1,998,851 (1,998,715..1,998,933), 57,377
+lower. The figures above and the 1,763,457 row are from earlier sessions on
+other trees and are kept as history; they cannot be compared with a count
+from this host.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
