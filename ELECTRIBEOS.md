@@ -286,7 +286,8 @@ rejection and field validation, scene crossfades, knob page coverage of all
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, the app panel and sample files
 linked into the suite so the NULL-storage save, load and sample routes show
-their mount dialogs, and every size and offset in the shared block pinned
+their mount dialogs, the 30 Hz panel paint, real screen timers and the LED
+message cache, and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
@@ -767,7 +768,7 @@ app is syntax checked (`make -C test syntax`, also run by CI), which catches
 type and warning mistakes but proves nothing about linking or behaviour:
 
 * `cpu/src/apps/electribeos/electribeos.c` — boot sequence, run loop and publishing
-* `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display; the save and load routes are host-tested
+* `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display; the save and load routes, paint cadence and LED message cache are host-tested
 * `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena; the no-card route is host-tested
 * `cpu/src/apps/electribeos/eos_panel_actions.c` — knob, storage and sample routes, host-tested
 

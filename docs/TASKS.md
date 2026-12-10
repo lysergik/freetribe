@@ -26,7 +26,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes | — | — |
 | S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
 | S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
-| S5 | `claimed` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `svc_panel.c`, `test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | LED and display paints are time-throttled to 30-60 Hz, a repeated LED state sends no MCU message, toast and overlay timers use elapsed milliseconds, and the host suite passes | — | — |
+| S5 | `done` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
 | P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
 | P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
@@ -186,6 +186,27 @@ merge. No document conflict was left open; the merge needed none.
 - The writer declares the meta (26 bytes) and parts (172 bytes per part)
   section lengths it emits.
 - Not target-verified: no card load or power cycle has run.
+
+## S5 evidence
+
+- Claim commit `2d92160`; implementation and tests are in `74c7c9a`; this
+  evidence and the status updates are in the follow-up commit.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1655 logic,
+  64 queue and 211 render checks, all pass.
+- `eos_app_panel_paint(now_half_ms)` paints at most every 66 half-ms (30 Hz).
+  It runs after `_publish_all` on publish loops and on every other loop, and
+  passes elapsed half-ms divided by two to `eos_screen_tick`.
+- `svc_panel_set_led` now lives in `svc_panel_led.c` with one state cache.
+  The first state for an LED is sent, a repeat returns before
+  `dev_mcu_tx_enqueue`, and toggle uses the same path. `test_panel_led`
+  checks the MCU message boundary (9 checks).
+- `test_app_routes` adds 10 checks: first paint, skipped frame, 30 Hz
+  repaint, unchanged pixels, changed layer, real 33 ms toast, and a 32-bit
+  half-ms clock wrap.
+- No target timing was measured. The old loop already painted about 31 Hz;
+  this change makes the cadence time-based and removes duplicate LED
+  messages, so it is not a measured CPU reduction.
+- Not target-verified: no panel, display or MCU has run this code.
 
 ## Claim template
 
