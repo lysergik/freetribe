@@ -69,7 +69,10 @@ uint8_t g_dirty;
 uint8_t g_unsaved;
 bool g_playing;
 
+static t_eos_shared g_shared;
+
 static void (*g_button_callback)(uint8_t, bool);
+static void (*g_trigger_callback)(uint8_t, uint8_t, bool);
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 
 /*----- Static function implementations ------------------------------*/
@@ -89,6 +92,8 @@ void ft_register_panel_callback(t_panel_event event, void *callback) {
 
     if (event == BUTTON_EVENT) {
         g_button_callback = (void (*)(uint8_t, bool))callback;
+    } else if (event == TRIGGER_EVENT) {
+        g_trigger_callback = (void (*)(uint8_t, uint8_t, bool))callback;
     }
 }
 
@@ -168,6 +173,14 @@ void run_app_routes(void) {
         return;
     }
 
+    check(g_trigger_callback != NULL,
+          "the app registers its trigger callback", __LINE__);
+
+    if (g_trigger_callback == NULL) {
+        eos_display_init(NULL);
+        return;
+    }
+
     /* WRITE on a non-FAT card: the save route shows the mount reason. */
     eos_screen_init(&g_screen);
     g_mount_status = EOS_STORAGE_MOUNT_NOT_FAT;
@@ -214,6 +227,31 @@ void run_app_routes(void) {
     g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
     g_button_callback(EOS_BTN_WRITE, true);
     check(g_unsaved == 1, "a failed save keeps the unsaved mark", __LINE__);
+
+    /* A recorded pad writes the live step and marks it unsaved. */
+    eos_screen_init(&g_screen);
+    eos_patch_defaults(&g_pattern);
+    eos_ui_init(&g_ui);
+    g_ui.layer = EOS_LAYER_SEQUENCER;
+    g_ui.recording = true;
+    g_playing = true;
+    g_unsaved = 0;
+    eos_publish_init(&g_publish, &g_shared);
+    g_shared.playhead.playing = true;
+    g_shared.playhead.step = 0;
+    g_shared.playhead.frames_to_next = 0;
+    g_shared.playhead.frames_per_step = 0;
+    g_screen.kind = EOS_SCREEN_STEPS;
+    g_trigger_callback(0, 100, true);
+    check(g_pattern.pattern[0].steps[0].note == eos_ui_note_of(0),
+          "a recorded pad writes the step", __LINE__);
+    check(g_pattern.pattern[0].steps[0].vel == 100,
+          "the recorded pad keeps its velocity", __LINE__);
+    check(g_screen.step == 0, "the recorded step becomes the focus", __LINE__);
+    check(g_unsaved == 1,
+          "a recorded step marks the pattern unsaved", __LINE__);
+    g_trigger_callback(0, 100, false);
+    check(g_unsaved == 1, "releasing the pad keeps the edit", __LINE__);
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);

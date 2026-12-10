@@ -863,19 +863,13 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     uint8_t step_index = (screen->step < EOS_MAX_STEPS) ? screen->step : 0u;
     const t_eos_step *step = &pattern->pattern[ui->part].steps[step_index];
 
-    (void)status;
-
     _part_name(pattern, ui->part, name, sizeof(name));
-    _append(line, &pos, "A");
-    _append_num(line, &pos, (uint16_t)((eos_ui_slot_of(ui) % 16u) + 1u), 2);
-    _append(line, &pos, " ");
+    _append(line, &pos, "SEQUENCE ");
     _append(line, &pos, name);
-    _append(line, &pos, " SEQ ");
-    _append_num(line, &pos, (uint16_t)(first + 1u), 2);
+    _append(line, &pos, " ");
+    _append_num(line, &pos, (uint16_t)(first + 1u), 1);
     _append(line, &pos, "-");
-    _append_num(line, &pos, (uint16_t)(first + 16u), 2);
-    _append(line, &pos, " PART ");
-    _append_num(line, &pos, (uint16_t)(ui->part + 1u), 2);
+    _append_num(line, &pos, (uint16_t)(first + 16u), 1);
     _header(gfx, line);
 
     for (i = 0; i < 16u; i++) {
@@ -886,34 +880,52 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
         int16_t x = (int16_t)(col * 16);
         int16_t y = (int16_t)(12 + (row * 8));
         const t_eos_step *s = &pattern->pattern[ui->part].steps[index];
+        bool focused = (index == screen->step);
+        bool playing = status->playing && (status->bar == ui->page) &&
+                       (status->step == i);
         char mark[2];
 
-        if (index == screen->step) {
+        if (playing) {
             eos_gfx_fill(gfx, x, y, 16, 8, true);
         } else {
             eos_gfx_box(gfx, x, y, 16, 8, true);
         }
 
-        mark[0] = ((s->flags & EOS_STEP_ACTIVE) != 0) ? '#' : '.';
-        if ((s->flags & EOS_STEP_FILL) != 0) {
-            mark[0] = '*';
+        /* The focus ring stays visible on a filled playhead cell. */
+        if (focused) {
+            eos_gfx_box(gfx, (int16_t)(x + 1), (int16_t)(y + 1), 14, 6,
+                        !playing);
         }
+
         if ((s->flags & EOS_STEP_TIE) != 0) {
-            mark[0] = '-';
+            mark[0] = 'T';
+        } else if ((s->flags & EOS_STEP_SLIDE) != 0) {
+            mark[0] = 'S';
+        } else if ((s->flags & EOS_STEP_FILL) != 0) {
+            mark[0] = 'F';
+        } else if ((s->flags & EOS_STEP_ACTIVE) != 0) {
+            mark[0] = '#';
+        } else {
+            mark[0] = '.';
         }
         mark[1] = '\0';
 
-        if (index == screen->step) {
+        if (playing) {
             eos_gfx_text_inv(gfx, (int16_t)(x + 1), (int16_t)(y + 1), mark, 1);
+            eos_gfx_fill(gfx, (int16_t)(x + 6), (int16_t)(y + 3), 4, 2, false);
         } else {
             eos_gfx_text(gfx, (int16_t)(x + 1), (int16_t)(y + 1), mark, 1);
+        }
+
+        if (s->lock_count > 0u) {
+            eos_gfx_pixel(gfx, (int16_t)(x + 13), (int16_t)(y + 2), !playing);
         }
     }
 
     eos_screen_note_name(step->note, note);
     pos = 0;
     _append(line, &pos, "STEP ");
-    _append_num(line, &pos, (uint16_t)(screen->step + 1u), 2);
+    _append_num(line, &pos, (uint16_t)(step_index + 1u), 2);
     _append(line, &pos, " NOTE ");
     _append(line, &pos, note);
     _append(line, &pos, " VEL ");
@@ -928,7 +940,13 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " RAT ");
     _append_num(line, &pos, step->ratchet, 1);
     _append(line, &pos, " MICRO ");
-    _append_num(line, &pos, (uint16_t)(step->micro + 24), 2);
+    if (step->micro < 0) {
+        _append(line, &pos, "-");
+        _append_num(line, &pos, (uint16_t)(-step->micro), 2);
+    } else {
+        _append(line, &pos, "+");
+        _append_num(line, &pos, (uint16_t)step->micro, 2);
+    }
     _append(line, &pos, " LOCKS ");
     _append_num(line, &pos, step->lock_count, 1);
     eos_gfx_text(gfx, 1, 40, line, 1);
@@ -937,7 +955,7 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
         eos_gfx_text(gfx, 1, 46, "LOCK EDIT", 1);
     }
 
-    _footer(gfx, "BAR PAGE SHIFT 5-8 ENTER DETAIL");
+    _footer(gfx, "PAD STEP BAR PAGE ENTER DETAIL");
 }
 
 static void _step_value(const t_eos_step *step, uint8_t field, char *value) {

@@ -152,6 +152,7 @@ static void _paint_display(void) {
     status.scene = g_ui.scene;
     status.part = g_ui.part;
     status.bar = (playhead != 0) ? (uint8_t)(playhead->step / 16u) : 0u;
+    status.step = (playhead != 0) ? (uint8_t)(playhead->step % 16u) : 0u;
     status.playing = g_playing;
     status.recording = g_ui.recording;
     status.dirty = (g_unsaved != 0);

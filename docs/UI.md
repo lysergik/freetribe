@@ -271,8 +271,8 @@ focused step, not a separate detail screen.
 
 `ENTER` on a focused step opens the inline detail: the inspector becomes
 eight editable fields, the pads become a keyboard, and the knob rail labels
-become `NOTE VEL GATE PROB RAT MIC TIE FILL` plus the three fixed controls.
-`ENTER` or `EXIT` returns to the grid.
+become `NO VE GA PR RA MI TI FI` plus the three fixed controls. `ENTER` or
+`EXIT` returns to the grid.
 
 Live record uses the same screen. `RECORD` arms, `PLAY` starts, pads write the
 nearest step with their velocity. A recorded note is visible immediately: the

@@ -41,7 +41,7 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xad7eec40u, 0x0c0fbf3eu, 0xfe76a91du, 0x17ef2207u,
+    0xad7eec40u, 0x0c0fbf3eu, 0xdeb9cd51u, 0x17ef2207u,
     0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
     0x697c93ebu};
 
@@ -300,6 +300,66 @@ void run_screen(void) {
         check(lit, "the PERFORM inspector row is drawn", __LINE__);
     }
 
+    /* The SEQUENCE grid marks state, playhead, focus and locks. */
+    {
+        uint32_t plain;
+        uint32_t filled;
+
+        g_ui.page = 0;
+        g_screen.step = 1;
+        g_status.playing = false;
+        g_status.bar = 0;
+        g_status.step = 0;
+        _draw(EOS_SCREEN_STEPS);
+        plain = _hash(&g_gfx);
+
+        check(eos_gfx_get(&g_gfx, 30, 15),
+              "the focused step is ringed", __LINE__);
+        check(!eos_gfx_get(&g_gfx, 24, 15),
+              "the focused step keeps its interior dark", __LINE__);
+
+        g_status.playing = true;
+        g_status.step = 2;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != plain,
+              "the playhead changes the grid", __LINE__);
+        check(eos_gfx_get(&g_gfx, 44, 15),
+              "the playhead cell is inverted", __LINE__);
+        check(!eos_gfx_get(&g_gfx, 39, 15),
+              "the playhead has a dark marker", __LINE__);
+
+        g_status.playing = false;
+        g_pattern.pattern[0].steps[3].lock_count = 1;
+        _draw(EOS_SCREEN_STEPS);
+        check(eos_gfx_get(&g_gfx, 61, 14),
+              "a lock draws a dot in the cell", __LINE__);
+        g_pattern.pattern[0].steps[3].lock_count = 0;
+        _draw(EOS_SCREEN_STEPS);
+        check(!eos_gfx_get(&g_gfx, 61, 14),
+              "a step without locks has no dot", __LINE__);
+
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_FILL;
+        _draw(EOS_SCREEN_STEPS);
+        filled = _hash(&g_gfx);
+        check(filled != plain, "a fill changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_SLIDE;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != filled, "a slide changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_TIE;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != filled, "a tie changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE;
+
+        g_ui.page = 1;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != plain,
+              "the page changes the grid range", __LINE__);
+        g_ui.page = 0;
+        g_screen.step = 0;
+        g_status.playing = true;
+        g_status.step = 0;
+    }
+
     /* The step detail selects one field and shows the step's lock count. */
     {
         uint32_t first;
@@ -464,8 +524,10 @@ static void _setup(void) {
     g_status.scene = 0;
     g_status.part = 0;
     g_status.bar = 0;
+    g_status.step = 0;
     g_status.playing = true;
     g_status.recording = false;
+    g_status.dirty = false;
 }
 
 static void _draw(uint8_t kind) {

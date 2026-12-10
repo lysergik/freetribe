@@ -665,20 +665,23 @@ Verified on host:
   unsaved), a title, a body, the 11-label knob rail
   (`LV PA PI RS EG MD AT IF DE OS MS`) and a footer; the boot screen has no
   rail or footer. The PERFORM body is the 4 by 4 part grid plus an inspector
-  row for the selected part's level, cutoff and pan. The name and performance
-  text overlays use the same status line. A knob turn shows a 1.5 second
-  overlay with the name, value, bar and range, and leaves the rail visible.
-  Dialogs stack; the newest is visible and PERFORM clears the stack.
-  Workspace keys push their screen, `EXIT` pops the stack and moves the
-  workspace with it. The screen suite covers the primitives, the stack, the
-  status row, the five bands, the PERFORM grid and inspector, the dirty mark,
-  the rail and its selected-label inversion, the overlay, the dialog stack, a
-  held button, the toast timeout, the parameter and utility pages, and a 128
-  by 64 hash for each screen plus the dialog and toast; 65 panel checks cover
-  the workspace mapping, the stack walk, held keys and the modal dialog; 105
-  action checks run the real part, master, lock, step-detail and performance
-  knob routes, the three encoders and their exact overlays, every save and
-  load result, and every sample import result. The pattern browser occupancy,
+  row for the selected part's level, cutoff and pan. The SEQUENCE body is two
+  rows of eight step cells with `#`/`.`/`F`/`S`/`T`, the playhead, the focus
+  ring and a lock dot, plus the step inspector. The name and performance text
+  overlays use the same status line. A knob turn shows a 1.5 second overlay
+  with the name, value, bar and range, and leaves the rail visible. Dialogs
+  stack; the newest is visible and PERFORM clears the stack. Workspace keys
+  push their screen, `EXIT` pops the stack and moves the workspace with it.
+  The screen suite covers the primitives, the stack, the status row, the five
+  bands, the PERFORM grid and inspector, the SEQUENCE grid, playhead, focus
+  ring and lock dot, the dirty mark, the rail and its selected-label
+  inversion, the overlay, the dialog stack, a held button, the toast timeout,
+  the parameter and utility pages, and a 128 by 64 hash for each screen plus
+  the dialog and toast; 65 panel checks cover the workspace mapping, the
+  stack walk, held keys and the modal dialog; 106 action checks run the real
+  part, master, lock, step-detail and performance knob routes, the three
+  encoders and their exact overlays, every save and load result, and every
+  sample import result. The pattern browser occupancy,
   utility values and sample header are placeholders
 * modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
   knob 2 to aftertouch; the values are clamped, published in the control

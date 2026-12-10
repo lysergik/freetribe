@@ -397,16 +397,17 @@ The step screen shows the selected part as a 16 step grid, two rows of eight.
 The playhead is an inverted cell; the focused step is ringed.
 
 ```
-A01 KICK SEQ 1-16 PART 01 120
+S1 P01 120 PLAY B1
+SEQUENCE KICK 1-16
 01# 02. 03# 04. 05# 06. 07# 08.
 09# 10. 11# 12. 13# 14. 15# 16.
              ^ playhead
 STEP 05 NOTE C5 VEL 100 GATE 50
-PROB 100 RAT 1 MICRO 0 LOCKS 2
+PROB 100 RAT 1 MICRO +00 LOCKS 2
 
 
 
-BAR PAGE SHIFT 5-8 ENTER DETAIL
+PAD STEP BAR PAGE ENTER DETAIL
 ```
 
 The grid shows active, fill, slide and tie marks. The bar buttons page 1 to
@@ -1071,7 +1072,7 @@ The step grid is in section 3.5.
 
 | Field | Meaning |
 | --- | --- |
-| `SEQ 1-16` | The visible page, steps 1 to 16 |
+| `1-16` | The visible page, steps 1 to 16 |
 | `STEP 05` | The focused step |
 | `NOTE C5` | Note for the focused step |
 | `VEL 100` | Velocity |
@@ -1134,9 +1135,10 @@ lock count. `M2`.
    pad's velocity.
 5. Press `STOP` when done. The pattern keeps the last take.
 
-A note starts at the step it lands on. A held note does not set a tie yet.
-To remove a wrong note, focus the step and press `PART_ERASE`. It clears
-the note, its locks and its flags. `M1`.
+A note starts at the step it lands on. The step cell, the inspector and the
+dirty mark update as soon as the note lands. A held note does not set a tie
+yet. To remove a wrong note, focus the step and press `PART_ERASE`. It
+clears the note, its locks and its flags. `M1`.
 
 In `KEYBOARD`, a pad while `PLAY` runs writes the nearest step. In
 `SEQUENCER` with the transport stopped, a pad writes the focused step:
@@ -1151,7 +1153,8 @@ a pattern move without automation lanes.
 
 1. In the sequencer, press a pad to focus the step.
 2. Turn any knob. The value is written to that step, not to the part.
-3. The display shows `LOCK` and the parameter name.
+3. The display shows `LOCK` and the parameter name. The grid marks the
+   step with a dot, and the inspector shows `LOCKS n`.
 4. Press `PART_ERASE` to clear the step, including its locks.
 5. `MFX_HOLD` copies the locks, `SHIFT` + `MFX_HOLD` pastes them.
 

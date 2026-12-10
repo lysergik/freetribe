@@ -68,6 +68,7 @@ typedef struct {
     uint8_t scene;
     uint8_t part;
     uint8_t bar;
+    uint8_t step; ///< Playhead step within the page.
     bool playing;
     bool recording;
     bool dirty; ///< The live pattern has unsaved edits.
