@@ -287,7 +287,7 @@ their mount dialogs, and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
-Another 188 checks build the real DSP engine for the host, map the shared
+Another 211 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -362,9 +362,22 @@ switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
 Those rows come from `BENCH_OSC`, which the benchmark records. The
 common/special oscillator split, ported from the freebuff experiment, then
 took the host CPU time at 32 voices from a 148,845 ns/block median to
-139,372 ns/block over seven runs each, about 6.4% lower. That is host timing,
-not an instruction count; `icount` did not produce a usable count on this
-host, so the instruction figures above remain pre-split.
+139,372 ns/block over seven runs each, about 6.4% lower. That is host timing.
+
+The same-tree instruction comparison was measured on this host, three runs
+each, with `BENCH_MARK=1 BENCH_VOICES=N ./test/icount ./test/bench_pcs`: the
+pre-M6 commit `3f21556` is 1,738,894 (1,738,890..1,738,930) at 32 voices and
+the recovered tree is 1,722,524 (1,722,506..1,722,641), 16,370 lower. At 14
+voices the recovered tree is 947,953 (947,861..948,015). The default mix, two
+common slots and a special third, takes its own path; the other seven
+combinations take one switch. Against the pre-change tree `6511bb3`, the
+all-analog mask (`BENCH_OSC3=analog`) is 1,622,059 (1,622,052..1,622,169)
+against 1,630,361 (1,630,287..1,630,438), 8,302 lower, and the special-heavy
+mask (`BENCH_OSC=noise BENCH_OSC2=fm BENCH_OSC3=karplus`) is 1,941,474
+(1,941,445..1,941,580) against 1,998,851 (1,998,715..1,998,933), 57,377
+lower. The figures above and the 1,763,457 row are from earlier sessions on
+other trees and are kept as history; they cannot be compared with a count
+from this host.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up

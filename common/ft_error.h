@@ -82,7 +82,9 @@ typedef enum {
     PANIC_STACK_CORRUPTION = 2,
     PANIC_EXCEPTION        = 3,
     PANIC_UNHANDLED_STATE  = 4,
-    PANIC_FREERTOS         = 5
+    PANIC_FREERTOS         = 5,
+    PANIC_DSP_BOOT         = 6,
+    PANIC_DSP_READY        = 7
 } e_panic_codes;
 
 #define PANIC(error_code)                    \

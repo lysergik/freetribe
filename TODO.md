@@ -643,12 +643,19 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   experiment is on the integration branch: analog, wavetable and phase
   distortion stay in an inlined `_osc_common`, while FM, noise and Karplus
   take `_osc_special`, selected by a cached `c_special` mask. The host suite
-  passes 1519 logic checks, 61 queue checks and 188 render checks, plus ASan,
+  passes 1519 logic checks, 61 queue checks and 211 render checks, plus ASan,
   UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
   same host, moved from a 148,845 ns/block median before the split to
-  139,372 ns/block after, about 6.4% lower. The instruction count was not
-  re-recorded: `icount` stopped after 800 instructions on this host, so the
-  1,763,457 figure above is pre-port. No target code ran.
+  139,372 ns/block after, about 6.4% lower. The same-tree comparison on this host, three runs each, is: pre-M6
+  `3f21556` 1,738,894 (1,738,890..1,738,930) at 32 voices; recovered tree
+  1,722,524 (1,722,506..1,722,641), 16,370 lower. At 14 voices the recovered
+  tree is 947,953 (947,861..948,015). The default mix takes its own path and
+  the other seven masks take one switch. Against `6511bb3`, all-analog is
+  1,622,059 (1,622,052..1,622,169) against 1,630,361, and special-heavy is
+  1,941,474 (1,941,445..1,941,580) against 1,998,851, so the general path is
+  8,302 and 57,377 lower rather than higher. The five controls keep their
+  render checks. The figures above are pre-port and are kept as history; they
+  cannot be compared with a count from this host. No target code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
