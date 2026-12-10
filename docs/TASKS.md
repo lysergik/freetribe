@@ -28,7 +28,7 @@ This board holds the work that is ready or in progress. The order comes from
 | S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes |
 | P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
-| D0.2 | `review` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/9df49b21f659f114e7c5ef56` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
+| D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
@@ -91,9 +91,10 @@ This board holds the work that is ready or in progress. The order comes from
 
 ## D0.2 evidence
 
-State: the reconcile below is merged. The remaining sweep of
-`ELECTRIBEOS.md` and the `M13` scene-count wording are in review on
-`freebuff/9df49b21f659f114e7c5ef56`, which is why the row is `review`.
+State: merged into `electribeos` as `9e7246c`, from the review branch
+`freebuff/9df49b21f659f114e7c5ef56`. The reconcile below and the
+`ELECTRIBEOS.md` sweep with the `M13` scene-count wording both land in that
+merge. No document conflict was left open; the merge needed none.
 
 - Workspace names now match [`docs/UI.md`](UI.md) in both control documents:
   `PERFORM`, `SEQUENCE`, `SOUND`, `LIBRARY`, with `SCENE` and `SYSTEM` as
@@ -106,7 +107,11 @@ State: the reconcile below is merged. The remaining sweep of
   `M1` to `M3` rows use the status words directly and link to
   [`STATUS.md`](STATUS.md).
 - Scene count is 8 in every live document; the 8 versus 16 question is closed
-  in `docs/UI.md`.
+  in `docs/UI.md`. `M13` in the manual says "Scene solo, trim and fade; the
+  scene count is 8".
+- `ELECTRIBEOS.md` was swept too: the layout row, the tested-state list, the
+  panel paragraphs and the pattern browser use the workspace names, and
+  `CHORD` and `STEP_JUMP` are described as functions, not workspaces.
 - Voice wording is unchanged: 32 slots, about 14 in the budget, never a
   32-voice shipping claim. `README.md`, `TODO.md`, `usermanual.md`,
   `PRODUCT.md` and `STATUS.md` agree.
