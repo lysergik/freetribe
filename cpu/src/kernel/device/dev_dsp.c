@@ -72,36 +72,31 @@ static u8 s_rx_rbmem[DSP_SPI_RX_BUF_LEN];
 
 
 // volatile static bool s_tx_complete = false;
-volatile static bool s_rx_complete = false;
+static volatile bool s_rx_complete = false;
 
 /*----- Extern variable definitions ----------------------------------*/
 
 /*----- Static function prototypes -----------------------------------*/
 
-static int _dsp_spi_tx_dequeue(u8 *p_byte);
 static void _dsp_spi_rx_enqueue(u8 *p_byte);
 
-static void _dsp_spi_tx_boot_blocking(u8 *buffer, u32 length);
-static void _dsp_spi_wait_boot_ena(void);
-static void _dsp_spi_tx_byte(const u8 *p_byte);
-static void _dsp_spi_tx_next(void);
-static void _dsp_spi_rx_byte(void);
+static bool _dsp_spi_wait_boot_ena(void);
 
-static void _dsp_spi_tx_callback(void);
-static void _dsp_spi_rx_callback(void);
 
-static bool _dsp_spi_idle(void);
 bool _dsp_spi_enabled(void);
 
 /*----- Extern function implementations ------------------------------*/
 
 void dev_dsp_init(void)
 {
-	// rb_err_t err;
-	// err  = ring_buffer_init(&s_tx_rb, s_tx_rbmem, sizeof(s_tx_rbmem[0]), ARRAY_SIZE(s_tx_rbmem));
-	// err |= ring_buffer_init(&s_rx_rb, s_rx_rbmem, sizeof(s_rx_rbmem[0]), ARRAY_SIZE(s_rx_rbmem));
-	// if (RING_BUFFER_OK != err)
-	// 	PANIC(PANIC_GENERIC);
+	rb_err_t err;
+
+	err = ring_buffer_init(&s_rx_rb, s_rx_rbmem, sizeof(s_rx_rbmem[0]),
+	                       ARRAY_SIZE(s_rx_rbmem));
+
+	if (RING_BUFFER_OK != err) {
+		PANIC(PANIC_GENERIC);
+	}
 
 #if 0
 	per_spi2_set_callbacks(_dsp_spi_tx_callback, _dsp_spi_rx_callback);
@@ -121,53 +116,59 @@ void dev_dsp_reset(bool state)
 
 void dev_dsp_spi_tx_enqueue(u8 *p_byte)
 {
-	// /// TODO: Should catch overflow error and
-	// ///       redesign so this does not happen.
-	// //
-	// // Overwrite on overflow.
-	// ring_buffer_put_overwrite(&s_tx_rb, p_byte, NULL);
-
-	// if (_dsp_spi_idle()) {
-	// 	// Start transmission.
-	// 	_dsp_spi_tx_next();
-	// }
+	/* Commands travel through the shared block. Keeping the hook makes the
+	 * service compile without a second, blocking path on the boot SPI. */
+	(void)p_byte;
 }
 
-// bool dev_dsp_spi_rx_dequeue(u8 *p_byte)
-// {
-// 	return RING_BUFFER_OK == ring_buffer_get(&s_rx_rb, p_byte);
-// }
+bool dev_dsp_spi_rx_dequeue(u8 *p_byte)
+{
+	return RING_BUFFER_OK == ring_buffer_get(&s_rx_rb, p_byte);
+}
 
 // bool dev_dsp_spi_tx_complete(void) { return g_dsp_spi_tx_complete; }
 
 void dev_dsp_spi_poll(void)
 {
-	// if (_dsp_spi_idle()) {
-	// 	_dsp_spi_rx_byte();
-	// }
-	// u8 byte;
-	// rb_err_t err = ring_buffer_get(&s_rx_rb, &byte);
-	// per_spi2_rx_blocking(SPI1, buffer, length);
+	u8 byte;
+	u8 i;
+
+	/* The DSP is the SPI slave; the CPU has to clock each byte in. Poll a
+	 * small batch every service pass, so the ready message cannot sit in the
+	 * DSP's transmit ring behind a dead receive path. */
+	per_spi2_select(SPI1, SPI_DSP_COMMAND_FORMAT, 0, false);
+
+	for (i = 0; i < 16u; i++) {
+		if (!per_spi2_rx_blocking(SPI1, &byte, 1)) {
+			break;
+		}
+		_dsp_spi_rx_enqueue(&byte);
+	}
 }
 
-void dev_dsp_spi_boot(const u8 *buffer, u32 length)
+bool dev_dsp_spi_boot(const u8 *buffer, u32 length)
 {
-	per_spi2_tx_blocking(SPI1, buffer, length);
+	u32 i;
 
-	// while (SPIIntStatus(SPI1_BASE, DSP_SPI_RECV_FLAG))
-	// 	;
+	if ((buffer == NULL) || (length == 0)) {
+		return false;
+	}
 
-	// while (length--) {
-	// 	_dsp_spi_wait_boot_ena();
+	per_spi2_select(SPI1, SPI_DSP_BOOT_FORMAT, 0, false);
 
-	// 	per_spi_write_blocking(DSP_SPI, buffer++, 1);
+	for (i = 0; i < length; i++) {
+		if (!_dsp_spi_wait_boot_ena()) {
+			return false;
+		}
+		if (!per_spi2_tx_blocking(SPI1, &buffer[i], 1)) {
+			return false;
+		}
+		if (!_dsp_spi_wait_boot_ena()) {
+			return false;
+		}
+	}
 
-	// 	_dsp_spi_wait_boot_ena();
-
-	// 	if (SPIIntStatus(SPI1_BASE, DSP_SPI_RECV_FLAG)) {
-	// 		SPIDataReceive(SPI1_BASE);
-	// 	}
-	// }
+	return true;
 }
 
 
@@ -193,16 +194,24 @@ void dev_dsp_spi_boot(const u8 *buffer, u32 length)
 
 /*----- Static function implementations ------------------------------*/
 
-// static void _dsp_spi_rx_enqueue(u8 *p_byte)
-// {
-// 	ring_buffer_put_overwrite(&s_rx_rb, p_byte, NULL);
-// }
-
-static void _dsp_spi_wait_boot_ena(void)
+static void _dsp_spi_rx_enqueue(u8 *p_byte)
 {
-	/// TODO: SPI ENA timeout/error?
-	while (per_gpio_get_indexed(PIN_SPI1_ENA))
-		;
+	ring_buffer_put_overwrite(&s_rx_rb, p_byte, NULL);
+}
+
+static bool _dsp_spi_wait_boot_ena(void)
+{
+	u32 guard;
+
+	/* A missing DSP leaves ENA high forever. The loop count is a boot-time
+	 * safety net, not a calibrated timeout. */
+	for (guard = 0; guard < 1000000u; guard++) {
+		if (!per_gpio_get_indexed(PIN_SPI1_ENA)) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 // static void _dsp_spi_tx_byte(const u8 *p_byte)

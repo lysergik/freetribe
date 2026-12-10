@@ -1,16 +1,40 @@
 # Working in this repository
 
+Status: active operating rules
+Owner: integrator
+Last reviewed: 2026-12-09
+
 ElectribeOS is a clean-room replacement OS for the Korg Electribe 2, in two
 halves that ship as one image: an ARM AM1802 runs the kernel, the UI and the
 samples, and a Blackfin runs the DSP, which owns the audio clock.
 
-- `README.md` what this is and what state it is in
+- `README.md` what this is and where to start
+- `docs/README.md` the documentation map and the authority for each fact
+- `docs/STATUS.md` what is proven, host-only or unverified
+- `docs/ROADMAP.md` the only order of work
+- `docs/TASKS.md` active claims and file ownership
+- `docs/WORKFLOW.md` branch, review, evidence and conflict rules
+- `docs/UI.md` the screen-first interaction design
 - `ELECTRIBEOS.md` how it works, and what a block costs
 - `ELECTRIBEOS-CONTROLS.md` every control on the panel and what it does
-- `usermanual.md` the product manual and the design contract for the UI
-- `TODO.md` what is next, in the order it should be done
+- `usermanual.md` the player-facing target manual
+- `TODO.md` the detailed historical engineering ledger
 
 This file is for whoever, or whatever, is changing the code.
+
+## Before you start
+
+1. Read `docs/README.md`, `docs/STATUS.md` and `docs/ROADMAP.md`.
+2. Claim one task in `docs/TASKS.md`; name the files you expect to touch.
+3. Check `git fetch origin` and the latest `origin/electribeos` commits.
+4. Work on a feature branch from `electribeos`; pull requests target
+   `electribeos`. `main` is unrelated legacy history and cannot accept a PR
+   from this line.
+5. Do not edit a file owned by another active claim. Split the interface first.
+
+Status words are `SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED`
+and `DEFERRED`. A host test is `BUILT-HOST`; it is not hardware evidence.
+No document may use a percentage-complete claim.
 
 ## Build and test
 
@@ -19,13 +43,14 @@ This file is for whoever, or whatever, is changing the code.
     ./build.sh firmware    # both cross compilations (ARM kernel, Blackfin DSP)
     ./build.sh --install   # apt packages and the Blackfin toolchain first
 
-The host suites are the fast loop and they need nothing but a C compiler:
-1508 checks over the engine's logic, the kernel queue, the file formats and the screen shell,
-and 197 over what it renders, plus ASan and UBSan builds, plus a syntax-only
-pass over the target sources. Run them before you believe anything:
+The host suites are the fast loop and they need nothing but a C compiler.
+They cover the engine's logic, the kernel queue, the file formats and the
+screen shell, plus the rendered DSP output, ASan and UBSan builds, and a
+syntax-only pass over the target sources. Run them before you believe
+anything:
 
-    make -C test            # 1508 checks
-    make -C test dsp        # 197 render checks
+    make -C test            # host logic suite
+    make -C test dsp        # rendered DSP suite
     make -C test sanitize   # all three suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only
     make -C test kernel_syntax  # kernel sources against stubs built from the real config
@@ -82,12 +107,29 @@ Single stepping runs at about 75k instructions a second, so 32 voices takes
 twenty five seconds. `ELECTRIBEOS.md` has the current table and the budget
 model, including the part where the budget is two assumptions.
 
+## Documentation is part of the change
+
+| Change | Update |
+| --- | --- |
+| New or changed parameter | `ELECTRIBEOS-CONTROLS.md`; `usermanual.md` if user-facing |
+| New or changed screen | `docs/UI.md`, the manual mockup, the screen test |
+| Shared struct or file format | `ELECTRIBEOS.md`, layout or migration test, ABI version |
+| Cost change | the measurement table in `ELECTRIBEOS.md` |
+| Capability or verification | `docs/STATUS.md` |
+| Task completed or handed over | `docs/TASKS.md` |
+| Order changed | `docs/ROADMAP.md` |
+
+Do not copy a status fact into a second document. Link to the authority in
+`docs/README.md`. A stale count or a contradiction is a bug.
+
 ## Before saying it works
 
-1. `make -C test clean test dsp sanitize syntax` and read the counts.
+1. `make -C test clean test dsp sanitize syntax` and read the output.
 2. If it changed cost or behaviour, re-measure and update the table in
-   `ELECTRIBEOS.md`; if it changed a control, update `ELECTRIBEOS-CONTROLS.md`.
-3. Say plainly what was not verified. The firmware links here, but has never
+   `ELECTRIBEOS.md`; if it changed a control, update `ELECTRIBEOS-CONTROLS.md`;
+   if it changed a screen, update `docs/UI.md`.
+3. Update `docs/STATUS.md` with the evidence you actually produced.
+4. Say plainly what was not verified. The firmware links here, but has never
    been flashed or run, the Dockerfile has never been built, no SD card has
    been touched, and the two 400 MHz and one instruction per cycle figures are
    assumptions. Do not let a green host suite imply more than it does.

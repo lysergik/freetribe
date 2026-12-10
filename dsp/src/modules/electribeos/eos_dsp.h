@@ -91,18 +91,16 @@ typedef struct {
     float release_step;
     float low;
     float band;
-    float noise_lp;  ///< Noise colour filter state.
     t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
     uint32_t sample_epoch;    ///< Bank generation the head was prepared from.
     float karplus[EOS_KARPLUS_TAPS];
     uint16_t karplus_pos;
-    uint32_t noise;   ///< State of the noise source, never zero.
-    uint16_t karplus_len;   ///< Delay taps, which sets the string's pitch.
-    float karplus_frac;     ///< The rest of the period, in samples.
-    float karplus_period;   ///< Period in taps, fraction included.
-    float karplus_target;   ///< Period a glide is walking to.
-    float karplus_step;     ///< Taps per sample, 0 when the string is steady.
+    uint32_t noise[3];   ///< State of each slot's noise source, never zero.
+    uint16_t karplus_len;   ///< Delay taps at note start.
+    float karplus_base;     ///< Period taps at note start, before glide.
     float karplus_fb;       ///< Loop feedback, scaled to the string's length.
+    float noise_lp[3];      ///< One pole colour state for each noise slot.
+    uint8_t noise_hold[3];  ///< Frames since each noise slot last stepped.
     float gain;
     float pan;
     float glide;      ///< Frequency scale, 1.0 when not gliding.
@@ -136,19 +134,24 @@ typedef struct {
     uint8_t c_osc1;    ///< Oscillator 1 type.
     uint8_t c_osc2;    ///< Oscillator 2 type.
     uint8_t c_osc3;    ///< Oscillator 3 type.
+    uint8_t c_osc3_mode; ///< 0 track, 1 sub, 2 fifth.
     uint8_t c_filter;  ///< Filter model.
     uint8_t c_loop;    ///< Sampler loops rather than a one shot.
     uint8_t c_special; ///< Bit per slot: FM, noise or Karplus on that slot.
     float c_shape1;    ///< 0..1 shapes, depths, levels and pan.
     float c_fm1;
+    float c_fm_ratio1; ///< FM ratio, 0.5..8.
+    float c_pitch1;    ///< 0..1 pitch control, for the noise rate.
+    float c_phase1;    ///< 0..1 start phase.
     float c_level1;
     float c_shape2;
     float c_fm2;
+    float c_fm_ratio2;
+    float c_pitch2;
     float c_level2;
+    float c_pitch3;
     float c_level3;
     float c_pan;
-    float c_ratio[3]; ///< FM ratio per slot, 1.0 at the centre.
-    float c_noise[3]; ///< Noise colour coefficient per slot.
 } t_part;
 
 /*----- Extern variable definitions ----------------------------------*/
@@ -169,6 +172,7 @@ extern uint32_t g_last_step;
 extern uint32_t g_sample_seq;
 extern uint32_t g_seek_seq;
 extern float g_lfo[EOS_PART_COUNT][2];
+extern t_eos_mod_publish g_mods;
 extern float g_mod_pitch[EOS_PART_COUNT];
 extern float g_mod_amp[EOS_PART_COUNT];
 extern float g_scene_gain[EOS_PART_COUNT];
@@ -213,6 +217,7 @@ EOS_DSP_INTERNAL void eos_dsp_voice_start(t_voice *voice, uint8_t part,
 
 /** Move a voice to the release stage. */
 EOS_DSP_INTERNAL void eos_dsp_voice_release(t_voice *voice);
+EOS_DSP_INTERNAL void eos_dsp_voice_release_all(void);
 
 /** Where the part is inside its pattern, as the matrix sees it. */
 EOS_DSP_INTERNAL int16_t eos_dsp_part_step_value(uint8_t part);

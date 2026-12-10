@@ -175,7 +175,8 @@ typedef struct __attribute__((packed, aligned(4))) {
     uint32_t seek_step;
     uint32_t seek_seq;   ///< Bumped to request a jump at the next boundary.
     uint8_t aftertouch;  ///< Performance aftertouch, 0..127.
-    uint8_t reserved[3];
+    uint8_t playing;     ///< Transport requested by the CPU.
+    uint8_t reserved[2];
 } t_eos_control;
 
 #define EOS_SAMPLE_REGISTRY_SLOTS 64
@@ -210,6 +211,19 @@ typedef struct __attribute__((packed, aligned(4))) {
     t_eos_mod_matrix part[EOS_PART_COUNT];
 } t_eos_mod_publish;
 
+/**
+ * @brief   Static part and master parameters, published as one block.
+ *
+ * The SPI message path is optional; the engine's own knobs use this block so
+ * a parameter edit cannot be lost when the link is busy. `seq` is written
+ * last, and the DSP copies the block only when it changes.
+ */
+typedef struct __attribute__((packed, aligned(4))) {
+    uint32_t seq;
+    uint16_t part[EOS_PART_COUNT][EOS_PART_PARAM_COUNT];
+    uint16_t master[EOS_MASTER_PARAM_COUNT];
+} t_eos_param_publish;
+
 typedef struct __attribute__((packed, aligned(4))) {
     uint32_t magic;
     uint32_t version;
@@ -222,6 +236,7 @@ typedef struct __attribute__((packed, aligned(4))) {
     t_eos_mod_publish mods;
     t_eos_gain_publish gain;
     t_eos_playhead_state playhead;
+    t_eos_param_publish params;
 } t_eos_shared;
 
 /*----- End of file --------------------------------------------------*/

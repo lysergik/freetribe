@@ -82,6 +82,8 @@ enum e_module_msg_id {
 };
 
 enum e_system_msg_id {
+	SYSTEM_CHECK_READY,
+	SYSTEM_READY,
 	SYSTEM_GET_PORT_STATE,
 	SYSTEM_SET_PORT_STATE,
 	SYSTEM_PORT_STATE,
@@ -123,6 +125,13 @@ static bool _handle_system_get_port_state(void);
 static bool _handle_system_set_port_state(u8 *payload, u8 length);
 
 static bool _handle_system_get_profile(void);
+static bool _respond_system_ready(void);
+
+static bool _respond_system_ready(void)
+{
+	_transmit_message(MSG_TYPE_SYSTEM, SYSTEM_READY, NULL, 0);
+	return true;
+}
 
 static bool _respond_module_param_value(u16 module_id,
                                         u16 param_index,
@@ -168,6 +177,11 @@ void svc_cpu_task(void) {
 		PANIC(PANIC_UNHANDLED_STATE);
 		break;
 	}
+}
+
+void svc_cpu_ready(void) {
+
+    _transmit_message(MSG_TYPE_SYSTEM, SYSTEM_READY, NULL, 0);
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -300,15 +314,21 @@ static bool _handle_system_message(u8  msg_id,
                                    u8 *payload,
                                    u8  length)
 {
+	(void)payload;
+	(void)length;
+
 	switch (msg_id) {
+	case SYSTEM_CHECK_READY:
+		return _respond_system_ready();
 	case SYSTEM_GET_PORT_STATE:
 		return _handle_system_get_port_state();
 	case SYSTEM_SET_PORT_STATE:
-		// return _handle_system_set_port_state(payload, length);
+		/* Not used by the engine; ignore instead of falling through into
+		 * the profile response. */
+		return false;
 	case SYSTEM_GET_PROFILE:
 		return _handle_system_get_profile();
 	default:
-		PANIC(PANIC_UNHANDLED_STATE);
 		return false;
 	}
 }
@@ -316,6 +336,10 @@ static bool _handle_system_message(u8  msg_id,
 static bool _handle_module_get_param_value(u8 *payload,
                                            u8 length)
 {
+	if (length < 4) {
+		return false;
+	}
+
 	/// TODO: Union struct for message parsing.
 	u16 module_id = (payload[1] << 8) | payload[0];
 
@@ -332,6 +356,10 @@ static bool _handle_module_get_param_value(u8 *payload,
 static bool _handle_module_set_param_value(u8 *payload,
                                            u8 length)
 {
+	if (length < 8) {
+		return false;
+	}
+
 	/// TODO: Union struct for message parsing.
 	s16 module_id = (payload[1] << 8) | payload[0];
 
@@ -352,6 +380,10 @@ static bool _handle_module_get_param_name(u8 *payload,
 {
 	u16 module_id;
 	u16 param_index;
+
+	if (length < 4) {
+		return false;
+	}
 
 	char param_name[MAX_PARAM_NAME_LENGTH];
 

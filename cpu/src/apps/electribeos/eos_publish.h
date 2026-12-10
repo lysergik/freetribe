@@ -77,6 +77,12 @@ void eos_publish_mod(t_eos_publish *publish, const t_eos_pattern *pattern);
 /** Publish the per part levels a scene fade produces. */
 void eos_publish_gain(t_eos_publish *publish, const uint8_t *gain);
 
+/** Publish every part parameter and the master FX parameters. */
+void eos_publish_params(t_eos_publish *publish, const t_eos_pattern *pattern);
+
+/** Publish the transport request the DSP follows at its next block. */
+void eos_publish_playing(t_eos_publish *publish, bool playing);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_PUBLISH_H */

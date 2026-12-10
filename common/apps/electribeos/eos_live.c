@@ -22,7 +22,9 @@
  * @brief   Single producer / single consumer queue of played notes.
  *
  * Overflow drops the newest press rather than overwriting a release still
- * waiting to be read: a stuck note is worse than a missed grace note.
+ * waiting to be read: a stuck note is worse than a missed grace note. A
+ * release that arrives when the ring is full replaces the newest event, so
+ * the note it releases cannot be left sounding.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -109,6 +111,20 @@ static bool _push(volatile t_eos_live_ring *ring, uint8_t part, uint8_t note,
     }
 
     if (eos_live_pending(ring) >= EOS_LIVE_RING) {
+
+        /* A release has to get through. Replace the newest event, which is
+         * the one furthest from the consumer, rather than a note-off that
+         * is already waiting. */
+        if (on == 0) {
+            head = (ring->producer - 1u) % EOS_LIVE_RING;
+            ring->entry[head].part = part;
+            ring->entry[head].note = note;
+            ring->entry[head].vel = vel;
+            ring->entry[head].on = 0;
+            __asm__ volatile("" ::: "memory");
+            return true;
+        }
+
         return false;
     }
 

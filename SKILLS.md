@@ -1,5 +1,9 @@
 # Recipes
 
+Status: active recipes
+Owner: engineering
+Last reviewed: 2026-12-09
+
 Procedures that come up often enough to be worth writing down once. Each one
 ends with the check that says it worked.
 
@@ -7,9 +11,10 @@ ends with the check that says it worked.
 
     make -C test clean test dsp sanitize syntax
 
-1508 host checks, 197 render checks, all again under ASan and UBSan, then the
-target sources compiled for warnings only. `./build.sh host` runs the first;
-the cross compilations need `./build.sh --install` first.
+The host logic suite, the rendered DSP suite, all of them again under ASan and
+UBSan, then the target sources compiled for warnings only. Counts are recorded
+in `docs/STATUS.md`; do not copy them into another document. `./build.sh host`
+runs the first; the cross compilations need `./build.sh --install` first.
 
 ## Add or change a parameter
 
@@ -112,9 +117,42 @@ module and the host tests. When a struct changes:
 
 Check: `test_proto` fails if a size drifts, which is the point of it.
 
+## Claim a task before changing code
+
+1. Read `docs/README.md`, `docs/STATUS.md` and `docs/ROADMAP.md`.
+2. Find or add the task in `docs/TASKS.md`; give it a `done when` line and a
+   file list.
+3. Mark it `claimed`, with your branch.
+4. Check `git fetch origin` and the latest `origin/electribeos` commit before
+   you branch.
+5. Do not touch a file owned by another claim. If the task needs one, split
+   the interface into a separate task first.
+
+Check: the task row has an owner, a branch, files and a testable done line.
+
+## Document a change
+
+Use the authority table in `docs/README.md`. The common cases:
+
+| Change | Update |
+| --- | --- |
+| Parameter | `ELECTRIBEOS-CONTROLS.md`; `usermanual.md` if user-facing |
+| Screen | `docs/UI.md`, the manual mockup, the screen test |
+| Shared struct or file format | `ELECTRIBEOS.md`, layout or migration test, ABI version |
+| Cost | the measurement table in `ELECTRIBEOS.md` |
+| Capability or verification | `docs/STATUS.md` |
+| Task | `docs/TASKS.md` |
+| Order | `docs/ROADMAP.md` |
+
+A fact has one home. Link to it; do not copy it. A stale count or a
+contradiction is a bug.
+
+Check: the authority and every document in the matrix agree, and no new
+percentage-complete or “verified on hardware” claim appeared without evidence.
+
 ## Keep the documents true
 
-Every increment ends with the three documents: `README.md` for state,
-`ELECTRIBEOS.md` for design and cost, `ELECTRIBEOS-CONTROLS.md` for the
-panel. A number in a document must come from a measurement in this
-repository, and an assumption must be labelled as one.
+Every increment ends with the documents in the matrix above. A number in a
+document must come from a measurement in this repository, and an assumption
+must be labelled as one. `docs/STATUS.md` is the only status authority; the
+manual is target behaviour, not status.

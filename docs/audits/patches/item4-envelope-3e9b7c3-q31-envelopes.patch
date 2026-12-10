@@ -1,0 +1,557 @@
+From 3e9b7c37a78b43d50daca9230b56c7119104e4b5 Mon Sep 17 00:00:00 2001
+From: Codebuff <noreply@codebuff.com>
+Date: Wed, 9 Dec 2026 16:19:35 +0000
+Subject: [PATCH] Measure the Q31 envelopes alone
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The envelope stages alone measure a 1,797,946 median at 32 voices,
+above the 1,787,853 baseline, and float instructions rise to 318,946.
+Keep them out of the main line; the branch is for target measurement.
+
+🤖 Generated with Codebuff
+Co-Authored-By: Codebuff <noreply@codebuff.com>
+---
+ dsp/src/modules/electribeos/electribeos.c   |  78 +++++++------
+ dsp/src/modules/electribeos/eos_dsp.h       |  26 ++---
+ dsp/src/modules/electribeos/eos_dsp_clock.c |   7 +-
+ dsp/src/modules/electribeos/eos_dsp_fixed.h | 117 ++++++++++++++++++++
+ dsp/src/modules/electribeos/eos_dsp_voice.c | 110 +++++++++++-------
+ 5 files changed, 247 insertions(+), 91 deletions(-)
+ create mode 100644 dsp/src/modules/electribeos/eos_dsp_fixed.h
+
+diff --git a/dsp/src/modules/electribeos/electribeos.c b/dsp/src/modules/electribeos/electribeos.c
+index dfa1d51..2ce75ae 100644
+--- a/dsp/src/modules/electribeos/electribeos.c
++++ b/dsp/src/modules/electribeos/electribeos.c
+@@ -48,6 +48,7 @@
+ #include "types.h"
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_filter.h"
+ #include "eos_dsp_osc.h"
+ #include "eos_dsp_tables.h"
+@@ -232,24 +233,28 @@ static void _render(float *left, float *right) {
+ 
+         part = voice->part;
+ 
+-        /* Envelope. */
++        /* Envelope. The stages run in Q31 so no float add or compare is on
++         * the per voice path; the amp value becomes a float once, at the mix. */
+         switch (voice->stage) {
+ 
+         case ENV_ATTACK:
+-            voice->env += voice->attack_step;
+-
+-            if (voice->env >= 1.0f) {
+-                voice->env = 1.0f;
++            if (voice->attack_step >= (EOS_Q31_ONE - voice->env)) {
++                voice->env = EOS_Q31_ONE;
+                 voice->stage = ENV_DECAY;
++            } else {
++                voice->env += voice->attack_step;
+             }
+             break;
+ 
+         case ENV_DECAY:
+-            voice->env -= voice->decay_step;
+-
+             if (voice->env <= voice->sustain) {
+                 voice->env = voice->sustain;
+                 voice->stage = ENV_SUSTAIN;
++            } else if (voice->decay_step >= (voice->env - voice->sustain)) {
++                voice->env = voice->sustain;
++                voice->stage = ENV_SUSTAIN;
++            } else {
++                voice->env -= voice->decay_step;
+             }
+             break;
+ 
+@@ -258,13 +263,13 @@ static void _render(float *left, float *right) {
+             break;
+ 
+         case ENV_RELEASE:
+-            voice->env -= voice->release_step;
+-
+-            if (voice->env <= 0.0f) {
+-                voice->env = 0.0f;
++            if (voice->release_step >= voice->env) {
++                voice->env = 0;
+                 voice->active = 0;
+                 continue;
+             }
++
++            voice->env -= voice->release_step;
+             break;
+ 
+         default:
+@@ -281,20 +286,23 @@ static void _render(float *left, float *right) {
+         switch (voice->fstage) {
+ 
+         case ENV_ATTACK:
+-            voice->fenv += voice->fatk;
+-
+-            if (voice->fenv >= 1.0f) {
+-                voice->fenv = 1.0f;
++            if (voice->fatk >= (EOS_Q31_ONE - voice->fenv)) {
++                voice->fenv = EOS_Q31_ONE;
+                 voice->fstage = ENV_DECAY;
++            } else {
++                voice->fenv += voice->fatk;
+             }
+             break;
+ 
+         case ENV_DECAY:
+-            voice->fenv -= voice->fdec;
+-
+             if (voice->fenv <= voice->fsus) {
+                 voice->fenv = voice->fsus;
+                 voice->fstage = ENV_SUSTAIN;
++            } else if (voice->fdec >= (voice->fenv - voice->fsus)) {
++                voice->fenv = voice->fsus;
++                voice->fstage = ENV_SUSTAIN;
++            } else {
++                voice->fenv -= voice->fdec;
+             }
+             break;
+ 
+@@ -303,10 +311,10 @@ static void _render(float *left, float *right) {
+             break;
+ 
+         default:
+-            voice->fenv -= voice->frel;
+-
+-            if (voice->fenv < 0.0f) {
+-                voice->fenv = 0.0f;
++            if (voice->frel >= voice->fenv) {
++                voice->fenv = 0;
++            } else {
++                voice->fenv -= voice->frel;
+             }
+             break;
+         }
+@@ -315,24 +323,25 @@ static void _render(float *left, float *right) {
+          * enough to run per sample per voice, so it is refreshed once per
+          * control period: 750 times a second per voice instead of 48000. */
+         if ((g_frame_count & (EOS_FILTER_EG_CHUNK - 1u)) == 0u) {
+-            voice->fgain = eos_env_filter_gain(g_part[part].cutoff_g,
+-                                               voice->famount, voice->fenv);
++            voice->fgain = eos_env_filter_gain(
++                g_part[part].cutoff_g, voice->famount,
++                eos_q31_to_float(voice->fenv));
+         }
+ 
+         fgain = voice->fgain;
+ 
+         if (voice->pstage == ENV_ATTACK) {
+-            voice->penv += voice->patk;
+-
+-            if (voice->penv >= 1.0f) {
+-                voice->penv = 1.0f;
++            if (voice->patk >= (EOS_Q31_ONE - voice->penv)) {
++                voice->penv = EOS_Q31_ONE;
+                 voice->pstage = ENV_DECAY;
++            } else {
++                voice->penv += voice->patk;
+             }
+-        } else if (voice->penv > 0.0f) {
+-            voice->penv -= voice->pdec;
+-
+-            if (voice->penv < 0.0f) {
+-                voice->penv = 0.0f;
++        } else if (voice->penv > 0) {
++            if (voice->pdec >= voice->penv) {
++                voice->penv = 0;
++            } else {
++                voice->penv -= voice->pdec;
+             }
+         }
+ 
+@@ -344,7 +353,8 @@ static void _render(float *left, float *right) {
+ 
+             if ((g_frame_count & (EOS_PITCH_EG_CHUNK - 1u)) == 0u) {
+                 voice->pscale = eos_dsp_pitch_scale(
+-                    (int32_t)((float)voice->pdepth * voice->penv));
++                    (int32_t)((float)voice->pdepth *
++                              eos_q31_to_float(voice->penv)));
+             }
+ 
+             pitch_scale = voice->pscale;
+@@ -428,7 +438,7 @@ static void _render(float *left, float *right) {
+ 
+         sample = _filter(voice, part, sample, fgain);
+ 
+-        bus[part] += sample * voice->env * voice->gain;
++        bus[part] += sample * eos_q31_to_float(voice->env) * voice->gain;
+     }
+ 
+     for (part = 0; part < EOS_PART_COUNT; part++) {
+diff --git a/dsp/src/modules/electribeos/eos_dsp.h b/dsp/src/modules/electribeos/eos_dsp.h
+index b5682ea..312947c 100644
+--- a/dsp/src/modules/electribeos/eos_dsp.h
++++ b/dsp/src/modules/electribeos/eos_dsp.h
+@@ -84,11 +84,11 @@ typedef struct {
+     float inc1;
+     float inc2;
+     float inc3;
+-    float env;
+-    float attack_step;
+-    float decay_step;
+-    float sustain;
+-    float release_step;
++    int32_t env;          ///< Q31 amp envelope, 0..EOS_Q31_ONE.
++    int32_t attack_step;
++    int32_t decay_step;
++    int32_t sustain;
++    int32_t release_step;
+     float low;
+     float band;
+     t_eos_sample_head sample; ///< Play head: pointer, bounds and step.
+@@ -103,17 +103,17 @@ typedef struct {
+     float pan;
+     float glide;      ///< Frequency scale, 1.0 when not gliding.
+     float glide_step;
+-    float fenv;       ///< Filter envelope, 0..1.
+-    float fatk;
+-    float fdec;
+-    float fsus;
+-    float frel;
++    int32_t fenv;     ///< Q31 filter envelope, 0..EOS_Q31_ONE.
++    int32_t fatk;
++    int32_t fdec;
++    int32_t fsus;
++    int32_t frel;
+     float famount;    ///< -1..1 from FILTER_EG_AMOUNT.
+     float fgain;      ///< Filter coefficient after the envelope.
+     uint8_t fstage;
+-    float penv;       ///< Pitch envelope, 0..1.
+-    float patk;
+-    float pdec;
++    int32_t penv;     ///< Q31 pitch envelope, 0..EOS_Q31_ONE.
++    int32_t patk;
++    int32_t pdec;
+     float pscale;     ///< Pitch envelope scale, refreshed in chunks.
+     int32_t pdepth;   ///< Signed offset in parameter units.
+     uint8_t pstage;
+diff --git a/dsp/src/modules/electribeos/eos_dsp_clock.c b/dsp/src/modules/electribeos/eos_dsp_clock.c
+index 2525870..4e8155f 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_clock.c
++++ b/dsp/src/modules/electribeos/eos_dsp_clock.c
+@@ -37,6 +37,7 @@
+ #include <string.h>
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_tables.h"
+ #include "eos_mod.h"
+ #include "eos_pattern.h"
+@@ -190,8 +191,10 @@ static void _modulate(void) {
+             }
+ 
+             if (pick != 0) {
+-                sources[EOS_SRC_AMP_ENV] = eos_mod_env_source(pick->env);
+-                sources[EOS_SRC_FILTER_ENV] = eos_mod_env_source(pick->fenv);
++                sources[EOS_SRC_AMP_ENV] =
++                    eos_mod_env_source(eos_q31_to_float(pick->env));
++                sources[EOS_SRC_FILTER_ENV] =
++                    eos_mod_env_source(eos_q31_to_float(pick->fenv));
+             }
+         }
+ 
+diff --git a/dsp/src/modules/electribeos/eos_dsp_fixed.h b/dsp/src/modules/electribeos/eos_dsp_fixed.h
+new file mode 100644
+index 0000000..5d4dd6c
+--- /dev/null
++++ b/dsp/src/modules/electribeos/eos_dsp_fixed.h
+@@ -0,0 +1,117 @@
++/*----------------------------------------------------------------------
++
++                     This file is part of ElectribeOS
++
++                    A clean-room Electribe 2 firmware.
++
++  ElectribeOS is free software: you can redistribute it and/or modify it
++ under the terms of the GNU Affero General Public License as published by
++   the Free Software Foundation, either version 3 of the License, or
++                  (at your option) any later version.
++
++        ElectribeOS is distributed in the hope that it will be useful,
++       but WITHOUT ANY WARRANTY; without even the implied warranty of
++        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++          See the GNU General Public License for more details.
++
++   You should have received a copy of the GNU General Public License
++ along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++----------------------------------------------------------------------*/
++
++/**
++ * @file    eos_dsp_fixed.h
++ *
++ * @brief   The fixed point forms the envelopes and filter use.
++ *
++ * The DSP has no FPU, so the per voice stages keep their state as integers
++ * and convert once at the edges: Q31 for the 0..1 envelopes, Q12 for the
++ * filter state and coefficients.
++ */
++
++#ifndef EOS_DSP_FIXED_H
++#define EOS_DSP_FIXED_H
++
++/*----- Includes -----------------------------------------------------*/
++
++#include <stdint.h>
++
++/*----- Macros -------------------------------------------------------*/
++
++/** 1.0 in Q31. */
++#define EOS_Q31_ONE 2147483647
++
++/** 1.0 in Q12, and the range of the 16 bit filter state. */
++#define EOS_Q12_ONE 4096
++#define EOS_Q12_MAX 32767
++#define EOS_Q12_MIN (-32768)
++
++/*----- Functions ----------------------------------------------------*/
++
++/** Clamp a Q12 value to the range a signed 16 bit sample can hold. */
++static inline int16_t eos_q12_sat16(int32_t value) {
++
++    if (value > EOS_Q12_MAX) {
++        return EOS_Q12_MAX;
++    }
++
++    if (value < EOS_Q12_MIN) {
++        return EOS_Q12_MIN;
++    }
++
++    return (int16_t)value;
++}
++
++/** Convert a float to Q12, rounded and clamped. */
++static inline int16_t eos_q12_from_float(float value) {
++
++    float scaled = value * (float)EOS_Q12_ONE;
++
++    if (scaled >= (float)EOS_Q12_MAX) {
++        return EOS_Q12_MAX;
++    }
++
++    if (scaled <= (float)EOS_Q12_MIN) {
++        return EOS_Q12_MIN;
++    }
++
++    return (int16_t)((scaled >= 0.0f) ? (scaled + 0.5f) : (scaled - 0.5f));
++}
++
++/** Convert a Q12 value to a float. */
++static inline float eos_q12_to_float(int16_t value) {
++
++    return (float)value * (1.0f / (float)EOS_Q12_ONE);
++}
++
++/** Multiply two Q12 values with rounding to the nearest LSB. */
++static inline int32_t eos_q12_mul(int32_t a, int32_t b) {
++
++    return (a * b + (EOS_Q12_ONE / 2)) >> 12;
++}
++
++/** Convert a float to Q31, rounded and clamped. */
++static inline int32_t eos_q31_from_float(float value) {
++
++    float scaled = value * 2147483648.0f;
++
++    if (scaled >= (float)EOS_Q31_ONE) {
++        return EOS_Q31_ONE;
++    }
++
++    if (scaled <= -2147483648.0f) {
++        return -2147483647 - 1;
++    }
++
++    return (int32_t)((scaled >= 0.0f) ? (scaled + 0.5f) : (scaled - 0.5f));
++}
++
++/** Convert a Q31 value to a float. */
++static inline float eos_q31_to_float(int32_t value) {
++
++    return (float)value * (1.0f / 2147483648.0f);
++}
++
++/*----- End of file --------------------------------------------------*/
++
++#endif /* EOS_DSP_FIXED_H */
+diff --git a/dsp/src/modules/electribeos/eos_dsp_voice.c b/dsp/src/modules/electribeos/eos_dsp_voice.c
+index c824425..82a7ad4 100644
+--- a/dsp/src/modules/electribeos/eos_dsp_voice.c
++++ b/dsp/src/modules/electribeos/eos_dsp_voice.c
+@@ -36,6 +36,7 @@
+ #include <string.h>
+ 
+ #include "eos_dsp.h"
++#include "eos_dsp_fixed.h"
+ #include "eos_dsp_tables.h"
+ #include "eos_glide.h"
+ #include "eos_mod.h"
+@@ -260,7 +261,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+     voice->stage = ENV_ATTACK;
+     voice->age = ++g_voice_age;
+     voice->gate_frames = gate_frames;
+-    voice->env = 0.0f;
++    voice->env = 0;
+     voice->low = 0.0f;
+     voice->band = 0.0f;
+     voice->karplus_pos = 0;
+@@ -329,28 +330,33 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+                         (eos_dsp_param_norm(part, EOS_P_FILTER_RELEASE) *
+                          4000.0f);
+ 
+-        voice->fenv = 0.0f;
+-        voice->fstage = ENV_ATTACK;
+-        voice->fgain = g_part[part].cutoff_g;
+-        voice->fsus = eos_dsp_param_norm(part, EOS_P_FILTER_SUSTAIN);
+-        voice->fatk = 1.0f / ((fatk_ms / 1000.0f) * sr);
+-        voice->fdec = (1.0f - voice->fsus) /
+-                      ((fdec_ms / 1000.0f) * sr);
+-        voice->frel = voice->fsus / ((frel_ms / 1000.0f) * sr);
+-        voice->famount =
+-            (eos_dsp_param_norm(part, EOS_P_FILTER_EG_AMOUNT) * 2.0f) - 1.0f;
++        float fsus = eos_dsp_param_norm(part, EOS_P_FILTER_SUSTAIN);
++        float fatk = 1.0f / ((fatk_ms / 1000.0f) * sr);
++        float fdec = (1.0f - fsus) /
++                     ((fdec_ms / 1000.0f) * sr);
++        float frel = fsus / ((frel_ms / 1000.0f) * sr);
+ 
+-        if (voice->fatk < 1.0e-7f) {
+-            voice->fatk = 1.0e-7f;
++        if (fatk < 1.0e-7f) {
++            fatk = 1.0e-7f;
+         }
+ 
+-        if (voice->fdec < 1.0e-7f) {
+-            voice->fdec = 1.0e-7f;
++        if (fdec < 1.0e-7f) {
++            fdec = 1.0e-7f;
+         }
+ 
+-        if (voice->frel < 1.0e-7f) {
+-            voice->frel = 1.0e-7f;
++        if (frel < 1.0e-7f) {
++            frel = 1.0e-7f;
+         }
++
++        voice->fenv = 0;
++        voice->fstage = ENV_ATTACK;
++        voice->fgain = g_part[part].cutoff_g;
++        voice->fsus = eos_q31_from_float(fsus);
++        voice->fatk = eos_q31_from_float(fatk);
++        voice->fdec = eos_q31_from_float(fdec);
++        voice->frel = eos_q31_from_float(frel);
++        voice->famount =
++            (eos_dsp_param_norm(part, EOS_P_FILTER_EG_AMOUNT) * 2.0f) - 1.0f;
+     }
+ 
+     /* Pitch envelope: attack up, decay back to zero, no sustain. */
+@@ -360,21 +366,24 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+         float pdec_ms = 1.0f + (eos_dsp_param_norm(part, EOS_P_PITCH_DECAY) *
+                                 4000.0f);
+ 
+-        voice->penv = 0.0f;
+-        voice->pstage = ENV_ATTACK;
+-        voice->patk = 1.0f / ((patk_ms / 1000.0f) * sr);
+-        voice->pdec = 1.0f / ((pdec_ms / 1000.0f) * sr);
+-        voice->pdepth = (int32_t)g_part[part].param[EOS_P_PITCH_DEPTH] -
+-                        (EOS_PARAM_MAX / 2);
+-        voice->pscale = 1.0f;
++        float patk = 1.0f / ((patk_ms / 1000.0f) * sr);
++        float pdec = 1.0f / ((pdec_ms / 1000.0f) * sr);
+ 
+-        if (voice->patk < 1.0e-7f) {
+-            voice->patk = 1.0e-7f;
++        if (patk < 1.0e-7f) {
++            patk = 1.0e-7f;
+         }
+ 
+-        if (voice->pdec < 1.0e-7f) {
+-            voice->pdec = 1.0e-7f;
++        if (pdec < 1.0e-7f) {
++            pdec = 1.0e-7f;
+         }
++
++        voice->penv = 0;
++        voice->pstage = ENV_ATTACK;
++        voice->patk = eos_q31_from_float(patk);
++        voice->pdec = eos_q31_from_float(pdec);
++        voice->pdepth = (int32_t)g_part[part].param[EOS_P_PITCH_DEPTH] -
++                        (EOS_PARAM_MAX / 2);
++        voice->pscale = 1.0f;
+     }
+ 
+     voice->inc1 = eos_dsp_note_hz(
+@@ -433,19 +442,30 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
+     release_ms =
+         1.0f + (eos_dsp_param_norm(part, EOS_P_AMP_RELEASE) * 4000.0f);
+ 
+-    voice->sustain = eos_dsp_param_norm(part, EOS_P_AMP_SUSTAIN);
+-    voice->attack_step = 1.0f / ((attack_ms / 1000.0f) * sr);
+-    voice->decay_step = (1.0f - voice->sustain) /
+-                        ((decay_ms / 1000.0f) * sr);
+-    voice->release_step = voice->sustain /
+-                          ((release_ms / 1000.0f) * sr);
++    {
++        float sustain = eos_dsp_param_norm(part, EOS_P_AMP_SUSTAIN);
++        float attack_step = 1.0f / ((attack_ms / 1000.0f) * sr);
++        float decay_step = (1.0f - sustain) /
++                           ((decay_ms / 1000.0f) * sr);
++        float release_step = sustain /
++                             ((release_ms / 1000.0f) * sr);
++
++        if (attack_step < 1.0e-7f) {
++            attack_step = 1.0e-7f;
++        }
+ 
+-    if (voice->attack_step < 1.0e-7f) {
+-        voice->attack_step = 1.0e-7f;
+-    }
++        if (decay_step < 1.0e-7f) {
++            decay_step = 1.0e-7f;
++        }
++
++        if (release_step < 1.0e-7f) {
++            release_step = 1.0e-7f;
++        }
+ 
+-    if (voice->decay_step < 1.0e-7f) {
+-        voice->decay_step = 1.0e-7f;
++        voice->sustain = eos_q31_from_float(sustain);
++        voice->attack_step = eos_q31_from_float(attack_step);
++        voice->decay_step = eos_q31_from_float(decay_step);
++        voice->release_step = eos_q31_from_float(release_step);
+     }
+ }
+ 
+@@ -454,10 +474,16 @@ void eos_dsp_voice_release(t_voice *voice) {
+     if (voice->stage != ENV_RELEASE) {
+         voice->stage = ENV_RELEASE;
+         voice->fstage = ENV_RELEASE;
+-        voice->release_step = voice->env / (0.1f * (float)g_sample_rate);
++        uint32_t frames = (uint32_t)(0.1f * (float)g_sample_rate);
++
++        if (frames < 1u) {
++            frames = 1u;
++        }
++
++        voice->release_step = voice->env / (int32_t)frames;
+ 
+-        if (voice->release_step < 1.0e-7f) {
+-            voice->release_step = 1.0e-7f;
++        if (voice->release_step < 1) {
++            voice->release_step = 1;
+         }
+     }
+ }
+-- 
+2.47.3
+

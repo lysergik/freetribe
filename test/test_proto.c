@@ -142,6 +142,13 @@ static void test_live(void) {
     check(eos_live_pending(&ring) == EOS_LIVE_RING, "ring full", __LINE__);
     check(!eos_live_note_on(&ring, 0, 1, 1), "full ring refuses", __LINE__);
 
+    /* A release must still get through when the ring is full, or the note it
+     * releases is left sounding. */
+    check(eos_live_note_off(&ring, 0, 42), "full ring accepts a release",
+          __LINE__);
+    check(eos_live_pending(&ring) == EOS_LIVE_RING, "release replaced an event",
+          __LINE__);
+
     check(eos_live_drain(&ring, out, 4) == 4, "drain capped", __LINE__);
     check(out[0].note == 0, "order kept", __LINE__);
 
@@ -206,7 +213,7 @@ static void test_layout(void) {
  */
 static void test_shared_layout(void) {
 
-    CHECK(EOS_SHARED_VERSION == 2);
+    CHECK(EOS_SHARED_VERSION == 3);
 
     /* Every record the two sides pass around. */
     CHECK_SIZE(t_eos_dsp_step, 8);
@@ -226,9 +233,10 @@ static void test_shared_layout(void) {
     CHECK_SIZE(t_eos_gain_publish, 20);
     CHECK_SIZE(t_eos_playhead_state, 40);
     CHECK_SIZE(t_eos_control, 24);
-    CHECK_SIZE(t_eos_shared, 35744);
+    CHECK_SIZE(t_eos_param_publish, 1936);
+    CHECK_SIZE(t_eos_shared, 37680);
 
-    /* The transport controls, where version 2 added wheel and aftertouch. */
+    /* The transport controls, where version 3 added the play request. */
     CHECK_OFFSET(t_eos_control, gate_mask, 0);
     CHECK_OFFSET(t_eos_control, fill, 2);
     CHECK_OFFSET(t_eos_control, modwheel, 3);
@@ -237,7 +245,8 @@ static void test_shared_layout(void) {
     CHECK_OFFSET(t_eos_control, seek_step, 12);
     CHECK_OFFSET(t_eos_control, seek_seq, 16);
     CHECK_OFFSET(t_eos_control, aftertouch, 20);
-    CHECK_OFFSET(t_eos_control, reserved, 21);
+    CHECK_OFFSET(t_eos_control, playing, 21);
+    CHECK_OFFSET(t_eos_control, reserved, 22);
 
     /* Where each block sits in the shared window. */
     CHECK_OFFSET(t_eos_shared, magic, 0);
@@ -251,6 +260,7 @@ static void test_shared_layout(void) {
     CHECK_OFFSET(t_eos_shared, mods, 35168);
     CHECK_OFFSET(t_eos_shared, gain, 35684);
     CHECK_OFFSET(t_eos_shared, playhead, 35704);
+    CHECK_OFFSET(t_eos_shared, params, 35744);
 
     /* The block still ends well below the sample arena above it. */
     CHECK((EOS_SHARED_OFFSET + sizeof(t_eos_shared)) <=
@@ -321,6 +331,21 @@ static void test_publish(void) {
     CHECK(shared.control.modwheel == 127);
     CHECK(shared.control.aftertouch == 127);
     CHECK(shared.control.control_seq == 2);
+
+    /* The static parameters travel in their own block, so a knob move cannot
+     * be lost behind a 16 KiB pattern publish. */
+    editor.part[2].p[EOS_P_CUTOFF] = 777;
+    editor.master[EOS_M_FX_TYPE] = 3;
+    editor.master[EOS_M_FX_MIX] = 900;
+    eos_publish_params(&publish, &editor);
+    CHECK(shared.params.seq == 1);
+    CHECK(shared.params.part[2][EOS_P_CUTOFF] == 777);
+    CHECK(shared.params.master[EOS_M_FX_TYPE] == 3);
+    CHECK(shared.params.master[EOS_M_FX_MIX] == 900);
+
+    eos_publish_playing(&publish, true);
+    CHECK(shared.control.playing == 1);
+    CHECK(shared.control.control_seq == 3);
 
     CHECK(eos_publish_playhead(&publish) == &shared.playhead);
 }

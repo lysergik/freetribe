@@ -102,15 +102,22 @@ void module_process(fract32 *in, fract32 *out) {
     }
 
     if (g_transport != 0) {
+
+        /* Locks belong to the first frame of their step, before the step's
+         * notes start, so a voice is born with the locked cutoff rather than
+         * with the previous step's value. A seek is the one case where the
+         * step about to begin is not the one already in the playhead. */
+        if (!g_playhead.begun) {
+
+            g_last_step = g_playhead.seek_pending ? g_playhead.seek_step
+                                                  : g_playhead.step;
+            eos_dsp_apply_locks(g_last_step);
+        }
+
         eos_playhead_advance(&g_playhead, 1, eos_dsp_trigger, 0);
     }
 
     _apply_live();
-
-    if (g_playhead.step != g_last_step) {
-        g_last_step = g_playhead.step;
-        eos_dsp_apply_locks(g_last_step);
-    }
 
     _render(&left, &right);
 
@@ -275,16 +282,15 @@ static void _render(float *left, float *right) {
                       g_part[part].c_level1;
         }
 
-        /* The FM ratio scales the modulator phase before the call, and the
-         * noise colour is one coefficient per part: neither adds a
-         * parameter to a call made three times per voice per frame. */
-        /* The common shapes take a phase and a shape; the special models
-         * take the extra state they need. A part on an analog oscillator
-         * stays on the short call. */
+        /* The common shapes take a phase and a shape; FM, noise and
+         * Karplus take their extra state. A part on an analog or wavetable
+         * oscillator stays on the short call. */
         if ((g_part[part].c_special & 0x01u) != 0u) {
             sample += _osc_special(type1, voice->phase1,
                                    g_part[part].c_shape1, voice->phase2,
-                                   g_part[part].c_fm1, 0, voice, part) *
+                                   g_part[part].c_fm1,
+                                   g_part[part].c_fm_ratio1,
+                                   g_part[part].c_pitch1, voice, 0u) *
                       g_part[part].c_level1;
         } else {
             sample += _osc_common(type1, voice->phase1,
@@ -295,7 +301,9 @@ static void _render(float *left, float *right) {
         if ((g_part[part].c_special & 0x02u) != 0u) {
             sample += _osc_special(type2, voice->phase2,
                                    g_part[part].c_shape2, voice->phase1,
-                                   g_part[part].c_fm2, 1, voice, part) *
+                                   g_part[part].c_fm2,
+                                   g_part[part].c_fm_ratio2,
+                                   g_part[part].c_pitch2, voice, 1u) *
                       g_part[part].c_level2;
         } else {
             sample += _osc_common(type2, voice->phase2,
@@ -306,7 +314,8 @@ static void _render(float *left, float *right) {
         /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
         if ((g_part[part].c_special & 0x04u) != 0u) {
             sample += _osc_special(type3, voice->phase3, 0.5f,
-                                   voice->phase1, 0.0f, 2, voice, part) *
+                                   voice->phase1, 0.0f, 1.0f,
+                                   g_part[part].c_pitch3, voice, 2u) *
                       g_part[part].c_level3;
         } else {
             sample += _osc_common(type3, voice->phase3, 0.5f) *

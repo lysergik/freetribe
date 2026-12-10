@@ -1,5 +1,9 @@
 # ElectribeOS
 
+Status: architecture and measurement reference
+Owner: architecture/DSP workstreams
+Last reviewed: 2026-12-10
+
 A clean-room Electribe 2 operating system, built on
 [vanasoft23/freetribe](https://github.com/vanasoft23/freetribe) for its
 hardware work: Blackfin HostDMA, shared memory IPC, SD/FatFS, USB and the
@@ -247,15 +251,16 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1508 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+The host suite covers the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, and every size and offset in the
-shared block pinned against `EOS_SHARED_VERSION`.
+shared block pinned against `EOS_SHARED_VERSION`. The current counts live in
+`docs/STATUS.md`; they are not repeated here.
 
-Another 197 checks build the real DSP engine for the host, map the shared
+Another 188 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -268,8 +273,11 @@ negative filter envelope amount closing the filter evenly in octaves across
 its whole attack and holding it closed, a noise source that steps as far
 from sample to sample as it is loud and carries no offset, so a closed
 low pass silences it, a wavetable shape walking the fundamental into its
-third harmonic, FM adding sidebands without moving the note, phase
-distortion changing the waveform and not the pitch, and a plucked string
+third harmonic, FM adding sidebands without moving the note, the FM ratio
+changing the sidebands, a half cycle phase start changing the first
+samples, noise colour and pitch changing the source, karplus pitch, detune
+and glide moving the string, OSC3 mode moving the layer, phase distortion
+changing the waveform and not the pitch, and a plucked string
 whose loop is the note's own period to a fraction of a sample, measured
 from its own autocorrelation: at C6 the period comes out 45.89 samples
 against 45.87 asked for, and at A2 436.36 against 436.36, which a whole
@@ -305,8 +313,10 @@ by single stepping it:
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
 
 The table is the series of measurements that got here, each taken on the build
-that made it rather than on today's. The default patch measures about 1,787,800
-now, and varies by up to about 300 between runs as later code moves around
+that made it rather than on today's. The default patch measured about
+1,787,800 before M6, 1,812,645 after it, and 1,763,457 after the shared
+parameter path merged, and varies by up to about 300 between runs as later
+code moves around
 in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
@@ -314,7 +324,20 @@ engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 (item 5) then took it to 1,787,807, 1.0% lower again. The envelope file
 (item 18) leaves it at 1,787,866, 13 above the 1,787,853 baseline and inside
 the roughly 300 instruction spread; the first five run set measured
-1,787,802. All are five run medians.
+1,787,802. All are five run medians. The oscillator controls (M6) then took
+the default patch to 1,812,645 (median of three, 1,812,634..1,812,669),
+about 24,800 above it, 1.4% higher. The shared parameter path (3f21556)
+then took the merged tree to 1,763,457 (median of three,
+1,763,331..1,763,462), 24,343 below the old baseline. With oscillator 1
+switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
+24,170 above the default; switched to Karplus it is 1,889,355
+(1,889,287..1,889,478), 125,898 above the default, about 3,930 a voice.
+Those rows come from `BENCH_OSC`, which the benchmark records. The
+common/special oscillator split, ported from the freebuff experiment, then
+took the host CPU time at 32 voices from a 148,845 ns/block median to
+139,372 ns/block over seven runs each, about 6.4% lower. That is host timing,
+not an instruction count; `icount` did not produce a usable count on this
+host, so the instruction figures above remain pre-split.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -479,15 +502,17 @@ after it rather than with the loop's first frame.
 ### Does it fit
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
-is 1.07 million cycles. The default patch asks for 1.79 million
-instructions at 32 voices, so it is 1.7 times over budget, and the ladder and
-sampler patch asks for 1.91 million, which is 1.8 times. Both are before the
-floating point: 17.8% of the default block is float on a core with no FPU,
+is 1.07 million cycles. The default patch asked for 1.79 million
+instructions before M6 and now asks for 1.76 million, so 32 voices are about
+1.6 times over budget; the ladder and sampler patch asked for 2.00 million,
+which is 1.9 times. Both are before the floating point: 17.6% of the
+default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
-At 14 voices, the planning cap, the default patch is 1,002,782 instructions
-and the ladder and sampler patch is 1,056,900; both fit the block. Fourteen
-is the number to plan against, and the next thing that moves
+At one instruction per cycle the budget covers (1.07 million - 280 thousand
+fixed) / 46.4 thousand a voice, about seventeen voices on the default patch and
+about fourteen on the ladder and sampler one, against eight and a half at the
+start. Fourteen is the number to plan against, and the next thing that moves
 it is the fixed point envelopes rather than either of the two costs that
 used to dominate a patch. That model flatters the engine, because it prices a float
 multiply the same as an integer one: at even five cycles a float operation
@@ -521,26 +546,22 @@ directly from that document:
 Nothing else was copied: the recovered symbols, addresses and record layouts
 are not used, and this remains a clean-room implementation.
 
-## Progress
+## Evidence, not a percentage
 
-Rough share of each area that is written and host-tested. These are
-judgements, not coverage numbers.
+This document is an architecture and measurement reference. It does not carry
+a project-completion percentage. The old table that ended at “about 98%” was
+misleading: hardware bring-up was 0%, and a host suite cannot prove a target
+behaviour.
 
-| Area | Done | Missing |
-| --- | ---: | --- |
-| Pattern format, playhead, seek | 95% | nothing known |
-| Locks | 97% | lock pages, clear-all |
-| DSP engine (voices, osc, filter, EG) | 99% | Blackfin build, timing on hardware |
-| Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 100% | nothing known |
-| Panel workflow and LEDs | 98% | per-layer detail |
-| Sampler | 92% | hardware verification |
-| Files and SD storage | 80% | card tests |
-| Hardware bring-up | 0% | no toolchain in this workspace |
-
-**Overall: about 98%.**
+The authoritative ledger is [`docs/STATUS.md`](docs/STATUS.md). It records
+each area as `SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED` or
+`DEFERRED`, with the evidence and the next gate.
 
 ## Status
+
+`docs/STATUS.md` is the authority. This section is a historical summary of the
+host evidence that existed when the architecture was last reviewed; it is not
+a target-readiness claim.
 
 Verified on host:
 
@@ -560,17 +581,19 @@ Verified on host:
 * played notes: queue order, velocity zero as a release, overflow refusing
   the newest event, bad part and note rejection, pad to note mapping
 * samples: header packing and parsing, field validation, CRC verification,
-  4 KiB chunking with correct addresses, word padding, and resuming after a
-  refused chunk
+  4 KiB chunking with correct addresses, word padding, half-word padding at
+  the end of an odd mono file, and resuming after a refused chunk
 * the sample bank: slot physics, linear interpolation, looping inside the
   loop points, stereo channel separation, and refusing geometry that would
   read another sample's memory
 * the sample arena: first-fit packing and gap reuse, word alignment,
-  oversize and out-of-range refusal, sequence bumps, and rebuilding the
-  playback bank so it reads the PCM at the right offset
-* WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit
-  and three channel files, streamed packing, CRC matching the PCM, and a
-  byte budget truncating cleanly
+  header and registry entry validation, oversize and out-of-range refusal,
+  sequence bumps, rebuilding the playback bank so it reads the PCM at the
+  right offset, and a corrupt entry clearing its stale bank slot with a
+  refusal count
+* WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit,
+  three channel and partial frame files, streamed packing, CRC matching the
+  PCM, half-word padding, and a byte budget truncating cleanly
 * seeking: a jump lands on the next boundary, the part index follows it, a
   step in flight is allowed to finish, and the control block publishes the
   request
@@ -583,6 +606,9 @@ Verified on host:
   the last step and a step past the end clamp, and a zero length counts as one
 * mod sources: velocity and key track scale to the matrix range and clamp,
   and a velocity slot on level makes a hard note louder than a soft one
+* amp velocity: the part parameter blends a fixed level with linear note
+  velocity, so 0 ignores velocity and the maximum follows it fully
+* transport stop: every active voice enters release, so no note outlives STOP
 * chaining: the starting bar plays out, per-entry bar counts hold and
   advance, the chain wraps, and zero bars means one bar
 * chain editing: SHIFT + pad appends a slot, SHIFT + ENTER toggles chaining,
@@ -702,14 +728,16 @@ linking or behaviour:
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
 scene and mute edits all go through `eos_ui`, and the app lights the pads
-and bars from the same model it acts on. On boot, and whenever the selected
-part changes, `eos_sync` pushes that part's stored parameters and the
-master effect settings to the engine, so what the pattern holds is what the
-DSP plays.
+and bars from the same model it acts on. On boot, and whenever the selected part
+changes, the app publishes the part's stored parameters and the master effect
+settings through the shared parameter block, so what the pattern holds is
+what the DSP plays. The exact publisher and cache path are owned by the
+shared-ABI workstream; see `docs/STATUS.md` for what has been observed.
 
-`eos_seq.c` is the earlier CPU-clocked sequencer; the editor still uses its
-step, lock and chain helpers. The CPU-clocked engine and its voice pool
-(`eos_engine.c` and `eos_voice.c`) were removed as dead code (`M20`).
+The earlier CPU-clocked sequencer, voice pool and engine (`eos_seq.c`,
+`eos_voice.c` and `eos_engine.c`) are gone; nothing called them after the
+playhead moved to the DSP. `eos_seq.h` remains because it holds the step
+fields, flags and part length that the UI, storage and DSP share.
 
 Patterns are saved to and loaded from the SD card through `eos_storage` and
 its FatFS backend (`/EOS/PAT_nnn.eospat`). The PATTERN layer is a browser
@@ -729,7 +757,7 @@ exist and are hosted on both signal paths (a mono insert per part, a
 stereo master bus), but only the master bus is reachable from the panel
 parameters so far; insert edits are wired through `_update_coefficients`.
 
-Locks currently schedule for forward parts only. Reverse, pingpong and
-random parts keep their live knob values, because the editor cannot name
-the step the DSP will play next without duplicating the playhead's
-history; those parts should show "locks off" in the UI.
+Lock behaviour on reverse, pingpong and random parts is an open product and
+engineering question. It is tracked in `docs/STATUS.md` and the UI must show
+when a part cannot honour a lock; do not treat this historical paragraph as
+current behaviour.

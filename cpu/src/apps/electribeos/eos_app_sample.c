@@ -135,6 +135,8 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     char path[EOS_STORAGE_PATH_LEN];
     uint32_t bytes;
     uint32_t offset;
+    uint32_t expected;
+    bool had_old;
     int uploaded;
 
     if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
@@ -170,15 +172,45 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
 
     storage->close(file);
 
+    /* Refuse geometry the bank cannot play before the old sample is touched.
+     * A file that needs more room than the arena has must not unregister the
+     * sample it was going to replace. */
+    if ((info.frames == 0) ||
+        (info.frames > EOS_SAMPLE_MAX_FRAMES) ||
+        ((info.channels != 1) && (info.channels != 2)) ||
+        (info.rate == 0)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_BAD_WAV);
+            ft_print("sample: wav too long");
+        }
+        return;
+    }
+
     bytes = (uint32_t)info.frames * info.channels * 2u;
     bytes = (bytes + 3u) & ~3u;
 
-    /* Re-importing a slot frees its old block first, otherwise every import
-     * of the same slot leaks the previous sample. */
-    eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
+    if (bytes > (EOS_SAMPLE_ARENA_BYTES - 4u)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen,
+                                     EOS_PANEL_SAMPLE_NO_MEMORY);
+            ft_print("sample: arena full");
+        }
+        return;
+    }
 
+    /* Allocate beside the old block first, so a failed upload leaves the
+     * current sample usable. Only when the arena has no room do we give up
+     * the old block to make room for the replacement. */
+    had_old = shared->samples.entry[slot].used != 0;
     offset = eos_sample_arena_alloc(
         (const t_eos_sample_registry *)&shared->samples, bytes);
+
+    if ((offset == 0) && had_old) {
+        eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
+        had_old = false;
+        offset = eos_sample_arena_alloc(
+            (const t_eos_sample_registry *)&shared->samples, bytes);
+    }
 
     if (offset == 0) {
         if (!quiet) {
@@ -199,16 +231,34 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
         return;
     }
 
+    expected = info.data_bytes;
+
     uploaded = eos_wav_import(_file_read, file, _ipc_send, 0,
                               EOS_SAMPLE_ARENA_DSP_BASE + offset, 0,
                               &path[9], &header);
 
     storage->close(file);
 
-    if (uploaded <= 0) {
+    if ((uploaded <= 0) || ((uint32_t)uploaded != expected)) {
         if (!quiet) {
             eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_IMPORT);
-            ft_printf("sample: import %d", uploaded);
+            ft_printf("sample: import %d of %u", uploaded,
+                      (unsigned)expected);
+        }
+        return;
+    }
+
+    (void)had_old;
+
+    /* The header must describe exactly the bytes the link accepted. A short,
+     * odd or over-long upload is not registered. */
+    if ((eos_sample_bytes(&header) != bytes) ||
+        (header.frames != info.frames) ||
+        (header.channels != info.channels) ||
+        (header.rate != info.rate)) {
+        if (!quiet) {
+            eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_REGISTER);
+            ft_print("sample: header mismatch");
         }
         return;
     }

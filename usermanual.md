@@ -1,10 +1,19 @@
 # ElectribeOS User Manual
 
+Status: target behaviour and player-facing reference
+Owner: product/UI workstream
+Last reviewed: 2026-12-09
+
 ElectribeOS is a clean-room operating system for the Korg Electribe 2.
 This manual describes the instrument as a finished music product: what each
 control does, what each screen shows, and how a sound or a pattern is made.
 
-It is also the design contract. The firmware is not finished. Some screens
+The interaction contract is [`docs/UI.md`](docs/UI.md); the physical control
+contract is [`ELECTRIBEOS-CONTROLS.md`](ELECTRIBEOS-CONTROLS.md); the status
+ledger is [`docs/STATUS.md`](docs/STATUS.md). This manual does not own status
+or work order. Where a mockup and `docs/UI.md` disagree, the UI document wins.
+
+It is also the player-facing design reference. The firmware is not finished. Some screens
 below exist, some are partial, and some are the target design. Each chapter
 starts with one of these tags:
 
@@ -64,7 +73,7 @@ The fixed numbers:
 | Item | Number |
 | --- | --- |
 | Parts | 16 |
-| Voices | 32 |
+| Voice slots | 32 slots; the working target cap is about 14 at the current budget, not a 32-voice shipping claim |
 | Steps per part | 1 to 128 |
 | Step resolution | 16th notes |
 | Scenes | 8 |
@@ -265,10 +274,12 @@ your finger.
 
 ## 3. The visual interface
 
-**WIRED**
+**WIRED — target interaction is [`docs/UI.md`](docs/UI.md)**
 
 The shell, the font and the screen drawings exist. The panel buttons push
-screens and `EXIT` backs out. The live data wiring is not complete.
+screens and `EXIT` backs out. The live data wiring is not complete. The
+workspace model and acceptance criteria in `docs/UI.md` are the target; this
+chapter is the player-facing mockup appendix.
 
 The screen is a 128 by 64 pixel instrument panel, not a text console. The
 grammar follows the Elektron machines (Digitone, Digitakt and Syntakt),
@@ -616,9 +627,9 @@ are shared by all three slots.
 | `WAVE` | Sine plus third harmonic | Shape |
 | `FM` | Two operator phase modulation | Ratio, depth |
 | `PHASED` | Casio style phase distortion | Shape |
-| `NOISE` | White noise | Level |
+| `NOISE` | White noise | Level, shape, pitch |
 | `SAMPLE` | A sample slot | Slot, start, end, loop, tune |
-| `KARPLUS` | Plucked string, 512 tap delay | Pitch, decay |
+| `KARPLUS` | Plucked string, 512 tap delay | Pitch, detune, glide |
 
 ### 5.1 Analog
 
@@ -632,14 +643,14 @@ The screen follows the grammar in section 3.1.
 
 A sine mixed with its third harmonic. At shape 0 it is a pure sine. At full
 it is a hollow, organ-like tone. This is not a wavetable oscillator yet;
-there is no table selection. Table selection belongs to the wavetable work
-in `R13`.
+there is no table control. `R13`.
 
 ### 5.3 FM
 
 Two operators. OSC1 is the carrier. The modulator uses OSC2's pitch. `FM
-DEPTH` sets the index. `FM RATIO` sets the modulator's pitch, from a
-sixteenth of the carrier to sixteen times it, with 1.0 at the centre.
+RATIO` sets the modulator's frequency from half the carrier to eight times
+it. Low whole ratios are hollow; high ratios are metallic. `FM DEPTH` sets
+the index.
 
 The oscillator page follows section 3.4; the graph shows the wave shape or the FM ratio.
 
@@ -651,8 +662,9 @@ soft; high values are bright and vocal. Pitch stays the same.
 ### 5.5 Noise
 
 White noise from a shift register. It is the source for hats, snares and
-textures. `SHAPE` sets the colour, from dark at zero to the raw, bright
-register at full; `PITCH` moves it darker or brighter as well.
+textures. `SHAPE` sets the colour: at zero the noise is dark, and at full
+it is open white. `PITCH` below the middle holds each white
+sample for up to eight frames, which lowers its centre.
 
 ### 5.6 Sample
 
@@ -666,10 +678,9 @@ moving them does not change a note that is already sounding.
 
 ### 5.7 Karplus
 
-A plucked string with a 512 tap delay line. The note sets the pitch. OSC1
-pitch and detune lengthen or shorten the string, and a slide step glides
-the length from the previous note. The filter and the amp envelope shape
-the body.
+A plucked string with a 512 tap delay line. OSC1 pitch and detune set the
+period, and glide bends it during a slide step. The filter and the amp
+envelope shape the body.
 
 ### 5.8 OSC2, OSC3 and the mix
 
@@ -682,7 +693,8 @@ detune and mode. The mode choices are `TRACK`, `SUB` and `FIFTH`:
 | `SUB` | One octave down |
 | `FIFTH` | Seven semitones up |
 
-`OSC3 MODE` moves the third slot by the intervals in the table.
+`OSC3 MODE` is applied after pitch and detune, so the layer keeps its
+tuning offset.
 
 The three levels are mixed before the filter. A good starting point is
 OSC1 at 700, OSC2 at 0 and OSC3 at 0. Add OSC2 detuned by a few cents for
@@ -719,8 +731,8 @@ reason to exist:
 | Sample slice | Start, end, reverse and loop per note | No new memory; slice table in the pattern |
 | Noise colour | Pink, white and metallic | One filter per voice |
 
-`R13`, `M6`, `M24`. Each row is measured with `make -C test bench_dsp` before
-it lands. A feature that takes the shipping cap over budget is cut or made
+`R13`, `M24`. Each row is measured with `make -C test bench_dsp` before it
+lands. A feature that takes the shipping cap over budget is cut or made
 a voice mode, not shipped on faith.
 
 ## 6. The filter
@@ -1948,25 +1960,27 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Scene model, copy, name | Built, host tested |
 | Sample import from WAV | Wired, one hidden path |
 | Panel layer state machine | Built, host tested |
-| Display | Built, nine screens and the shell overlays |
+| Display | Shell built, nine screen kinds; live data wiring partial |
 | Part editor | Wired, no visible parameter pages |
-| Note entry and record | Missing |
+| Note entry and record | Built, host-tested; panel not verified |
 | Sample manager | Missing |
 | MIDI and USB | Missing or stubbed |
 | System menu | Missing |
 | Songs and projects | Missing |
 | Parameter registry and MIDI map | Missing |
-| Graphics UI toolkit | Missing |
+| Graphics UI toolkit | Shell and primitives built; data wiring and interaction pass incomplete |
 | Hardware boot | Never run |
 
-### 18.2 The gap register
+### 18.2 The historical gap register
 
-Each gap is tracked in `TODO.md` under the same number.
+These IDs are kept for traceability with `TODO.md`. They are not the current
+order or status. Check [`docs/STATUS.md`](docs/STATUS.md) before treating one
+as open.
 
 | ID | Gap |
 | --- | --- |
-| `M1` | Live record and step note entry |
-| `M2` | Step detail, focus and lock feedback |
+| `M1` | Live record and step note entry (done, host-tested) |
+| `M2` | Step detail, focus and lock feedback (done, host-tested) |
 | `M3` | Screen framework: status row, overlays, dialogs (wired) |
 | `M4` | Part editor entry, page map and labels |
 | `M5` | Encoder roles and encoder LEDs |
@@ -1987,26 +2001,24 @@ Each gap is tracked in `TODO.md` under the same number.
 | `M20` | Dead code and file splits |
 | `M21` | Undo, dirty indicator and auto save |
 | `M22` | Self contained pattern and sample export |
-| `M23` | Host tests for screens and workflows |
+| `M23` | Host tests for remaining screen workflows |
 | `M24` | Unison, supersaw and drum models |
 
 ### 18.3 The revamp register
 
-Each revamp item is tracked in `TODO.md` under the same number. The M items
-are defects; the R items are the product.
-
-The full revamp register is in `TODO.md`, `R1` to `R21`. The TODO entry is
-the authority for scope and done conditions. This manual uses the same IDs.
+The M and R registers in `TODO.md` are historical defect and product notes.
+They are not the order of work. The current order and release gates are in
+[`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
+[`docs/TASKS.md`](docs/TASKS.md). This manual keeps the IDs so old notes stay
+traceable, not to create a second roadmap.
 
 ### 18.4 The first fix order
 
-1. `R1`, `R2`: no workflow is usable without the screen framework.
-2. `M1`, `M2`: no melody can be entered today.
-3. `R5`, `R6`: pattern load and save must be safe and visible.
-4. `R9`, `M11`: samples cannot be managed.
-5. `R10`, `R11`: every parameter needs a name, range and MIDI address.
-6. `M4`, `M5`, `M10`: the sound controls must agree with the labels.
-7. The rest, in the order the manual uses them.
+The order is [`docs/ROADMAP.md`](docs/ROADMAP.md), not this manual. In
+summary, the current order is: make the docs and status truthful; boot the
+kernel and DSP; make the screen and the four workspaces playable; then add
+the library, projects, MIDI and hardening. The old `R`/`M` order above is
+historical.
 
 ### 18.5 What is not verified
 

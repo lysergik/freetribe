@@ -44,10 +44,6 @@
 
 uint32_t g_voice_age;
 
-/*----- Static function prototypes -----------------------------------*/
-
-static void _karplus_excite(t_voice *voice, uint16_t len);
-
 /*----- Extern function implementations ------------------------------*/
 
 int16_t eos_dsp_part_step_value(uint8_t part) {
@@ -126,40 +122,8 @@ void eos_dsp_trigger(void *ctx, uint8_t part, uint8_t step, uint8_t note,
             (glide_ms * (uint32_t)g_sample_rate) / 1000u;
 
         if (g_part[part].have_last && (g_part[part].last_note != note)) {
-            int16_t pitch = (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
-                            (EOS_PARAM_MAX / 2);
-            int16_t detune = (int16_t)g_part[part].param[EOS_P_OSC1_DETUNE] -
-                             (EOS_PARAM_MAX / 2);
-            float from_hz =
-                eos_dsp_note_hz(g_part[part].last_note, pitch, detune);
-            float from_taps = (float)g_sample_rate / from_hz;
-
             voice->glide = eos_glide_ratio(g_part[part].last_note, note);
             voice->glide_step = eos_glide_increment(frames);
-
-            if (from_taps > (float)(EOS_KARPLUS_TAPS - 3)) {
-                from_taps = (float)(EOS_KARPLUS_TAPS - 3);
-            }
-
-            if (from_taps < 4.0f) {
-                from_taps = 4.0f;
-            }
-
-            from_taps -= 0.5f;
-
-            if (from_taps < 4.0f) {
-                from_taps = 4.0f;
-            }
-
-            voice->karplus_period = from_taps;
-            voice->karplus_step =
-                (voice->karplus_target - from_taps) / (float)frames;
-
-            /* The line was excited at the new note's length. Pluck it again
-             * at the old one so the slide starts on the previous pitch. */
-            voice->karplus_len = (uint16_t)from_taps;
-            voice->karplus_frac = from_taps - (float)voice->karplus_len;
-            _karplus_excite(voice, voice->karplus_len);
         }
     }
 
@@ -230,10 +194,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
     float decay_ms;
     float release_ms;
     float sr = (float)g_sample_rate;
-    int16_t osc1_pitch = (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
-                         (EOS_PARAM_MAX / 2);
-    int16_t osc1_detune = (int16_t)g_part[part].param[EOS_P_OSC1_DETUNE] -
-                          (EOS_PARAM_MAX / 2);
+    uint32_t i;
 
     memset(voice->karplus, 0, sizeof(voice->karplus));
 
@@ -242,7 +203,11 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
      * than the nearest whole sample. The line holds 512 taps, which reaches
      * down to about F sharp 2; anything below that is clamped. */
     {
-        float taps = sr / eos_dsp_note_hz(note, osc1_pitch, osc1_detune);
+        int16_t pitch = (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
+                        (EOS_PARAM_MAX / 2);
+        int16_t detune = (int16_t)g_part[part].param[EOS_P_OSC1_DETUNE] -
+                         (EOS_PARAM_MAX / 2);
+        float taps = sr / eos_dsp_note_hz(note, pitch, detune);
 
         if (taps > (float)(EOS_KARPLUS_TAPS - 3)) {
             taps = (float)(EOS_KARPLUS_TAPS - 3);
@@ -251,6 +216,10 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
         if (taps < 4.0f) {
             taps = 4.0f;
         }
+
+        /* Keep the unshortened period so a slide can divide it by the
+         * glide factor while the note sounds. */
+        voice->karplus_base = taps;
 
         /* The loop averages two neighbouring taps, which delays it by half
          * a sample, so the line is half a sample shorter than the period. */
@@ -261,10 +230,6 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
         }
 
         voice->karplus_len = (uint16_t)taps;
-        voice->karplus_frac = taps - (float)voice->karplus_len;
-        voice->karplus_period = taps;
-        voice->karplus_target = taps;
-        voice->karplus_step = 0.0f;
 
         /* A wave loses a little each time it goes round, and a long string
          * goes round far fewer times a second than a short one, so the loss
@@ -277,16 +242,36 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
             expf(-(float)voice->karplus_len / 24000.0f);
     }
 
-    /* Any value but zero: zero is the fixed point of the noise generator. */
-    voice->noise = 0x9e3779b9u ^ ((uint32_t)part << 8) ^ (uint32_t)note ^
-                   (g_voice_age * 2654435761u);
+    /* One noise source per oscillator slot, seeded apart, so two noise slots
+     * do not share a colour filter or play the same samples. Any value but
+     * zero: zero is the fixed point of the noise generator. */
+    for (i = 0; i < 3u; i++) {
+        voice->noise[i] = 0x9e3779b9u ^ ((uint32_t)part << 8) ^
+                          (uint32_t)note ^ (g_voice_age * 2654435761u) ^
+                          (i * 0x6d2b79f5u);
+        voice->noise_lp[i] = 0.0f;
+        voice->noise_hold[i] = 0;
+    }
 
     /* Pluck the string: the delay line is the instrument, so it starts with
      * a burst of noise rather than silence, which would ring with nothing.
      * Exactly one period of it, in the taps the first lap will read: filling
      * the whole line instead threw a broadband click over the top of the
-     * pluck, which both sounded wrong and hid the string's period. */
-    _karplus_excite(voice, voice->karplus_len);
+     * pluck, which both sounded wrong and hid the string's period. The
+     * excitation has its own seed so the noise slots keep their state. */
+    {
+        uint32_t seed = voice->noise[0];
+
+        for (i = 0; i < voice->karplus_len; i++) {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+
+            voice->karplus[(EOS_KARPLUS_TAPS - voice->karplus_len + i) %
+                           EOS_KARPLUS_TAPS] =
+                ((float)(seed >> 8) / (float)0x00800000u) - 1.0f;
+        }
+    }
 
     voice->active = 1;
     voice->part = part;
@@ -297,9 +282,16 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->env = 0.0f;
     voice->low = 0.0f;
     voice->band = 0.0f;
-    voice->noise_lp = 0.0f;
     voice->karplus_pos = 0;
-    voice->gain = (float)vel / 127.0f;
+    /* AMP_VELOCITY blends between a fixed level (0) and a linear velocity
+     * response (full). The old fixed vel/127 ignored the parameter and made
+     * soft pads as loud as hard ones on every patch. */
+    {
+        float velocity = (float)vel / 127.0f;
+        float amount = eos_dsp_param_norm(part, EOS_P_AMP_VELOCITY);
+
+        voice->gain = (1.0f - amount) + (amount * velocity);
+    }
 
     uint8_t slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
 
@@ -348,7 +340,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
                                 g_part[part].c_loop != 0u, &voice->sample);
     }
 
-    voice->phase1 = eos_dsp_param_norm(part, EOS_P_OSC1_PHASE);
+    voice->phase1 = g_part[part].c_phase1;
     voice->phase2 = 0.25f;
     voice->phase3 = 0.5f;
     voice->glide = 1.0f;
@@ -412,7 +404,13 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
         }
     }
 
-    voice->inc1 = eos_dsp_note_hz(note, osc1_pitch, osc1_detune) / sr;
+    voice->inc1 = eos_dsp_note_hz(
+                      note,
+                      (int16_t)g_part[part].param[EOS_P_OSC1_PITCH] -
+                          (EOS_PARAM_MAX / 2),
+                      (int16_t)g_part[part].param[EOS_P_OSC1_DETUNE] -
+                          (EOS_PARAM_MAX / 2)) /
+                  sr;
 
     voice->inc2 = eos_dsp_note_hz(
                       note,
@@ -422,36 +420,27 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
                           (EOS_PARAM_MAX / 2)) /
                   sr;
 
-    {
-        int16_t osc3_note = (int16_t)note;
-        uint8_t mode = (uint8_t)g_part[part].param[EOS_P_OSC3_MODE];
+    voice->inc3 = eos_dsp_note_hz(
+                      note,
+                      (int16_t)g_part[part].param[EOS_P_OSC3_PITCH] -
+                          (EOS_PARAM_MAX / 2),
+                      (int16_t)g_part[part].param[EOS_P_OSC3_DETUNE] -
+                          (EOS_PARAM_MAX / 2)) /
+                  sr;
 
-        if (mode == 1u) {
-            osc3_note -= 12;
-        } else if (mode == 2u) {
-            osc3_note += 7;
-        }
-
-        if (osc3_note < 0) {
-            osc3_note = 0;
-        } else if (osc3_note > 127) {
-            osc3_note = 127;
-        }
-
-        voice->inc3 = eos_dsp_note_hz(
-                          (uint8_t)osc3_note,
-                          (int16_t)g_part[part].param[EOS_P_OSC3_PITCH] -
-                              (EOS_PARAM_MAX / 2),
-                          (int16_t)g_part[part].param[EOS_P_OSC3_DETUNE] -
-                              (EOS_PARAM_MAX / 2)) /
-                      sr;
+    /* OSC3 MODE moves the whole layer: track, one octave down, or a fifth
+     * up. It applies after pitch and detune, so the layer keeps its tuning
+     * offset. */
+    if (g_part[part].c_osc3_mode == 1u) {
+        voice->inc3 *= 0.5f;
+    } else if (g_part[part].c_osc3_mode == 2u) {
+        voice->inc3 *= 1.4983071f;
     }
 
     /* Velocity and key track are per voice, so they are folded in once
      * here rather than in the control rate modulation loop. */
     {
-        const t_eos_mod_matrix *mod =
-            (const t_eos_mod_matrix *)&eos_dsp_shared_block()->mods.part[part];
+        const t_eos_mod_matrix *mod = &g_mods.part[part];
         int16_t sources[EOS_SRC_COUNT];
         float pitch_scale;
 
@@ -495,21 +484,6 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
     }
 }
 
-/** Fill one period of the delay line with noise at a given length. */
-static void _karplus_excite(t_voice *voice, uint16_t len) {
-
-    uint32_t i;
-
-    for (i = 0; i < len; i++) {
-        voice->noise ^= voice->noise << 13;
-        voice->noise ^= voice->noise >> 17;
-        voice->noise ^= voice->noise << 5;
-
-        voice->karplus[(EOS_KARPLUS_TAPS - len + i) % EOS_KARPLUS_TAPS] =
-            ((float)(voice->noise >> 8) / (float)0x00800000u) - 1.0f;
-    }
-}
-
 void eos_dsp_voice_release(t_voice *voice) {
 
     if (voice->stage != ENV_RELEASE) {
@@ -520,6 +494,15 @@ void eos_dsp_voice_release(t_voice *voice) {
         if (voice->release_step < 1.0e-7f) {
             voice->release_step = 1.0e-7f;
         }
+    }
+}
+
+void eos_dsp_voice_release_all(void) {
+
+    uint8_t i;
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+        eos_dsp_voice_release(&g_voice[i]);
     }
 }
 

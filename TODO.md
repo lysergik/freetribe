@@ -1,8 +1,21 @@
-# TODO
+# TODO — detailed engineering ledger
 
-In the order they should be done. Each item says why it is here and what
-makes it done; a number without a measurement behind it does not belong in
-this file.
+Status: historical detail and defect archive
+Owner: integrator
+Last reviewed: 2026-12-09
+
+This file is not the order of work. The only order is
+[`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
+[`docs/TASKS.md`](docs/TASKS.md); the evidence ledger is
+[`docs/STATUS.md`](docs/STATUS.md).
+
+The numbered items, `M` register and `R` register below are kept because they
+contain useful engineering detail and acceptance notes. They are historical
+labels, not a second roadmap. Do not add a new order here, and do not copy a
+status claim from here into another document.
+
+Each item says why it existed and what made it done; a number without a
+measurement behind it does not belong in this file.
 
 ## P0 gates
 
@@ -31,8 +44,8 @@ evidence, because nothing in this repository has run on an Electribe 2.
 - [ ] A full 128 by 64 frame renders in under 16 ms and a full dirty frame
       flushes in under 32 ms.
 
-The ordered list below is the engineering work; the gates above are what a
-release depends on.
+The ordered list below is the historical engineering record. The current
+order and the release gates are in `docs/ROADMAP.md`.
 
 ## Voice budget
 
@@ -152,8 +165,9 @@ operations, so at 5 cycles per float operation the break-even is about
 both the host count and the float count. The combined variant is not a
 candidate. The closed filter RMS moved to 0.00116 against the 0.00379 test
 bound, so the response is not identical. Item 4 is blocked on a target
-measurement of `experiment/item4-filter`; `experiment/item4-envelope` and
-`experiment/item4-fixed` are kept for reference.
+measurement of the archived Q12 filter patch. The Q31 envelope and combined
+experiments are archived as rejected evidence; all three experiment branches
+have been deleted.
 
 ## 5. Table the last control rate library calls — done
 
@@ -506,8 +520,8 @@ stack walk, held keys, the modal dialog and clearing a dialog stack.
 `test_actions.c` adds 105 checks for the real panel routes: the part, master,
 lock, step-detail and performance knob paths, the three encoders and their
 exact overlays, every save and load result, and every sample import result.
-The host suite is 1447 checks (1055 + 392), the render checks are still 168,
-and the full suite passes.
+The host suite has grown since this note; the current counts are in
+`docs/STATUS.md`. The render suite is separate.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.
@@ -601,38 +615,39 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   the five encoders do what section 2.2 says and the moved encoder lights.
 
 - [x] **M6 Oscillator controls.** `FM RATIO`, `OSC1 PHASE` and `OSC3 MODE`
-  were stored but never read; the noise oscillator ignored pitch and shape;
-  Karplus ignored pitch, detune and glide; `WAVE` has no table selection
-  (`dsp/src/modules/electribeos/eos_dsp_osc.h:80-181`). Done when each
-  control in chapter 5 changes the output, and the cost table still fits
-  the 1.07 million cycle budget.
+  are read; the noise oscillator reacts to pitch and shape; Karplus follows
+  pitch, detune and glide. `WAVE` still has no table selection because no
+  control selects a table; that belongs to `R13`. Done when each control
+  in chapter 5 changes the output, and the cost table still fits the 1.07
+  million cycle budget.
 
-  **Done.** `FM RATIO` is cached as 2 raised to the control's distance from
-  the centre over four octaves, so 1.0 at the centre and 0.0625 to 16 at the
-  ends, and it scales the modulator phase on an FM slot. `OSC1 PHASE` sets
-  the start phase of oscillator 1. `OSC3 MODE` moves the third slot by 0,
-  -12 or +7 semitones. Noise reads shape and pitch into a one pole colour
-  coefficient, cached per slot, from nearly closed to the raw register.
-  Karplus takes its loop length from the note plus OSC1 pitch and detune; a
-  slide re-plucks the line at the previous length and walks it to the new
-  one. `WAVE` stays a sine with its third harmonic, which its shape control
-  already moves; table selection is the wavetable work in `R13`.
+  **Done.** `FM RATIO` scales the modulator phase from 0.5 to 8.0 times
+  the carrier. `OSC1 PHASE` sets the start phase of the voice. `OSC3 MODE`
+  multiplies the layer pitch by 0.5 for `SUB` and 1.4983071 for `FIFTH`,
+  after pitch and detune. Noise `SHAPE` is a one pole colour and `PITCH`
+  below the middle holds each white sample for up to eight frames; each
+  oscillator slot has its own noise state and colour filter. Karplus takes
+  its base period from OSC1 pitch and detune and divides it by the glide
+  factor only while the glide moves. The render suite grew from 168 to 188
+  checks, including Karplus pitch, detune and a slide. Measured at 32
+  voices, median of three runs each: the M6 tree was 1,812,645
+  (1,812,634..1,812,669); after the shared parameter path merged, the
+  default is 1,763,457 (1,763,331..1,763,462). OSC1 noise is 1,787,627
+  (1,787,565..1,787,743), 24,170 above that default; OSC1 Karplus is
+  1,889,355 (1,889,287..1,889,478), 125,898 above it, about 3,930 a
+  voice. `bench_dsp` gained `BENCH_OSC=noise` and `BENCH_OSC=karplus` for
+  those rows. No target code ran.
 
-  `test_dsp.c` adds 29 checks, 168 to 197, for the ratio, the phase, the
-  three modes, the noise colour, Karplus pitch and detune, and the Karplus
-  slide. All 197 render checks and all 1508 host checks pass.
-
-  The cost was recovered: the default patch is 1,787,707 instructions at 32
-  voices against 1,787,803 before, and 1,002,782 at 14 voices against
-  1,000,490. The ladder and sampler patch is 1,907,193 at 32 and 1,056,900
-  at 14, against 1,085,139 at 14 before. Both patches fit the 1.07 million
-  cycle block at the 14 voice planning cap. The first cut of this item cost
-  1,894,602 at 32 voices because the extra arguments and the larger
-  oscillator frame made the render loop keep more values across each call.
-  Splitting the analog, wavetable and phase distortion shapes from FM, noise
-  and Karplus, and inlining the common shape call, is what took the cost
-  back. Nothing here has run on target, and no cross toolchain is on this
-  machine.
+  **Ported 2026-12-09.** The common/special split from the freebuff
+  experiment is on the integration branch: analog, wavetable and phase
+  distortion stay in an inlined `_osc_common`, while FM, noise and Karplus
+  take `_osc_special`, selected by a cached `c_special` mask. The host suite
+  passes 1519 logic checks, 61 queue checks and 188 render checks, plus ASan,
+  UBSan and the syntax pass. `bench_dsp` at 32 voices, seven runs each on the
+  same host, moved from a 148,845 ns/block median before the split to
+  139,372 ns/block after, about 6.4% lower. The instruction count was not
+  re-recorded: `icount` stopped after 800 instructions on this host, so the
+  1,763,457 figure above is pre-port. No target code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only
@@ -644,7 +659,8 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M8 LFO type, depth, sync and retrigger.** LFO1 is always a sine and
   LFO2 always a triangle; type and depth are ignored
-  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`). Done when
+  (`dsp/src/modules/electribeos/eos_dsp_clock.c:143-227`).
+  The dead CPU LFO copy was removed with `M20`. Done when
   all six shapes, depth, tempo sync, retrigger and fade work.
 
 - [ ] **M9 Matrix editor and destinations.** Only cutoff, OSC1 pitch and
@@ -688,9 +704,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M14 Tempo, swing, metronome and count in.** There is no BPM display
   or numeric entry, tap accepts 3 seconds while the constant says 2, swing
   defaults to 50 and delays every odd step, and there is no metronome or
-  count in (`eos_ui.c:38-43`, `eos_seq.c:296-299`). Done when tempo is visible
-  and settable, swing defaults to straight, and the metronome and count in
-  are audible with a measured latency.
+  count in (`eos_ui.c:38-43`,
+  `common/apps/electribeos/eos_playhead.c:403`). Done when tempo is
+  visible and settable, swing defaults to straight, and the metronome and
+  count in are audible with a measured latency.
 
 - [ ] **M15 MIDI, USB and settings.** There is no MIDI clock, no channel
   editor, no program change handler, no settings file, and `svc_usb.c` is
@@ -720,7 +737,7 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 - [ ] **M19 Sequencer data limits.** The lock ring holds 64 entries but a
   step can need 128, negative micro timing is clamped to zero, part length
   only grows, and probability, ratchet and tie have no input
-  (`eos_lock.c:151-158`, `eos_seq.c:301-318`, `eos_ui.c:959-963`). Done when
+  (`eos_lock.c:151-158`, `eos_ui.c:970-973`, `eos_ui.c:959-963`). Done when
   the limits match section 10, negative micro plays early, and length can
   shrink.
 
@@ -730,18 +747,13 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   17) and the ARM app is split (item 19). Done when the duplicate is gone
   and the check counts and instruction counts hold.
 
-  **Done.** `eos_engine.c` (1,004 lines) and `eos_engine.h` (139) are gone,
-  and with them `eos_voice.c` (385) and `eos_voice.h` (88), the voice pool
-  only the engine used: 1,616 lines in all. No file includes either header
-  and no identifier from them is used elsewhere; the `eos_engine_type` enum
-  in `eos_patch.h` is an instrument model and is unrelated. The kernel app
-  source discovery no longer compiles them. The host suites are 1382 checks
-  (1321 + 61) and 168 render checks before and after. One 32 voice
-  instruction count after the removal is 1,787,821, inside the
-  1,787,759..1,788,029 spread recorded in item 5; the deleted files were
-  never part of the DSP or host build. `eos_seq.c` stays because the editor uses its
-  step, lock and chain helpers. No ARM toolchain is on this machine, so the
-  flash and RAM saving is not measured. Nothing here has run on target.
+  **Done.** `eos_engine.c/.h`, its `eos_voice.c/.h` pool and the unused
+  `eos_seq.c` event sequencer are removed. `eos_seq.h` keeps the step and
+  part-pattern types, flags and `EOS_PROB_ALWAYS` that the UI, tests and
+  pattern code still use; the live playhead is `eos_playhead.c` on the DSP.
+  The host checks are still 1447, and the DSP source list and render path
+  are untouched. No new instruction count was measured for this removal,
+  and no target code was run.
 
 - [ ] **M21 Undo, dirty indicator and auto save.** There is no undo, no
   visible unsaved mark, and no auto save; a chain load can discard work
@@ -857,8 +869,8 @@ the manual section it must satisfy and the measurement that proves it.
   a destructive action needs two confirmations, self test reports pass or
   fail per item, and a forced panic shows the log.
 
-- [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, FM ratio,
-  drum model, sample slice and noise colour. Measure each with
+- [ ] **R13 Oscillator update.** Wavetable tables, unison, sync, drum model
+  and sample slice. Measure each with
   `make -C test bench_dsp` at the shipping cap (about 14; see Voice budget).
   Done when the chosen set fits the 1.07 million cycle budget at that cap, or
   the over budget models are voice modes with a measured cap (`M6`, `M24`).
