@@ -1,0 +1,78 @@
+# Status and evidence
+
+Status: active ledger
+Owner: integrator
+Last reviewed: 2026-12-09
+
+This is the only document that says what the project has proven. It is not a
+progress percentage and it is not a release claim.
+
+Status words are defined in `docs/README.md`: `SPEC`, `BUILT-HOST`, `WIRED`,
+`TARGET-VERIFIED`, `BLOCKED`, `DEFERRED`.
+
+## Current headline
+
+The portable logic and the DSP render path are well covered on the host. The
+ARM application and the DSP kernel have been cross-linked, but **no part of
+this firmware has been flashed or run on an Electribe 2**. The instrument is
+therefore not `TARGET-VERIFIED` in any area.
+
+Last recorded host suite, from the test output of the branch this document
+was audited on:
+
+| Suite | Count | Meaning |
+| --- | ---: | --- |
+| Host logic (`make -C test`) | 1508 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Queue (`make -C test`) | 61 checks | Kernel user-event queue |
+| Render (`make -C test dsp`) | 168 checks | Real DSP engine rendered on the host |
+| Sanitizers | all three suites | ASan and UBSan pass |
+| Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
+
+Counts move as tests are added. Do not copy them into five documents. If a
+count is needed, link here.
+
+## Area ledger
+
+| Area | What is proven | Evidence | Status | Next gate |
+| --- | --- | --- | --- | --- |
+| Build and link | ARM kernel and DSP images cross-link with the recorded toolchains and sizes | `README.md`, build log | `BUILT-HOST` | A clean build in CI from a fresh checkout |
+| Boot and DSP handshake | The state machine and loader logic are parsed and host-modelled | `svc_dsp`, `dev_dsp` syntax checks; no hardware log | `WIRED` at best, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` observed |
+| Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
+| DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host | `make -C test dsp`, 168 checks | `BUILT-HOST` | BF527 build, cycle count at 48 kHz, no overrun |
+| DSP cost | Instruction counts and host timing exist for named patches | `ELECTRIBEOS.md` measurement tables | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
+| Sequencer and playhead | 128 steps, part lengths, swing, micro, ratchet, probability, seek, chains | Host suite | `BUILT-HOST` | Play a pattern on target without dropout |
+| Parameter locks | Lock scheduling and host routes | Host suite | `BUILT-HOST` | Locks land on the frame of the step on target |
+| CPU app and panel | The app sources are syntax-checked; panel action routes are host-tested | `make -C test syntax`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
+| Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
+| UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
+| Storage | Save/load/recovery over a stream backend; atomic order modelled | `test_storage` | `BUILT-HOST` | SD card save, load and power cycle |
+| Samples | WAV parse/import, arena allocation, bank, loop seam | Host suite | `BUILT-HOST` | WAV import and playback on target |
+| MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
+| Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |
+| Diagnostics | Boot log, panic screen and watchdog are specified, not proven | TODO items 12, 14 | `SPEC` | A forced failure visible on the panel |
+| Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
+
+## What is not verified
+
+These are the claims that must not be made yet:
+
+- That the kernel boots, or that the DSP completes its handshake.
+- That a pattern plays at 48 kHz without dropout.
+- That the 400 MHz clock and one-instruction-per-cycle model are right.
+- That 32 voices fit; the working target is about 14, not 32.
+- That the panel, LEDs, encoders, touch strip or display work.
+- That a card save survives a power cycle.
+- That a WAV imports and plays from the arena.
+- That MIDI or USB works.
+- That the screen layout is usable by a player; the mockups are drawings.
+
+## How to update this ledger
+
+1. Add or change one row, not a paragraph of history.
+2. Name the command, test or hardware observation that produced the evidence.
+3. Use the status words exactly.
+4. If the evidence is a host test, do not write `WIRED` or
+   `TARGET-VERIFIED`.
+5. If a number changes, update the owning table and link to it; do not paste
+   the number here unless this ledger is the owner.
+6. A regression moves the row back. It does not get a footnote.

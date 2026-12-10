@@ -1,11 +1,18 @@
 # ElectribeOS — control map and workflow
 
+Status: physical control contract
+Owner: UI workstream
+Last reviewed: 2026-12-09
+
 This is the contract between the panel and the engine. It lists every
 control the hardware actually has (from the firmware's own input tables,
-`cpu/src/kernel/service/svc_panel.h`) and says what each one
-does in each layer. Nothing here needs a menu: every layer is one button
-away from the pads, and every knob already points at the parameter its
-label names.
+`cpu/src/kernel/service/svc_panel.h`) and says what each one does. The
+workspace model and screen behaviour are in [`docs/UI.md`](docs/UI.md); the
+status ledger is [`docs/STATUS.md`](docs/STATUS.md).
+
+Page 1 of the knobs follows the printed labels. Pages 2 to 6 are edit pages;
+the screen names the target and shows the value while the knob moves. A
+control that is not reachable without a menu is not a performance control.
 
 ## Inventory
 

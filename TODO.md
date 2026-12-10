@@ -1,8 +1,21 @@
-# TODO
+# TODO — detailed engineering ledger
 
-In the order they should be done. Each item says why it is here and what
-makes it done; a number without a measurement behind it does not belong in
-this file.
+Status: historical detail and defect archive
+Owner: integrator
+Last reviewed: 2026-12-09
+
+This file is not the order of work. The only order is
+[`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
+[`docs/TASKS.md`](docs/TASKS.md); the evidence ledger is
+[`docs/STATUS.md`](docs/STATUS.md).
+
+The numbered items, `M` register and `R` register below are kept because they
+contain useful engineering detail and acceptance notes. They are historical
+labels, not a second roadmap. Do not add a new order here, and do not copy a
+status claim from here into another document.
+
+Each item says why it existed and what made it done; a number without a
+measurement behind it does not belong in this file.
 
 ## P0 gates
 
@@ -31,8 +44,8 @@ evidence, because nothing in this repository has run on an Electribe 2.
 - [ ] A full 128 by 64 frame renders in under 16 ms and a full dirty frame
       flushes in under 32 ms.
 
-The ordered list below is the engineering work; the gates above are what a
-release depends on.
+The ordered list below is the historical engineering record. The current
+order and the release gates are in `docs/ROADMAP.md`.
 
 ## Voice budget
 
@@ -506,8 +519,8 @@ stack walk, held keys, the modal dialog and clearing a dialog stack.
 `test_actions.c` adds 105 checks for the real panel routes: the part, master,
 lock, step-detail and performance knob paths, the three encoders and their
 exact overlays, every save and load result, and every sample import result.
-The host suite is 1447 checks (1055 + 392), the render checks are still 168,
-and the full suite passes.
+The host suite has grown since this note; the current counts are in
+`docs/STATUS.md`. The render suite is separate.
 The pattern browser occupancy, the six utility pages' values and the sample
 header are placeholders; the shell is not wired to storage or the sample
 bank. Nothing has run on the panel.

@@ -1,10 +1,19 @@
 # ElectribeOS User Manual
 
+Status: target behaviour and player-facing reference
+Owner: product/UI workstream
+Last reviewed: 2026-12-09
+
 ElectribeOS is a clean-room operating system for the Korg Electribe 2.
 This manual describes the instrument as a finished music product: what each
 control does, what each screen shows, and how a sound or a pattern is made.
 
-It is also the design contract. The firmware is not finished. Some screens
+The interaction contract is [`docs/UI.md`](docs/UI.md); the physical control
+contract is [`ELECTRIBEOS-CONTROLS.md`](ELECTRIBEOS-CONTROLS.md); the status
+ledger is [`docs/STATUS.md`](docs/STATUS.md). This manual does not own status
+or work order. Where a mockup and `docs/UI.md` disagree, the UI document wins.
+
+It is also the player-facing design reference. The firmware is not finished. Some screens
 below exist, some are partial, and some are the target design. Each chapter
 starts with one of these tags:
 
@@ -64,7 +73,7 @@ The fixed numbers:
 | Item | Number |
 | --- | --- |
 | Parts | 16 |
-| Voices | 32 |
+| Voice slots | 32 slots; the working target cap is about 14 at the current budget, not a 32-voice shipping claim |
 | Steps per part | 1 to 128 |
 | Step resolution | 16th notes |
 | Scenes | 8 |
@@ -265,10 +274,12 @@ your finger.
 
 ## 3. The visual interface
 
-**WIRED**
+**WIRED — target interaction is [`docs/UI.md`](docs/UI.md)**
 
 The shell, the font and the screen drawings exist. The panel buttons push
-screens and `EXIT` backs out. The live data wiring is not complete.
+screens and `EXIT` backs out. The live data wiring is not complete. The
+workspace model and acceptance criteria in `docs/UI.md` are the target; this
+chapter is the player-facing mockup appendix.
 
 The screen is a 128 by 64 pixel instrument panel, not a text console. The
 grammar follows the Elektron machines (Digitone, Digitakt and Syntakt),
@@ -1949,25 +1960,27 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Scene model, copy, name | Built, host tested |
 | Sample import from WAV | Wired, one hidden path |
 | Panel layer state machine | Built, host tested |
-| Display | Built, nine screens and the shell overlays |
+| Display | Shell built, nine screen kinds; live data wiring partial |
 | Part editor | Wired, no visible parameter pages |
-| Note entry and record | Missing |
+| Note entry and record | Built, host-tested; panel not verified |
 | Sample manager | Missing |
 | MIDI and USB | Missing or stubbed |
 | System menu | Missing |
 | Songs and projects | Missing |
 | Parameter registry and MIDI map | Missing |
-| Graphics UI toolkit | Missing |
+| Graphics UI toolkit | Shell and primitives built; data wiring and interaction pass incomplete |
 | Hardware boot | Never run |
 
-### 18.2 The gap register
+### 18.2 The historical gap register
 
-Each gap is tracked in `TODO.md` under the same number.
+These IDs are kept for traceability with `TODO.md`. They are not the current
+order or status. Check [`docs/STATUS.md`](docs/STATUS.md) before treating one
+as open.
 
 | ID | Gap |
 | --- | --- |
-| `M1` | Live record and step note entry |
-| `M2` | Step detail, focus and lock feedback |
+| `M1` | Live record and step note entry (done, host-tested) |
+| `M2` | Step detail, focus and lock feedback (done, host-tested) |
 | `M3` | Screen framework: status row, overlays, dialogs (wired) |
 | `M4` | Part editor entry, page map and labels |
 | `M5` | Encoder roles and encoder LEDs |
@@ -1988,26 +2001,24 @@ Each gap is tracked in `TODO.md` under the same number.
 | `M20` | Dead code and file splits |
 | `M21` | Undo, dirty indicator and auto save |
 | `M22` | Self contained pattern and sample export |
-| `M23` | Host tests for screens and workflows |
+| `M23` | Host tests for remaining screen workflows |
 | `M24` | Unison, supersaw and drum models |
 
 ### 18.3 The revamp register
 
-Each revamp item is tracked in `TODO.md` under the same number. The M items
-are defects; the R items are the product.
-
-The full revamp register is in `TODO.md`, `R1` to `R21`. The TODO entry is
-the authority for scope and done conditions. This manual uses the same IDs.
+The M and R registers in `TODO.md` are historical defect and product notes.
+They are not the order of work. The current order and release gates are in
+[`docs/ROADMAP.md`](docs/ROADMAP.md); active claims are in
+[`docs/TASKS.md`](docs/TASKS.md). This manual keeps the IDs so old notes stay
+traceable, not to create a second roadmap.
 
 ### 18.4 The first fix order
 
-1. `R1`, `R2`: no workflow is usable without the screen framework.
-2. `M1`, `M2`: no melody can be entered today.
-3. `R5`, `R6`: pattern load and save must be safe and visible.
-4. `R9`, `M11`: samples cannot be managed.
-5. `R10`, `R11`: every parameter needs a name, range and MIDI address.
-6. `M4`, `M5`, `M10`: the sound controls must agree with the labels.
-7. The rest, in the order the manual uses them.
+The order is [`docs/ROADMAP.md`](docs/ROADMAP.md), not this manual. In
+summary, the current order is: make the docs and status truthful; boot the
+kernel and DSP; make the screen and the four workspaces playable; then add
+the library, projects, MIDI and hardening. The old `R`/`M` order above is
+historical.
 
 ### 18.5 What is not verified
 

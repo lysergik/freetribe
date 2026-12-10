@@ -1,5 +1,9 @@
 # ElectribeOS
 
+Status: architecture and measurement reference
+Owner: architecture/DSP workstreams
+Last reviewed: 2026-12-09
+
 A clean-room Electribe 2 operating system, built on
 [vanasoft23/freetribe](https://github.com/vanasoft23/freetribe) for its
 hardware work: Blackfin HostDMA, shared memory IPC, SD/FatFS, USB and the
@@ -247,13 +251,14 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1519 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+The host suite covers the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, and every size and offset in the
-shared block pinned against `EOS_SHARED_VERSION`.
+shared block pinned against `EOS_SHARED_VERSION`. The current counts live in
+`docs/STATUS.md`; they are not repeated here.
 
 Another 188 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
@@ -536,26 +541,22 @@ directly from that document:
 Nothing else was copied: the recovered symbols, addresses and record layouts
 are not used, and this remains a clean-room implementation.
 
-## Progress
+## Evidence, not a percentage
 
-Rough share of each area that is written and host-tested. These are
-judgements, not coverage numbers.
+This document is an architecture and measurement reference. It does not carry
+a project-completion percentage. The old table that ended at “about 98%” was
+misleading: hardware bring-up was 0%, and a host suite cannot prove a target
+behaviour.
 
-| Area | Done | Missing |
-| --- | ---: | --- |
-| Pattern format, playhead, seek | 95% | nothing known |
-| Locks | 97% | lock pages, clear-all |
-| DSP engine (voices, osc, filter, EG) | 99% | Blackfin build, timing on hardware |
-| Effects (16) | 93% | panel routing for inserts |
-| Mod matrix, scenes | 100% | nothing known |
-| Panel workflow and LEDs | 98% | per-layer detail |
-| Sampler | 92% | hardware verification |
-| Files and SD storage | 80% | card tests |
-| Hardware bring-up | 0% | no toolchain in this workspace |
-
-**Overall: about 98%.**
+The authoritative ledger is [`docs/STATUS.md`](docs/STATUS.md). It records
+each area as `SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED` or
+`DEFERRED`, with the evidence and the next gate.
 
 ## Status
+
+`docs/STATUS.md` is the authority. This section is a historical summary of the
+host evidence that existed when the architecture was last reviewed; it is not
+a target-readiness claim.
 
 Verified on host:
 
@@ -720,10 +721,11 @@ linking or behaviour:
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,
 scene and mute edits all go through `eos_ui`, and the app lights the pads
-and bars from the same model it acts on. On boot, and whenever the selected
-part changes, `eos_sync` pushes that part's stored parameters and the
-master effect settings to the engine, so what the pattern holds is what the
-DSP plays.
+and bars from the same model it acts on. On boot, and whenever the selected part
+changes, the app publishes the part's stored parameters and the master effect
+settings through the shared parameter block, so what the pattern holds is
+what the DSP plays. The exact publisher and cache path are owned by the
+shared-ABI workstream; see `docs/STATUS.md` for what has been observed.
 
 The earlier CPU-clocked sequencer, voice pool and engine (`eos_seq.c`,
 `eos_voice.c` and `eos_engine.c`) are gone; nothing called them after the
@@ -748,7 +750,7 @@ exist and are hosted on both signal paths (a mono insert per part, a
 stereo master bus), but only the master bus is reachable from the panel
 parameters so far; insert edits are wired through `_update_coefficients`.
 
-Locks currently schedule for forward parts only. Reverse, pingpong and
-random parts keep their live knob values, because the editor cannot name
-the step the DSP will play next without duplicating the playhead's
-history; those parts should show "locks off" in the UI.
+Lock behaviour on reverse, pingpong and random parts is an open product and
+engineering question. It is tracked in `docs/STATUS.md` and the UI must show
+when a part cannot honour a lock; do not treat this historical paragraph as
+current behaviour.
