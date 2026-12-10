@@ -326,8 +326,10 @@ static bool _handle_system_message(u8  msg_id,
 	(void)length;
 
 	switch (msg_id) {
-	case SYSTEM_CHECK_READY:
-		return _respond_system_ready();
+	/* SYSTEM_CHECK_READY has no reply: the DSP announces SYSTEM_READY once,
+	 * from its boot path, and that message carries the protocol version. A
+	 * second reply would send the version from two places. The message id
+	 * stays in the protocol for a CPU that asks, and is ignored here. */
 	case SYSTEM_GET_PORT_STATE:
 		return _handle_system_get_port_state();
 	case SYSTEM_SET_PORT_STATE:

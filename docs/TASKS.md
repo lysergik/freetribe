@@ -65,13 +65,16 @@ This board holds the work that is ready or in progress. The order comes from
   clears `g_dsp_ready` and drops the stale receive ring.
 - The ready message carries `DSP_PROTOCOL_VERSION`, the one number in
   `common/dsp_protocol_version.h` that both images read. The DSP sends it as
-  two little-endian bytes, from both its boot path and its answer to
-  `SYSTEM_CHECK_READY`. The CPU compares it with its own build; a different
+  two little-endian bytes, from its boot announcement only. The old reply to
+  `SYSTEM_CHECK_READY` was removed with the dropped second boot policy; the
+  message id stays in the protocol and is ignored. The CPU compares it with its own build; a different
   number, or a message with no version, is a `version mismatch` fault at
   once, with no retry, and the fatal screen shows both numbers.
 - Merge: the oscillator branch carried a second boot policy,
   `svc_dsp_boot`. It was not merged; `dev_dsp_boot` is the only one, so the
-  ready window has one implementation and one set of tests.
+  ready window has one implementation and one set of tests. The panic codes
+  it added (`PANIC_DSP_BOOT`, `PANIC_DSP_READY`) are gone too; nothing used
+  them.
 - Check: `make -C test clean test` (1628 logic and 64 queue checks),
   `make -C test kernel_syntax`, `make -C test syntax` and `make -C test
   sanitize` pass. The boot policy cases cover success, the limit boundary,
