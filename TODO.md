@@ -16,8 +16,8 @@ status claim from here into another document.
 
 Workspace names in this ledger are the old layer names. The current model is
 `PERFORM`, `SEQUENCE`, `SOUND` and `LIBRARY`, with `SCENE` and `SYSTEM` as
-overlays; `docs/UI.md` owns the transition table. Treat `PART`, `SEQ`,
-`PATTERN` and `SAMPLE` here as historical aliases.
+overlays; `docs/UI.md` owns the transition table. Treat `PERFORMANCE`, `PART`,
+`SEQ`, `PATTERN` and `SAMPLE` here as historical aliases.
 
 Each item says why it existed and what made it done; a number without a
 measurement behind it does not belong in this file.

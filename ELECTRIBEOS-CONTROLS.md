@@ -72,11 +72,11 @@ LEDs; a touch strip (`XY_PAD_EVENT`) and a touch scale.
 
 ## Workspaces and overlays
 
-Exactly one workspace is active. `ENTER` on a part or `KEYBOARD` opens
-`SOUND`, `SEQUENCER` opens `SEQUENCE`, and `PATTERN_SET` opens `LIBRARY`;
-pressing the lit control again returns to `PERFORM`. `PART_MUTE` opens the
-`SCENE` overlay; `SHIFT` + `MASTER_FX` opens `SYSTEM`. `SHIFT` never changes
-workspace — it is the second function of the control under your finger.
+Exactly one workspace is active. `KEYBOARD` opens `SOUND`, `SEQUENCER` opens
+`SEQUENCE`, and `PATTERN_SET` opens `LIBRARY`; pressing the lit button again
+returns to `PERFORM`. `PART_MUTE` opens the `SCENE` overlay; `SHIFT` +
+`MASTER_FX` opens `SYSTEM`. `SHIFT` never changes workspace — it is the second
+function of the control under your finger.
 
 The names `PART`, `SEQ`, `PATTERN` and `SAMPLE` are historical aliases for
 `SOUND`, `SEQUENCE` and `LIBRARY`; `docs/UI.md` owns the transition table.
@@ -153,9 +153,8 @@ grid; the header shows the step's lock count.
 
 ### SOUND (edit)
 
-Entered by holding `SHIFT` and turning any encoder, or by `ENTER` on a
-part. `EXIT` backs out to the previous screen; from PERFORM it returns
-there with the sound intact.
+Entered by `ENTER` on a part, or by `KEYBOARD` from `PERFORM`. `EXIT` backs
+out to `PERFORM` with the sound intact.
 
 | Control | Action |
 | --- | --- |
@@ -187,6 +186,9 @@ asserts, so no sound needs a menu to reach.
 
 ### LIBRARY (patterns)
 
+`PATTERN_SET` opens the pattern list. `SHIFT` + `KEYBOARD` opens the sample
+list and `SHIFT` + `PATTERN_SET` opens the song list, as in `docs/UI.md`.
+
 | Control | Action |
 | --- | --- |
 | Pads | Select storage slot 1..16 of the current page; the pad lights |
@@ -208,18 +210,16 @@ Scenes are 8 pre-made gate masks per pattern (`t_eos_scene`).
 stores mute, solo and per-part trim. Crossfading between scenes is a 40-byte control write, so
 mute edits never disturb the DSP's pattern buffer.
 
-With `PART_MUTE` armed the pads edit the scene, so `ENTER` copies the
+With the `SCENE` overlay open the pads edit the scene, so `ENTER` copies the
 current scene, `SHIFT` + `ENTER` pastes it onto the selected scene and
 `PART_ERASE` asks before it clears the scene back to every part audible at
-unity trim; `ENTER` clears and `EXIT` keeps it. Without the `SCENE` overlay
-armed `ENTER` still copies the part, so the two clipboards never fight over
-the same key.
+unity trim; `ENTER` clears and `EXIT` keeps it. Without the overlay `ENTER`
+still copies the part, so the two clipboards never fight over the same key.
 
 #### Naming a scene
 
-`SHIFT` + `PART_ERASE` with the `SCENE` overlay armed opens the name editor.
-The
-scene's name is emptied and the pads become a keyboard: three character
+`SHIFT` + `PART_ERASE` with the `SCENE` overlay open opens the name editor.
+The scene's name is emptied and the pads become a keyboard: three character
 pages of sixteen, picked with `BAR_0..2` (or `LEFT`/`RIGHT`) and shown on
 the bar LEDs. Page one is space and `A`..`O`, page two `P`..`Z` and `0`..`4`,
 page three `5`..`9` and `- _ . ! ? / + * ( ) #`.

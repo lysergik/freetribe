@@ -46,21 +46,6 @@ This board holds the work that is ready or in progress. The order comes from
   row before the first edit.
 - Not target-verified: no WAV has been imported on a board.
 
-## D0.2 evidence
-
-- Workspace names now follow `docs/UI.md`: `PERFORM`, `SEQUENCE`, `SOUND` and
-  `LIBRARY`, with `SCENE` and `SYSTEM` as overlays. The manual and control map
-  use those names; `TODO.md` marks the old layer names as historical aliases.
-- Scene count is 8 in the manual, control map, UI document, README and
-  product document. The stale "control map says 16" sentence is gone.
-- Voice budget is 32 slots with about 14 in the current budget, not a
-  32-voice shipping claim, in README, manual, TODO and STATUS.
-- Manual status tags now use `BUILT-HOST`, `WIRED`, `SPEC` and `BLOCKED`;
-  the old `BUILT` and `TARGET` tags are gone.
-- Markdown link check: 0 missing links.
-- Docs-only change. No code or hardware verification was added.
-- Implementation complete on `docs/d0.2-reconcile`; merged onto the current
-  integration head.
 ## S2 evidence
 
 - Claim commit `62cc478`; implementation `17af037`; review fixes and this
@@ -89,6 +74,33 @@ This board holds the work that is ready or in progress. The order comes from
   callback registry, LEDs, print, clock, display pixel and DSP transfer. The
   storage pointer is NULL and the mount status is controlled by the test.
 - Not target-verified: the same routes have not run on a panel or a card.
+
+## D0.2 evidence
+
+- Claim `df4fb4e`; implementation `e662c43`; the branch was brought up to
+  date with `electribeos` in merge `9edaff0` before this record.
+- Workspace names now follow `docs/UI.md`: `PERFORM`, `SEQUENCE`, `SOUND` and
+  `LIBRARY`, with `SCENE` and `SYSTEM` as overlays and `DIALOG` modal. The
+  manual, control map and README use those names; `TODO.md` marks
+  `PERFORMANCE`, `PART`, `SEQ`, `PATTERN` and `SAMPLE` as historical aliases.
+- Scene count is 8 in the manual, control map, UI document, README and product
+  document. The stale sentence claiming the control map says 16 is gone, and
+  the resolved 8-or-16 open decision is removed from `docs/UI.md`.
+- Voice budget is 32 slots with about 14 in the current budget, not a
+  32-voice shipping claim, in README, manual, TODO, product and status.
+- The manual now uses the shared status words `BUILT-HOST`, `WIRED`, `SPEC`
+  and `BLOCKED`, links to `docs/README.md` for their definitions, and says
+  `TARGET-VERIFIED` is unused because no board has run this code. The old
+  `BUILT` and `TARGET` tags are gone.
+- Verification: `make -C test clean test` (1529 logic, 61 queue),
+  `make -C test dsp` (188 render), `make -C test sanitize` (all three under
+  ASan and UBSan), `make -C test syntax` and `make -C test kernel_syntax` all
+  pass. Relative markdown link check over the changed documents: 0 missing.
+- Docs-only change. No code or hardware verification was added, and
+  `docs/STATUS.md` is unchanged because no capability changed.
+- Not changed here: control-route semantics such as copy and paste keys and
+  encoder turn roles; those are separate control-contract tasks.
+- Not target-verified: the workspace model has not run on a panel.
 
 ## Claim template
 

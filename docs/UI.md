@@ -380,7 +380,7 @@ or a project delete never happens on a single press.
 | `MOD` | Modulation page | Select matrix slot |
 | `INSERT` | Insert page | Insert mix |
 
-The last-moved encoder LED is lit. This is edit focus, not layer state.
+The last-moved encoder LED is lit. This is edit focus, not workspace state.
 
 ### Pads
 
