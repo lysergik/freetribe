@@ -23,7 +23,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1964 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes and the sample manager |
+| Host logic (`make -C test`) | 2022 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager and the pattern lifecycle |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
@@ -48,6 +48,7 @@ count is needed, link here.
 | UI data wiring | The PERFORM grid, its inspector row, the SEQUENCE grid with playhead, focus ring, record and lock dot, the SOUND pages and their live graph, the LIBRARY pattern grid with card occupancy, selected slot, detail and dirty load prompt, and the unsaved mark are live; the SONG, SAMPLE and SYSTEM screens use live state or explicit unknown values, the sample detail opens from the SOUND sampler page, draws PCM, edits start/end/loop/tune/root and auditions while ENTER is held, and the sample list opens with SHIFT + KEYBOARD, imports with WRITE, assigns with SHIFT + ENTER and pages with the bars | `test_screen`, `test_app_routes`, `test_actions` | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
 | Storage | Save/load/recovery over a stream backend; mount status mapping, more than eight backups, a failed repair, the card dialogs and the NULL-storage save, load and sample routes are host-tested; atomic order modelled | `test_storage`, `test_actions`, `test_app_routes` | `BUILT-HOST` | SD card mount, save, load and power cycle |
 | Pattern files | Tagged EOSP sections, CRC32, round trip, truncation and bad magic rejection, semantic validation of part, step, master and chain fields, a lock-count guard, and scene bits masked | `test_proto`, `test_storage` | `BUILT-HOST` | Save, load and power cycle on a card |
+| Pattern lifecycle | Save as, temporary save and reload, clear slot, initialise, rename, copy and paste run through the real panel routes; an occupied slot, a clear and an initialise ask first; a failed write keeps the old file | `test_app_routes`, `test_ui` | `BUILT-HOST` | The same routes on a card and a panel |
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |

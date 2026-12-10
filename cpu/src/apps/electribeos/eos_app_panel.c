@@ -77,6 +77,10 @@ static void _encoder_callback(uint8_t index, uint8_t value);
 static void _mark_unsaved(void);
 static void _scan_bank(void);
 static void _load_pattern(void);
+static void _save_slot(uint8_t slot);
+static void _paste_slot(uint8_t slot);
+static void _erase_slot(uint8_t slot);
+static bool _slot_occupied(uint8_t slot);
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -92,6 +96,17 @@ static uint8_t g_bank_map[EOS_UI_BANK_MAP_BYTES];
 static bool g_bank_map_valid;
 static bool g_sample_audition;
 static uint8_t g_sample_audition_note;
+
+/* The pattern lifecycle: a RAM snapshot, a clipboard and the dialogs that
+ * ask before a slot is overwritten or lost. */
+static bool g_temp_valid;
+static t_eos_pattern g_temp_pattern;
+static bool g_clip_valid;
+static t_eos_pattern g_clip_pattern;
+static bool g_save_as_pending;
+static bool g_paste_pending;
+static bool g_slot_clear_pending;
+static bool g_init_pending;
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -257,6 +272,76 @@ static void _load_pattern(void) {
     }
 }
 
+static bool _slot_occupied(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+
+    return (storage != 0) && eos_storage_has_pattern(storage, 0, slot);
+}
+
+/** Write the live pattern to one slot, and say what happened. */
+static void _save_slot(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    result = eos_storage_save_pattern(storage, 0, slot, &g_pattern);
+
+    if (result == 0) {
+        g_unsaved = 0;
+        _scan_bank();
+    }
+
+    eos_panel_storage_message(&g_screen, result, true);
+}
+
+/** Write the clipboard pattern into one slot. */
+static void _paste_slot(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    result = eos_storage_save_pattern(storage, 0, slot, &g_clip_pattern);
+
+    if (result == 0) {
+        _scan_bank();
+        eos_screen_toast(&g_screen, "PASTED");
+    } else {
+        eos_panel_storage_message(&g_screen, result, true);
+    }
+}
+
+/** Erase one slot and its backup. */
+static void _erase_slot(uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    result = eos_storage_erase_pattern(storage, 0, slot);
+
+    if (result == 0) {
+        _scan_bank();
+        eos_screen_toast(&g_screen, "SLOT CLEARED");
+    } else {
+        eos_panel_storage_message(&g_screen, result, false);
+    }
+}
+
 static void _paint_leds(uint16_t elapsed_ms) {
 
     t_eos_ui_leds leds;
@@ -340,7 +425,7 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.recording = g_ui.recording;
     status.dirty = (g_unsaved != 0);
 
-    if (g_ui.name_edit) {
+    if (eos_ui_naming(&g_ui)) {
         g_gfx_valid = false;
         eos_display_init(_display_pixel);
         _paint_text_display(&status);
@@ -394,12 +479,25 @@ static void _paint_text_display(const t_eos_screen_status *status) {
 
     char line[EOS_DISPLAY_LINE_LEN];
 
-    if (g_ui.scene >= EOS_SCENE_COUNT) {
+    eos_screen_status_line(status, line, EOS_DISPLAY_LINE_LEN);
+    eos_display_show(0, line);
+
+    /* The pattern name editor has its own two lines and legend. */
+    if (g_ui.pattern_name_edit) {
+
+        eos_display_scene_name(line, g_pattern.name, true);
+        eos_display_show(1, line);
+        eos_display_chars_title(line, g_ui.name_page);
+        eos_display_show(2, line);
+        eos_display_show(3, "BARS PICK PAGE");
+        eos_display_show(4, "ENTER OK EXIT NO");
+        eos_display_show(5, "ERASE DELETES");
         return;
     }
 
-    eos_screen_status_line(status, line, EOS_DISPLAY_LINE_LEN);
-    eos_display_show(0, line);
+    if (g_ui.scene >= EOS_SCENE_COUNT) {
+        return;
+    }
 
     eos_display_scene_name(line, g_pattern.scene[g_ui.scene].name,
                            g_ui.name_edit);
@@ -483,6 +581,23 @@ static void _button_callback(uint8_t index, bool state) {
         g_sample_audition = false;
     }
 
+    /* A name editor takes every key until it closes. */
+    if (eos_ui_naming(&g_ui)) {
+        if (eos_ui_button(&g_ui, &g_pattern, index, state)) {
+            _mark_unsaved();
+        }
+        return;
+    }
+
+    /* SHIFT + EXIT in the browser puts the temporary snapshot back. */
+    if (state && (index == EOS_BTN_EXIT) && g_ui.shift && g_temp_valid &&
+        (!g_screen.dialog_open) && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+        g_pattern = g_temp_pattern;
+        _mark_unsaved();
+        eos_screen_toast(&g_screen, "RELOADED");
+        return;
+    }
+
     /* The screen gets EXIT and dialog keys before the layer does. */
     if (eos_panel_button(&g_screen, &g_ui, index, state, &answered, &yes)) {
 
@@ -499,8 +614,30 @@ static void _button_callback(uint8_t index, bool state) {
                 _load_pattern();
             }
 
+            if (yes && g_save_as_pending) {
+                _save_slot(eos_ui_slot_of(&g_ui));
+            }
+
+            if (yes && g_paste_pending) {
+                _paste_slot(eos_ui_slot_of(&g_ui));
+            }
+
+            if (yes && g_slot_clear_pending) {
+                _erase_slot(eos_ui_slot_of(&g_ui));
+            }
+
+            if (yes && g_init_pending) {
+                eos_patch_defaults(&g_pattern);
+                _mark_unsaved();
+                eos_screen_toast(&g_screen, "NEW PATTERN");
+            }
+
             g_clear_pending = false;
             g_load_pending = false;
+            g_save_as_pending = false;
+            g_paste_pending = false;
+            g_slot_clear_pending = false;
+            g_init_pending = false;
         }
         return;
     }
@@ -553,6 +690,14 @@ static void _button_callback(uint8_t index, bool state) {
         return;
 
     case EOS_BTN_STOP:
+
+        /* SHIFT + STOP starts a new pattern, after a confirm. */
+        if (state && g_ui.shift && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+            eos_screen_dialog(&g_screen, "NEW PATTERN", "ENTER YES EXIT NO");
+            g_init_pending = true;
+            return;
+        }
+
         if (state) {
             g_playing = false;
         }
@@ -605,6 +750,21 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
+        /* In the browser WRITE saves; SHIFT + WRITE saves a copy. Both ask
+         * before a slot with a pattern in it is replaced. */
+        if (g_screen.kind == EOS_SCREEN_PATTERN) {
+
+            if (_slot_occupied(slot)) {
+                eos_screen_dialog(&g_screen, "OVERWRITE PATTERN",
+                                  "ENTER YES EXIT NO");
+                g_save_as_pending = true;
+                return;
+            }
+
+            _save_slot(slot);
+            return;
+        }
+
         /* SHIFT + WRITE imports the part's WAV instead of saving a pattern. */
         if (g_ui.shift) {
             eos_app_sample_import();
@@ -631,7 +791,53 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    case EOS_BTN_MFX_HOLD:
+
+        /* In the browser MFX_HOLD copies the live pattern and SHIFT pastes
+         * it into the selected slot. */
+        if (state && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+
+            uint8_t slot = eos_ui_slot_of(&g_ui);
+
+            if (g_ui.shift) {
+
+                if (!g_clip_valid) {
+                    eos_screen_toast(&g_screen, "NOTHING COPIED");
+                    return;
+                }
+
+                if (_slot_occupied(slot)) {
+                    eos_screen_dialog(&g_screen, "PASTE PATTERN",
+                                      "ENTER YES EXIT NO");
+                    g_paste_pending = true;
+                    return;
+                }
+
+                _paste_slot(slot);
+                return;
+            }
+
+            g_clip_pattern = g_pattern;
+            g_clip_valid = true;
+            eos_screen_toast(&g_screen, "COPIED");
+            return;
+        }
+        break;
+
     case EOS_BTN_PART_ERASE:
+
+        /* In the browser PART_ERASE clears the slot; SHIFT renames. */
+        if (state && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+
+            if (g_ui.shift) {
+                eos_ui_pattern_name_begin(&g_ui, &g_pattern);
+            } else {
+                eos_screen_dialog(&g_screen, "CLEAR SLOT",
+                                  "ENTER YES EXIT NO");
+                g_slot_clear_pending = true;
+            }
+            return;
+        }
 
         /* Clearing a scene loses its mutes and name, so ask first. */
         if (state && (g_ui.layer == EOS_LAYER_PERFORM) && g_ui.mute_armed &&
@@ -706,6 +912,14 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
+        /* SHIFT + ENTER takes the RAM snapshot; it costs no card write. */
+        if (g_ui.shift) {
+            g_temp_pattern = g_pattern;
+            g_temp_valid = true;
+            eos_screen_toast(&g_screen, "TEMP SAVED");
+            return;
+        }
+
         if (g_unsaved) {
             eos_screen_dialog(&g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
             g_load_pending = true;
@@ -769,6 +983,14 @@ static void _record_result(uint8_t step) {
 }
 
 static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
+
+    /* The name editors take the pads as characters. */
+    if (eos_ui_naming(&g_ui)) {
+        if (eos_ui_pad(&g_ui, &g_pattern, pad, state)) {
+            _mark_unsaved();
+        }
+        return;
+    }
 
     /* In the sample list the pads select a slot, they do not play. */
     if (g_screen.kind == EOS_SCREEN_SAMPLES) {

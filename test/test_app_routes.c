@@ -594,6 +594,76 @@ void run_app_routes(void) {
               "an assigned detail knob edits the part", __LINE__);
     }
 
+    /* Pattern lifecycle: the browser owns the lifecycle keys. */
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_screen.kind = EOS_SCREEN_PATTERN;
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+
+    /* A temporary save and its reload need no card. */
+    g_pattern.bpm = 133;
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(strcmp(g_screen.toast_text, "TEMP SAVED") == 0,
+          "SHIFT + ENTER takes a temporary save", __LINE__);
+
+    g_pattern.bpm = 99;
+    g_button_callback(EOS_BTN_EXIT, true);
+    check(g_pattern.bpm == 133, "SHIFT + EXIT puts the snapshot back",
+          __LINE__);
+    check(strcmp(g_screen.toast_text, "RELOADED") == 0,
+          "the reload says so", __LINE__);
+    check(g_unsaved != 0, "the reloaded pattern is unsaved", __LINE__);
+
+    /* Copy the live pattern, then paste it into the selected slot. */
+    g_ui.shift = false;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    check(strcmp(g_screen.toast_text, "COPIED") == 0,
+          "MFX_HOLD copies the pattern", __LINE__);
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
+
+    /* SHIFT + PART_ERASE renames the live pattern from the pads. */
+    g_button_callback(EOS_BTN_PART_ERASE, true);
+    check(g_ui.pattern_name_edit, "SHIFT + PART_ERASE starts a rename",
+          __LINE__);
+    g_ui.shift = false;
+
+    if (g_trigger_callback != NULL) {
+        g_trigger_callback(1, 100, true);
+        g_trigger_callback(2, 100, true);
+        g_trigger_callback(1, 100, false);
+    }
+
+    check(strcmp(g_pattern.name, "AB") == 0,
+          "the pads type the new name", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(!g_ui.pattern_name_edit, "ENTER closes the rename", __LINE__);
+    check(strcmp(g_pattern.name, "AB") == 0, "the rename stays", __LINE__);
+
+    /* SHIFT + STOP starts a new pattern, after a confirm. */
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_STOP, true);
+    check(g_screen.dialog_open, "SHIFT + STOP asks first", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(strcmp(g_pattern.name, "New Pattern") == 0,
+          "the confirm makes a default pattern", __LINE__);
+    check(g_unsaved != 0, "the new pattern is unsaved", __LINE__);
+    g_ui.shift = false;
+
+    /* PART_ERASE clears the slot, after a confirm. */
+    g_button_callback(EOS_BTN_PART_ERASE, true);
+    check(g_screen.dialog_open, "PART_ERASE asks before clearing", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
+
+    /* SHIFT + WRITE saves a copy through the same mount gate. */
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_WRITE, true);
+    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
+    g_ui.shift = false;
+
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);
 }

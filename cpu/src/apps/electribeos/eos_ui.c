@@ -449,7 +449,7 @@ void eos_ui_name_cycle_page(t_eos_ui *ui, int8_t delta) {
 
     int16_t page;
 
-    if ((ui == 0) || (!ui->name_edit)) {
+    if ((ui == 0) || (!ui->name_edit && !ui->pattern_name_edit)) {
         return;
     }
 
@@ -460,6 +460,82 @@ void eos_ui_name_cycle_page(t_eos_ui *ui, int8_t delta) {
     }
 
     ui->name_page = (uint8_t)(page % EOS_NAME_PAGES);
+}
+
+bool eos_ui_naming(const t_eos_ui *ui) {
+
+    return (ui != 0) && (ui->name_edit || ui->pattern_name_edit);
+}
+
+bool eos_ui_pattern_name_begin(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0)) {
+        return false;
+    }
+
+    memcpy(ui->pattern_name_backup, pattern->name, EOS_PATTERN_NAME_LEN);
+    pattern->name[0] = '\0';
+    ui->pattern_name_edit = true;
+    ui->name_page = 0;
+    ui->name_pos = 0;
+
+    return true;
+}
+
+bool eos_ui_pattern_name_finish(t_eos_ui *ui, t_eos_pattern *pattern,
+                                bool keep) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->pattern_name_edit)) {
+        return false;
+    }
+
+    if (keep) {
+        pattern->name[EOS_PATTERN_NAME_LEN - 1] = '\0';
+    } else {
+        memcpy(pattern->name, ui->pattern_name_backup, EOS_PATTERN_NAME_LEN);
+    }
+
+    ui->pattern_name_edit = false;
+
+    return keep;
+}
+
+bool eos_ui_pattern_name_pad(t_eos_ui *ui, t_eos_pattern *pattern,
+                             uint8_t pad) {
+
+    char c;
+
+    /* One character is kept for the terminator. */
+    if ((ui == 0) || (pattern == 0) || (!ui->pattern_name_edit) ||
+        (pad >= EOS_PAD_COUNT) ||
+        (ui->name_pos >= (EOS_PATTERN_NAME_LEN - 1u))) {
+        return false;
+    }
+
+    c = eos_ui_name_char(ui->name_page, pad);
+
+    if (c == 0) {
+        return false;
+    }
+
+    pattern->name[ui->name_pos] = c;
+    ui->name_pos++;
+    pattern->name[ui->name_pos] = '\0';
+
+    return true;
+}
+
+bool eos_ui_pattern_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) || (!ui->pattern_name_edit) ||
+        (ui->name_pos == 0)) {
+        return false;
+    }
+
+    ui->name_pos--;
+    pattern->name[ui->name_pos] = '\0';
+
+    return true;
 }
 
 uint16_t eos_ui_tap_tempo(t_eos_ui *ui, uint32_t now_ms) {
@@ -630,19 +706,31 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         return false;
     }
 
-    /* While the name editor is open the keys mean text, not transport. */
-    if (ui->name_edit) {
+    /* While a name editor is open the keys mean text, not transport. */
+    if (ui->name_edit || ui->pattern_name_edit) {
+
+        bool pattern_name = ui->pattern_name_edit;
 
         switch (index) {
 
         case EOS_BTN_ENTER:
-            return eos_ui_name_finish(ui, pattern, true);
+            return pattern_name
+                       ? eos_ui_pattern_name_finish(ui, pattern, true)
+                       : eos_ui_name_finish(ui, pattern, true);
 
         case EOS_BTN_EXIT:
+
+            if (pattern_name) {
+                (void)eos_ui_pattern_name_finish(ui, pattern, false);
+                return false;
+            }
+
             return eos_ui_name_finish(ui, pattern, false);
 
         case EOS_BTN_PART_ERASE:
-            return eos_ui_name_backspace(ui, pattern);
+            return pattern_name
+                       ? eos_ui_pattern_name_backspace(ui, pattern)
+                       : eos_ui_name_backspace(ui, pattern);
 
         case EOS_BTN_LEFT:
             eos_ui_name_cycle_page(ui, -1);
@@ -923,6 +1011,10 @@ bool eos_ui_pad(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t pad, bool state) {
 
     if ((ui == 0) || (pattern == 0) || (!state) || (pad >= EOS_PAD_COUNT)) {
         return false;
+    }
+
+    if (ui->pattern_name_edit) {
+        return eos_ui_pattern_name_pad(ui, pattern, pad);
     }
 
     if (ui->name_edit) {
@@ -1306,7 +1398,7 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
         }
 
         /* Renaming shows the character page instead of the scene. */
-        if (ui->name_edit) {
+        if (eos_ui_naming(ui)) {
             leds->bar_red[bar] = (ui->name_page == bar);
             leds->bar_blue[bar] = false;
             continue;

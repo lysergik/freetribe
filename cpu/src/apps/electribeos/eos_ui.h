@@ -141,6 +141,8 @@ typedef struct {
     uint8_t name_page;        ///< Character page, 0..EOS_NAME_PAGES-1.
     uint8_t name_pos;         ///< Characters typed so far.
     t_eos_scene name_backup;  ///< Scene as it was before renaming.
+    bool pattern_name_edit;   ///< The pads type the live pattern name.
+    char pattern_name_backup[EOS_PATTERN_NAME_LEN]; ///< Name before renaming.
     bool perform_mod;         ///< The first two knobs drive the performance controls.
     uint8_t modwheel;         ///< Performance mod wheel, 0..127.
     uint8_t aftertouch;       ///< Performance aftertouch, 0..127.
@@ -246,6 +248,28 @@ bool eos_ui_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /** Step the character page while renaming. */
 void eos_ui_name_cycle_page(t_eos_ui *ui, int8_t delta);
+
+/** True while the scene or the pattern name editor is open. */
+bool eos_ui_naming(const t_eos_ui *ui);
+
+/** Start renaming the live pattern; the old name is kept for a cancel. */
+bool eos_ui_pattern_name_begin(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/**
+ * @brief   Leave the pattern name editor.
+ *
+ * @param[in] keep  true keeps what was typed, false restores the old name.
+ * @return  true when the typed name was kept.
+ */
+bool eos_ui_pattern_name_finish(t_eos_ui *ui, t_eos_pattern *pattern,
+                                bool keep);
+
+/** Type the pad's character at the end of the pattern name. */
+bool eos_ui_pattern_name_pad(t_eos_ui *ui, t_eos_pattern *pattern,
+                             uint8_t pad);
+
+/** Delete the last character of the pattern name. */
+bool eos_ui_pattern_name_backspace(t_eos_ui *ui, t_eos_pattern *pattern);
 
 /**
  * @brief   Tap tempo: feed one TAP press.

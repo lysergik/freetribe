@@ -25,8 +25,8 @@ audit and the sample manager. The test-use priorities are in
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
-is ready but needs a target. The next host work is P3.2 (pattern lifecycle),
-then P3.3 (songs and chains) and P3.5 (performance controls).
+is ready but needs a target. P3.2 (pattern lifecycle) is done on the host. The
+next host work is P3.3 (songs and chains), then P3.5 (performance controls).
 
 ## Phase 0 — Truth and control
 

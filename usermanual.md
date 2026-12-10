@@ -1299,6 +1299,11 @@ The temporary save is the performance tool. It takes a snapshot without
 touching the card. `SHIFT` + `EXIT` puts the snapshot back, so a wild edit or
 a control all sweep can be undone. The snapshot is lost on power off. `R6`.
 
+A rename empties the name first. The pads type up to fifteen characters,
+`PART_ERASE` deletes the last one, the bars pick the character page, `ENTER`
+keeps the new name and `EXIT` restores the old one. A full name refuses more
+characters rather than cutting them.
+
 A load parses into a scratch buffer and swaps only after the file, close and
 CRC checks pass. A corrupt file leaves the live pattern intact and shows
 `FILE CORRUPT`. The same rule covers a chain load at a bar boundary: the

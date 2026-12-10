@@ -522,6 +522,63 @@ static void test_ui(void) {
         name_ui.mute_armed = false;
     }
 
+    /* The live pattern has its own name editor, with its own limit. */
+    {
+        t_eos_ui pat_ui;
+        t_eos_pattern pat;
+
+        eos_ui_init(&pat_ui);
+        eos_patch_defaults(&pat);
+
+        check(!eos_ui_naming(&pat_ui), "naming starts closed", __LINE__);
+        check(eos_ui_pattern_name_begin(&pat_ui, &pat),
+              "the pattern editor opens", __LINE__);
+        check(eos_ui_naming(&pat_ui), "naming reports the pattern editor",
+              __LINE__);
+        check(pat.name[0] == '\0', "the pattern name starts empty", __LINE__);
+
+        check(eos_ui_pad(&pat_ui, &pat, 1, true), "a pad types a letter",
+              __LINE__);
+        check(eos_ui_pad(&pat_ui, &pat, 2, true), "a pad types another",
+              __LINE__);
+        check(strcmp(pat.name, "AB") == 0, "A then B is typed", __LINE__);
+
+        check(eos_ui_button(&pat_ui, &pat, EOS_BTN_PART_ERASE, true),
+              "erase backs a character out", __LINE__);
+        check(strcmp(pat.name, "A") == 0, "only the A is left", __LINE__);
+
+        check(eos_ui_button(&pat_ui, &pat, EOS_BTN_ENTER, true),
+              "enter keeps the name", __LINE__);
+        check(!eos_ui_naming(&pat_ui), "the editor is closed", __LINE__);
+        check(strcmp(pat.name, "A") == 0, "the kept name is the typed one",
+              __LINE__);
+
+        check(eos_ui_pattern_name_begin(&pat_ui, &pat),
+              "the editor opens again", __LINE__);
+        (void)eos_ui_pad(&pat_ui, &pat, 3, true);
+        check(!eos_ui_button(&pat_ui, &pat, EOS_BTN_EXIT, true),
+              "exit cancels the edit", __LINE__);
+        check(strcmp(pat.name, "A") == 0, "exit restores the old name",
+              __LINE__);
+
+        /* Fifteen characters fit; the sixteenth is refused, not cut. */
+        check(eos_ui_pattern_name_begin(&pat_ui, &pat),
+              "the long editor opens", __LINE__);
+        {
+            uint8_t typed;
+
+            for (typed = 0; typed < (EOS_PATTERN_NAME_LEN - 1u); typed++) {
+                check(eos_ui_pad(&pat_ui, &pat, 1, true),
+                      "characters fit until the name is full", __LINE__);
+            }
+        }
+        check(!eos_ui_pad(&pat_ui, &pat, 1, true),
+              "a full pattern name refuses another character", __LINE__);
+        check(strlen(pat.name) == (EOS_PATTERN_NAME_LEN - 1u),
+              "the pattern name is exactly the long limit", __LINE__);
+        (void)eos_ui_pattern_name_finish(&pat_ui, &pat, false);
+    }
+
     check(eos_ui_knob_param_for(EOS_PART_PAGES, 0) == 0xffffu,
           "no page past the last", __LINE__);
     check(eos_ui_knob_param_for(0, 11) == 0xffffu, "no knob past the eleventh",

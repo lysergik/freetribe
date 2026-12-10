@@ -384,6 +384,39 @@ The song view is a list of entries with the playing entry inverted. The
 pattern picker is the same pattern grid, used to choose an entry, not to load
 the live pattern.
 
+### Pattern lifecycle
+
+The browser edits files, not only the live pattern. The 250 slots are 16 banks
+of 16; bank `P` has 10, so the last slot is `P10` at slot index 249. A slot is
+occupied when `/EOS/PAT_nnn.eospat` parses as a pattern. The grid and the pad
+LEDs show the occupancy from the last directory scan; a save, a clear or a
+paste rescans it at once.
+
+| Action | Control | Rule |
+| --- | --- | --- |
+| Load | `ENTER` | A dirty pattern asks first; a bad file keeps the live pattern |
+| Save | `WRITE` | An occupied slot asks first |
+| Save as | `SHIFT` + `WRITE` | Same confirm; a good write clears the dirty mark |
+| Temporary save | `SHIFT` + `ENTER` | RAM only, no card write; lost on power off |
+| Reload | `SHIFT` + `EXIT` | Puts the snapshot back and marks the pattern unsaved |
+| Clear slot | `PART_ERASE` | Asks; erases the pattern file and its backup |
+| Rename | `SHIFT` + `PART_ERASE` | The pads type the name; 15 characters fit |
+| Initialise | `SHIFT` + `STOP` | Asks; the default pattern replaces the live one |
+| Copy | `MFX_HOLD` | Copies the live pattern into RAM |
+| Paste | `SHIFT` + `MFX_HOLD` | Asks when the selected slot is occupied |
+
+A rename empties the name first. The pads type from the first character,
+`PART_ERASE` deletes the last one, the bars pick the character page, `ENTER`
+keeps the new name and `EXIT` restores the old one. A full name refuses more
+characters; it does not cut them silently.
+
+The temporary snapshot and the clipboard are copies of the live pattern in
+RAM, not files: a card pull cannot cost them and a power cut always does.
+
+Chain editing has no shortcut in this workspace any more: `SHIFT` + `ENTER`
+and `PART_ERASE` belong to the lifecycle now. The chain data stays in the
+pattern until P3.3 moves it to the song, per the open decision above.
+
 ## System overlay
 
 `SHIFT` + `MASTER_FX` opens a utility list, not a fifth workspace. It has six
