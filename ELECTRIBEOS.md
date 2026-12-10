@@ -595,6 +595,9 @@ Verified on host:
   the last step and a step past the end clamp, and a zero length counts as one
 * mod sources: velocity and key track scale to the matrix range and clamp,
   and a velocity slot on level makes a hard note louder than a soft one
+* amp velocity: the part parameter blends a fixed level with linear note
+  velocity, so 0 ignores velocity and the maximum follows it fully
+* transport stop: every active voice enters release, so no note outlives STOP
 * chaining: the starting bar plays out, per-entry bar counts hold and
   advance, the chain wraps, and zero bars means one bar
 * chain editing: SHIFT + pad appends a slot, SHIFT + ENTER toggles chaining,

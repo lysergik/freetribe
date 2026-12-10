@@ -135,6 +135,8 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     char path[EOS_STORAGE_PATH_LEN];
     uint32_t bytes;
     uint32_t offset;
+    uint32_t expected;
+    bool had_old;
     int uploaded;
 
     if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
@@ -173,12 +175,19 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     bytes = (uint32_t)info.frames * info.channels * 2u;
     bytes = (bytes + 3u) & ~3u;
 
-    /* Re-importing a slot frees its old block first, otherwise every import
-     * of the same slot leaks the previous sample. */
-    eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
-
+    /* Allocate beside the old block first, so a failed upload leaves the
+     * current sample usable. Only when the arena has no room do we give up
+     * the old block to make room for the replacement. */
+    had_old = shared->samples.entry[slot].used != 0;
     offset = eos_sample_arena_alloc(
         (const t_eos_sample_registry *)&shared->samples, bytes);
+
+    if ((offset == 0) && had_old) {
+        eos_sample_unregister((t_eos_sample_registry *)&shared->samples, slot);
+        had_old = false;
+        offset = eos_sample_arena_alloc(
+            (const t_eos_sample_registry *)&shared->samples, bytes);
+    }
 
     if (offset == 0) {
         if (!quiet) {
@@ -199,19 +208,24 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
         return;
     }
 
+    expected = info.data_bytes;
+
     uploaded = eos_wav_import(_file_read, file, _ipc_send, 0,
                               EOS_SAMPLE_ARENA_DSP_BASE + offset, 0,
                               &path[9], &header);
 
     storage->close(file);
 
-    if (uploaded <= 0) {
+    if ((uploaded <= 0) || ((uint32_t)uploaded != expected)) {
         if (!quiet) {
             eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_IMPORT);
-            ft_printf("sample: import %d", uploaded);
+            ft_printf("sample: import %d of %u", uploaded,
+                      (unsigned)expected);
         }
         return;
     }
+
+    (void)had_old;
 
     if (!eos_sample_register((t_eos_sample_registry *)&shared->samples, slot,
                              &header, offset)) {

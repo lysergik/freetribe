@@ -283,7 +283,15 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
     voice->low = 0.0f;
     voice->band = 0.0f;
     voice->karplus_pos = 0;
-    voice->gain = (float)vel / 127.0f;
+    /* AMP_VELOCITY blends between a fixed level (0) and a linear velocity
+     * response (full). The old fixed vel/127 ignored the parameter and made
+     * soft pads as loud as hard ones on every patch. */
+    {
+        float velocity = (float)vel / 127.0f;
+        float amount = eos_dsp_param_norm(part, EOS_P_AMP_VELOCITY);
+
+        voice->gain = (1.0f - amount) + (amount * velocity);
+    }
 
     uint8_t slot = (uint8_t)g_part[part].param[EOS_P_SAMPLE_SLOT];
 
@@ -432,8 +440,7 @@ void eos_dsp_voice_start(t_voice *voice, uint8_t part, uint8_t note,
     /* Velocity and key track are per voice, so they are folded in once
      * here rather than in the control rate modulation loop. */
     {
-        const t_eos_mod_matrix *mod =
-            (const t_eos_mod_matrix *)&eos_dsp_shared_block()->mods.part[part];
+        const t_eos_mod_matrix *mod = &g_mods.part[part];
         int16_t sources[EOS_SRC_COUNT];
         float pitch_scale;
 
@@ -487,6 +494,15 @@ void eos_dsp_voice_release(t_voice *voice) {
         if (voice->release_step < 1.0e-7f) {
             voice->release_step = 1.0e-7f;
         }
+    }
+}
+
+void eos_dsp_voice_release_all(void) {
+
+    uint8_t i;
+
+    for (i = 0; i < EOS_VOICE_COUNT; i++) {
+        eos_dsp_voice_release(&g_voice[i]);
     }
 }
 

@@ -44,7 +44,6 @@
 #include "eos_patch.h"
 #include "eos_publish.h"
 #include "eos_screen.h"
-#include "eos_sync.h"
 #include "eos_ui.h"
 
 /*----- Extern variable definitions ----------------------------------*/
@@ -60,9 +59,6 @@ extern t_eos_ui g_ui;
 
 /** The visible screen and its focus stack. */
 extern t_eos_screen g_screen;
-
-/** The part and master parameter sender. */
-extern t_eos_sync g_sync;
 
 /** Set when the live pattern or the layer state needs a publish. */
 extern uint8_t g_dirty;

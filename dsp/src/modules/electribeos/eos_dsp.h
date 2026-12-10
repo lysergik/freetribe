@@ -171,6 +171,7 @@ extern uint32_t g_last_step;
 extern uint32_t g_sample_seq;
 extern uint32_t g_seek_seq;
 extern float g_lfo[EOS_PART_COUNT][2];
+extern t_eos_mod_publish g_mods;
 extern float g_mod_pitch[EOS_PART_COUNT];
 extern float g_mod_amp[EOS_PART_COUNT];
 extern float g_scene_gain[EOS_PART_COUNT];
@@ -215,6 +216,7 @@ EOS_DSP_INTERNAL void eos_dsp_voice_start(t_voice *voice, uint8_t part,
 
 /** Move a voice to the release stage. */
 EOS_DSP_INTERNAL void eos_dsp_voice_release(t_voice *voice);
+EOS_DSP_INTERNAL void eos_dsp_voice_release_all(void);
 
 /** Where the part is inside its pattern, as the matrix sees it. */
 EOS_DSP_INTERNAL int16_t eos_dsp_part_step_value(uint8_t part);

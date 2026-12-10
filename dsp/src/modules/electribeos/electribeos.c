@@ -102,15 +102,22 @@ void module_process(fract32 *in, fract32 *out) {
     }
 
     if (g_transport != 0) {
+
+        /* Locks belong to the first frame of their step, before the step's
+         * notes start, so a voice is born with the locked cutoff rather than
+         * with the previous step's value. A seek is the one case where the
+         * step about to begin is not the one already in the playhead. */
+        if (!g_playhead.begun) {
+
+            g_last_step = g_playhead.seek_pending ? g_playhead.seek_step
+                                                  : g_playhead.step;
+            eos_dsp_apply_locks(g_last_step);
+        }
+
         eos_playhead_advance(&g_playhead, 1, eos_dsp_trigger, 0);
     }
 
     _apply_live();
-
-    if (g_playhead.step != g_last_step) {
-        g_last_step = g_playhead.step;
-        eos_dsp_apply_locks(g_last_step);
-    }
 
     _render(&left, &right);
 

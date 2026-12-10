@@ -66,6 +66,7 @@ void module_init(void) {
         g_mod_amp[part] = 1.0f;
         g_scene_gain[part] = 1.0f;
         g_part[part].param[EOS_P_AMP_LEVEL] = 700;
+        g_part[part].param[EOS_P_AMP_VELOCITY] = 600;
         g_part[part].param[EOS_P_PAN] = EOS_PARAM_MAX / 2;
         g_part[part].param[EOS_P_VOICE_MODE] = 0;
         g_part[part].param[EOS_P_VOICE_CAP] = 4;
@@ -113,6 +114,8 @@ void module_set_param(uint16_t param_index, int32_t value) {
             } else {
                 g_transport = 0;
                 eos_playhead_stop(&g_playhead);
+                /* STOP means silence, not a drone that outlives the transport. */
+                eos_dsp_voice_release_all();
             }
             break;
 
