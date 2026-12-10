@@ -29,7 +29,7 @@ This board holds the work that is ready or in progress. The order comes from
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
-| P2.1 | `claimed` | Implement the UI frame contract | openhands | `ui/p2.1-frame-contract` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract |
+| P2.1 | `done` | Implement the UI frame contract | openhands | `ui/p2.1-frame-contract` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
@@ -101,6 +101,39 @@ This board holds the work that is ready or in progress. The order comes from
 - Not changed here: control-route semantics such as copy and paste keys and
   encoder turn roles; those are separate control-contract tasks.
 - Not target-verified: the workspace model has not run on a panel.
+
+## P2.1 evidence
+
+- Claim `0e13974`; implementation `789afd5`; this record follows on
+  `ui/p2.1-frame-contract`.
+- Every non-boot screen draws the five bands: status (y 0), title (y 6),
+  body (y 12 to 51), knob rail (y 52) and footer (y 58). The boot screen
+  keeps the full body and has no rail or footer.
+- The rail is the printed 11 labels `LV PA PI RS EG MD AT IF DE OS MS`. The
+  inline step detail replaces the first eight with `NO VE GA PR RA MI TI FI`
+  and keeps the three fixed labels. The focused knob (index 0 to 10) inverts
+  its cell; `eos_panel_knob` now carries the real knob index, so the last
+  three knobs invert the right label instead of clamping to the eighth.
+- The value overlay and dialog stop at y 51, so the rail stays visible; the
+  toast sits at y 44 to 51, above the rail. The sample and system bodies were
+  moved up to clear the rail, and the step lock-edit line moved from y 48 to
+  46.
+- Reference hashes are updated for all nine screens, the dialog and the
+  toast; the boot hash is unchanged. New checks cover the five bands on every
+  screen, the no-rail boot case, and the selected-label inversion at knobs 1,
+  2 and 11.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1571 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- Docs updated: `docs/UI.md` (frame status and host-tested note),
+  `usermanual.md` (ten-row frame and rail), `docs/STATUS.md` (1571 and the
+  screen-shell row) and `ELECTRIBEOS.md` (visual shell).
+- Not target-verified: no LCD or panel has drawn this frame. The rail uses
+  the printed labels; per-page dynamic labels and the PERFORM last-knob
+  highlight wait for P2.4 and P2.2 because the control map and `docs/UI.md`
+  still disagree on the page order.
+- Not merged: this branch is stacked on the D0.2 branch and is ready for
+  integration into `electribeos` after D0.2.
 
 ## Claim template
 
