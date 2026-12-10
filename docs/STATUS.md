@@ -2,7 +2,7 @@
 
 Status: active ledger
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This is the only document that says what the project has proven. It is not a
 progress percentage and it is not a release claim.
@@ -17,12 +17,11 @@ ARM application and the DSP kernel have been cross-linked, but **no part of
 this firmware has been flashed or run on an Electribe 2**. The instrument is
 therefore not `TARGET-VERIFIED` in any area.
 
-Last recorded host suite, from the test output of the branch this document
-was audited on:
+Last recorded host suite, on the merged `electribeos` tree at `7ac2261`:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1519 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Host logic (`make -C test`) | 1490 checks | Portable sequencing, formats, storage, UI model, shared layout |
 | Queue (`make -C test`) | 61 checks | Kernel user-event queue |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
@@ -46,7 +45,7 @@ count is needed, link here.
 | Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
 | UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
 | Storage | Save/load/recovery over a stream backend; atomic order modelled | `test_storage` | `BUILT-HOST` | SD card save, load and power cycle |
-| Samples | WAV parse/import, arena allocation, bank, loop seam | Host suite | `BUILT-HOST` | WAV import and playback on target |
+| Samples | WAV parse/import, arena and registry bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs and projects | Target design; current files are patterns | `usermanual.md` chapters 11, 15 | `SPEC` | Project container and song playback |
 | Diagnostics | Boot log, panic screen and watchdog are specified, not proven | TODO items 12, 14 | `SPEC` | A forced failure visible on the panel |

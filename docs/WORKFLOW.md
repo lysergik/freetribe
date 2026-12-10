@@ -2,7 +2,7 @@
 
 Status: active
 Owner: integrator
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This repository is developed by several agents at once. The failure mode is
 not “an agent cannot write code”. It is two agents writing plausible changes
@@ -82,6 +82,8 @@ live level meters and add a route test” is.
 ### Claim rules
 
 - One active claim per agent per workstream.
+- Write the claim before the first edit. A claim written after the work is a
+  report, not a claim.
 - A claim names the branch and the files.
 - A claim older than three working days without a push is released after a
   comment in the task entry.

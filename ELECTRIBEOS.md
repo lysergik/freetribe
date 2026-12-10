@@ -581,17 +581,19 @@ Verified on host:
 * played notes: queue order, velocity zero as a release, overflow refusing
   the newest event, bad part and note rejection, pad to note mapping
 * samples: header packing and parsing, field validation, CRC verification,
-  4 KiB chunking with correct addresses, word padding, and resuming after a
-  refused chunk
+  4 KiB chunking with correct addresses, word padding, half-word padding at
+  the end of an odd mono file, and resuming after a refused chunk
 * the sample bank: slot physics, linear interpolation, looping inside the
   loop points, stereo channel separation, and refusing geometry that would
   read another sample's memory
 * the sample arena: first-fit packing and gap reuse, word alignment,
-  oversize and out-of-range refusal, sequence bumps, and rebuilding the
-  playback bank so it reads the PCM at the right offset
-* WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit
-  and three channel files, streamed packing, CRC matching the PCM, and a
-  byte budget truncating cleanly
+  header and registry entry validation, oversize and out-of-range refusal,
+  sequence bumps, rebuilding the playback bank so it reads the PCM at the
+  right offset, and a corrupt entry clearing its stale bank slot with a
+  refusal count
+* WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit,
+  three channel and odd data byte files, streamed packing, CRC matching the
+  PCM, half-word padding, and a byte budget truncating cleanly
 * seeking: a jump lands on the next boundary, the part index follows it, a
   step in flight is allowed to finish, and the control block publishes the
   request
