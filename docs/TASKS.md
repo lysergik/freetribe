@@ -26,8 +26,8 @@ This board holds the work that is ready or in progress. The order comes from
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes |
 | S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
 | S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range part, step, scene, master or chain field is refused with a distinct error; the live pattern stays; boundary values still load; the host suite passes |
-| P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
-| P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
+| P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
+| P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
 | D0.2 | `review` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/9df49b21f659f114e7c5ef56` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
@@ -69,7 +69,10 @@ This board holds the work that is ready or in progress. The order comes from
   `SYSTEM_CHECK_READY`. The CPU compares it with its own build; a different
   number, or a message with no version, is a `version mismatch` fault at
   once, with no retry, and the fatal screen shows both numbers.
-- Check: `make -C test clean test` (1545 logic and 64 queue checks),
+- Merge: the oscillator branch carried a second boot policy,
+  `svc_dsp_boot`. It was not merged; `dev_dsp_boot` is the only one, so the
+  ready window has one implementation and one set of tests.
+- Check: `make -C test clean test` (1628 logic and 64 queue checks),
   `make -C test kernel_syntax`, `make -C test syntax` and `make -C test
   sanitize` pass. The boot policy cases cover success, the limit boundary,
   two retries, the timeout, a loader failure, a sticky fault, a late ready,
@@ -84,6 +87,10 @@ This board holds the work that is ready or in progress. The order comes from
   `DSP boot failed: protocol 2, need 1`.
 
 ## D0.2 evidence
+
+State: the reconcile below is merged. The remaining sweep of
+`ELECTRIBEOS.md` and the `M13` scene-count wording are in review on
+`freebuff/9df49b21f659f114e7c5ef56`, which is why the row is `review`.
 
 - Workspace names now match [`docs/UI.md`](UI.md) in both control documents:
   `PERFORM`, `SEQUENCE`, `SOUND`, `LIBRARY`, with `SCENE` and `SYSTEM` as
