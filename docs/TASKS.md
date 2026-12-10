@@ -27,6 +27,7 @@ This board holds the work that is ready or in progress. The order comes from
 | M6.2 | `done` | Exercise all eight oscillator dispatch masks in the render suite | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `test/test_dsp.c`, `docs/STATUS.md` | Every mask renders sound, differs from the all-common mix and is bounded; the render suite passes |
 | M6.1 | `done` | Recover the oscillator control cost against the pre-M6 tree | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `electribeos.c`, `test/bench_dsp.c`, `ELECTRIBEOS.md`, `TODO.md`, `docs/STATUS.md` | Three runs at 32 voices on this tree and on `3f21556`; the five controls still have tests; the count is recorded or the docs say it cannot beat the old count |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
+| P1.2a | `done` | Drive the real DSP service through both boot faults | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `test/test_boot_service.c`, `test/Makefile` | The refused load reaches `PANIC_DSP_BOOT` and three closed windows reach `PANIC_DSP_READY` at the service call sites |
 | P1.2 | `done` | DSP ready handshake and bounded retry | Buffy | `freebuff/6369a704a2d151b9a11154b5` | `svc_dsp`, `svc_dsp_boot.*`, `ft_error.h`, `test/test_boot.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
@@ -101,10 +102,24 @@ This board holds the work that is ready or in progress. The order comes from
 - `test_boot.c` adds 28 host checks: init, refused load, one window, the
   deadline, retries 1 to 3, a ready inside the window, a late poll with a
   waiting reply, a wrapped tick counter and an idle poll.
+- `test_boot_service` drives the real `svc_dsp.c` with fake devices: a
+  refused load reaches `PANIC_DSP_BOOT` and three closed ready windows reach
+  `PANIC_DSP_READY`. 4 checks pass.
 - `make -C test`: 1519 logic and 61 queue checks. `make -C test dsp`: 211
   render checks. Sanitize, syntax and kernel syntax pass.
 - Not target-verified: no loader ran, no DSP sent `SYSTEM_READY` and no
   serial or panel output was observed on a board.
+
+## P1.2a evidence
+
+- `test_boot_service` links the real `svc_dsp.c` and replaces the delay,
+  SPI, IPC and FreeRTOS calls with fakes.
+- A refused loader stops after one boot and reaches `PANIC_DSP_BOOT` (6).
+- With the loader fixed, three closed ready windows reach `PANIC_DSP_READY`
+  (7). The service makes the three loads the policy allows.
+- 4 checks pass. The binary is part of `make -C test` and of the sanitizer
+  build.
+- Not target-verified: no loader or DSP ran.
 
 ## Claim template
 

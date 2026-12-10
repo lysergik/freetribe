@@ -63,9 +63,25 @@ SOURCES := test_eos.c \
 
 all: test dsp
 
-test: test_eos test_uevent
+test: test_eos test_uevent test_boot_service
 	./test_eos
 	./test_uevent
+	./test_boot_service
+
+# The real DSP service with fake devices: the two boot fault sites must
+# reach their own panic codes.
+BOOT_SERVICE_SOURCES := test_boot_service.c \
+                        ../cpu/src/kernel/service/svc_dsp.c \
+                        ../cpu/src/kernel/service/svc_dsp_boot.c \
+                        ../cpu/src/kernel/device/dev_dsp_guard.c
+
+test_boot_service: $(BOOT_SERVICE_SOURCES)
+	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ $(BOOT_SERVICE_SOURCES) -lm
+
+test_boot_service_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_boot_service_san: LDFLAGS += -fsanitize=address,undefined
+test_boot_service_san: $(BOOT_SERVICE_SOURCES)
+	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ $(BOOT_SERVICE_SOURCES) -lm $(LDFLAGS)
 
 # The DSP engine, run on the host against the shared block mapped at the
 # address it uses on target. It makes sound, so the checks are about samples.
@@ -199,10 +215,11 @@ test_dsp_san: LDFLAGS += -fsanitize=address,undefined
 test_dsp_san: test_dsp.c $(DSP_MODULE) $(DSP_LIBS)
 	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ test_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
 
-sanitize: test_eos_san test_dsp_san test_uevent_san
+sanitize: test_eos_san test_dsp_san test_uevent_san test_boot_service_san
 	./test_eos_san
 	./test_dsp_san
 	./test_uevent_san
+	./test_boot_service_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
@@ -215,7 +232,8 @@ test_uevent: test_uevent.c ../cpu/src/kernel/knl_tasks.c
 
 clean:
 	rm -f test_eos test_eos_san test_dsp test_dsp_san test_uevent \
-	      test_uevent_san bench_dsp bench_pcs icount
+	      test_uevent_san test_boot_service test_boot_service_san \
+	      bench_dsp bench_pcs icount
 
 # What the engine costs. The benchmark times a 128 frame block at a chosen
 # load; icount single steps one block and counts instructions, because this
