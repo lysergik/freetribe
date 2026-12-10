@@ -165,8 +165,9 @@ operations, so at 5 cycles per float operation the break-even is about
 both the host count and the float count. The combined variant is not a
 candidate. The closed filter RMS moved to 0.00116 against the 0.00379 test
 bound, so the response is not identical. Item 4 is blocked on a target
-measurement of `experiment/item4-filter`; `experiment/item4-envelope` and
-`experiment/item4-fixed` are kept for reference.
+measurement of the archived Q12 filter patch. The Q31 envelope and combined
+experiments are archived as rejected evidence; all three experiment branches
+have been deleted.
 
 ## 5. Table the last control rate library calls — done
 

@@ -7,7 +7,7 @@ been deleted; these files are the archive.
 
 | Patch | Origin | Use |
 | --- | --- | --- |
-| `freebuff-4473cb9-oscillator-cost.patch` | `freebuff/6369a704a2d151b9a11154b5` | Port the oscillator common/special split and re-measure. |
+| `freebuff-4473cb9-oscillator-cost.patch` | `freebuff/6369a704a2d151b9a11154b5` | Ported to `electribeos`; kept as the reference diff. |
 | `item4-filter-4d134ca-q12-filter.patch` | `experiment/item4-filter` | Q12 filter experiment; target measurement only. |
 | `item4-envelope-3e9b7c3-q31-envelopes.patch` | `experiment/item4-envelope` | Rejected Q31 envelope experiment; evidence only. |
 
