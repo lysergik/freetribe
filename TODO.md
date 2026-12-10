@@ -616,13 +616,13 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   its base period from OSC1 pitch and detune and divides it by the glide
   factor only while the glide moves. The render suite grew from 168 to 188
   checks, including Karplus pitch, detune and a slide. Measured at 32
-  voices, median of three runs each: default 1,812,645
-  (1,812,634..1,812,669), about 24,800 above the documented 1,787,800
-  baseline, 1.4% higher; OSC1 noise 1,836,900 (1,836,846..1,836,910),
-  24,255 above default; OSC1 Karplus 1,938,402 (1,938,227..1,938,414),
-  125,757 above default, about 3,900 a voice. `bench_dsp` gained
-  `BENCH_OSC=noise` and `BENCH_OSC=karplus` for those rows. No target code
-  ran.
+  voices, median of three runs each: the M6 tree was 1,812,645
+  (1,812,634..1,812,669); after the shared parameter path merged, the
+  default is 1,763,457 (1,763,331..1,763,462). OSC1 noise is 1,787,627
+  (1,787,565..1,787,743), 24,170 above that default; OSC1 Karplus is
+  1,889,355 (1,889,287..1,889,478), 125,898 above it, about 3,930 a
+  voice. `bench_dsp` gained `BENCH_OSC=noise` and `BENCH_OSC=karplus` for
+  those rows. No target code ran.
 
 - [ ] **M7 Filter models.** All seven models are output variants of one
   state variable core, `DRIVE` and `KEYTRACK` are never read, and only

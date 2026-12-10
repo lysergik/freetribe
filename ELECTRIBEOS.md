@@ -247,7 +247,7 @@ make -C test sanitize  # everything under ASan and UBSan
 make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 ```
 
-1508 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
+1519 checks covering the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
@@ -309,8 +309,9 @@ by single stepping it:
 
 The table is the series of measurements that got here, each taken on the build
 that made it rather than on today's. The default patch measured about
-1,787,800 before M6 and 1,812,645 after, and varies by up to about 300
-between runs as later code moves around
+1,787,800 before M6, 1,812,645 after it, and 1,763,457 after the shared
+parameter path merged, and varies by up to about 300 between runs as later
+code moves around
 in the binary. The figures below are the earlier session's record. The
 engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 0.24% lower: the shared block sync is no longer inlined into
@@ -320,11 +321,13 @@ engine split (item 18) moved the 32 voice block from 1,810,701 to 1,806,278,
 the roughly 300 instruction spread; the first five run set measured
 1,787,802. All are five run medians. The oscillator controls (M6) then took
 the default patch to 1,812,645 (median of three, 1,812,634..1,812,669),
-about 24,800 above it, 1.4% higher. With oscillator 1 switched to noise the
-same load is 1,836,900 (median of three, 1,836,846..1,836,910), 24,255 above
-the default; switched to Karplus it is 1,938,402 (1,938,227..1,938,414),
-125,757 above the default, about 3,900 a voice. Those rows come from
-`BENCH_OSC`, which the benchmark records.
+about 24,800 above it, 1.4% higher. The shared parameter path (3f21556)
+then took the merged tree to 1,763,457 (median of three,
+1,763,331..1,763,462), 24,343 below the old baseline. With oscillator 1
+switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
+24,170 above the default; switched to Karplus it is 1,889,355
+(1,889,287..1,889,478), 125,898 above the default, about 3,930 a voice.
+Those rows come from `BENCH_OSC`, which the benchmark records.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -490,14 +493,14 @@ after it rather than with the loop's first frame.
 
 With the two assumptions above a frame is 8,333 cycles and a 128 frame block
 is 1.07 million cycles. The default patch asked for 1.79 million
-instructions before M6 and now asks for 1.81 million, so 32 voices are about
-1.7 times over budget; the ladder and sampler patch asked for 2.00 million,
+instructions before M6 and now asks for 1.76 million, so 32 voices are about
+1.6 times over budget; the ladder and sampler patch asked for 2.00 million,
 which is 1.9 times. Both are before the floating point: 17.6% of the
 default block is float on a core with no FPU,
 where each one is several cycles of library code rather than one.
 
 At one instruction per cycle the budget covers (1.07 million - 280 thousand
-fixed) / 47.9 thousand a voice, about sixteen voices on the default patch and
+fixed) / 46.4 thousand a voice, about seventeen voices on the default patch and
 about fourteen on the ladder and sampler one, against eight and a half at the
 start. Fourteen is the number to plan against, and the next thing that moves
 it is the fixed point envelopes rather than either of the two costs that
