@@ -41,12 +41,12 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xd430b9fau, 0xf4790092u, 0x39010709u, 0xa40bc8c3u,
-    0xa240730cu, 0xf4842291u, 0xe6bc9f3bu, 0x41f16239u,
-    0x147f5193u};
+    0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x1016db48u,
+    0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
+    0x697c93ebu};
 
-static const uint32_t g_dialog_hash = 0xef93b93eu;
-static const uint32_t g_toast_hash = 0x234808d5u;
+static const uint32_t g_dialog_hash = 0x223391bfu;
+static const uint32_t g_toast_hash = 0x31c719b6u;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -230,6 +230,270 @@ void run_screen(void) {
               "the screen matches its 128 by 64 reference", __LINE__);
     }
 
+    /* Every workspace keeps the five-row frame: status, title, body, rail,
+       footer. The boot screen has no rail or footer. */
+    for (kind = 0; kind < EOS_SCREEN_COUNT; kind++) {
+
+        if (kind == EOS_SCREEN_BOOT) {
+            _draw(kind);
+            check(!eos_gfx_get(&g_gfx, 0, 52),
+                  "the boot screen has no knob rail", __LINE__);
+            continue;
+        }
+
+        _draw(kind);
+        check(eos_gfx_get(&g_gfx, 0, 0), "the status row is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 6), "the title row is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 52), "the knob rail is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 58), "the footer is drawn", __LINE__);
+    }
+
+    /* The selected knob cell is inverted where the page has a knob focus. */
+    g_screen.focus = 0;
+    _draw(EOS_SCREEN_PARAM);
+    check(!eos_gfx_get(&g_gfx, 1, 52),
+          "the selected knob cell is inverted", __LINE__);
+    check(eos_gfx_get(&g_gfx, 12, 52),
+          "an unselected knob cell is lit", __LINE__);
+    g_screen.focus = 1;
+    _draw(EOS_SCREEN_PARAM);
+    check(eos_gfx_get(&g_gfx, 1, 52),
+          "the first knob cell is lit again", __LINE__);
+    check(!eos_gfx_get(&g_gfx, 12, 52),
+          "the second knob cell is inverted", __LINE__);
+    g_screen.focus = 10;
+    _draw(EOS_SCREEN_PARAM);
+    check(!eos_gfx_get(&g_gfx, 111, 52),
+          "the last knob cell is inverted", __LINE__);
+    g_screen.focus = 0;
+
+    /* The status row carries the unsaved mark. */
+    {
+        char line[40];
+
+        g_status.dirty = true;
+        eos_screen_status_line(&g_status, line, (uint8_t)sizeof(line));
+        check(strchr(line, '*') != NULL,
+              "the dirty mark is in the status line", __LINE__);
+
+        g_status.dirty = false;
+        eos_screen_status_line(&g_status, line, (uint8_t)sizeof(line));
+        check(strchr(line, '*') == NULL,
+              "a clean pattern has no dirty mark", __LINE__);
+    }
+
+    /* PERFORM keeps the 4 by 4 grid and adds the selected part inspector. */
+    {
+        uint8_t x;
+        bool lit = false;
+
+        _draw(EOS_SCREEN_HOME);
+        check(eos_gfx_get(&g_gfx, 0, 12),
+              "the first part cell starts at row 12", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 19),
+              "a part cell is eight pixels tall", __LINE__);
+
+        for (x = 0; x < EOS_GFX_WIDTH; x++) {
+            lit = lit || eos_gfx_get(&g_gfx, x, 45);
+        }
+
+        check(lit, "the PERFORM inspector row is drawn", __LINE__);
+    }
+
+    /* The SEQUENCE grid marks state, playhead, focus and locks. */
+    {
+        uint32_t plain;
+        uint32_t filled;
+
+        g_ui.page = 0;
+        g_screen.step = 1;
+        g_status.playing = false;
+        g_status.bar = 0;
+        g_status.step = 0;
+        _draw(EOS_SCREEN_STEPS);
+        plain = _hash(&g_gfx);
+
+        check(eos_gfx_get(&g_gfx, 30, 15),
+              "the focused step is ringed", __LINE__);
+        check(!eos_gfx_get(&g_gfx, 24, 15),
+              "the focused step keeps its interior dark", __LINE__);
+
+        g_status.playing = true;
+        g_status.step = 2;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != plain,
+              "the playhead changes the grid", __LINE__);
+        check(eos_gfx_get(&g_gfx, 44, 15),
+              "the playhead cell is inverted", __LINE__);
+        check(!eos_gfx_get(&g_gfx, 39, 15),
+              "the playhead has a dark marker", __LINE__);
+
+        g_status.playing = false;
+        g_pattern.pattern[0].steps[3].lock_count = 1;
+        _draw(EOS_SCREEN_STEPS);
+        check(eos_gfx_get(&g_gfx, 61, 14),
+              "a lock draws a dot in the cell", __LINE__);
+        g_pattern.pattern[0].steps[3].lock_count = 0;
+        _draw(EOS_SCREEN_STEPS);
+        check(!eos_gfx_get(&g_gfx, 61, 14),
+              "a step without locks has no dot", __LINE__);
+
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_FILL;
+        _draw(EOS_SCREEN_STEPS);
+        filled = _hash(&g_gfx);
+        check(filled != plain, "a fill changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_SLIDE;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != filled, "a slide changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE | EOS_STEP_TIE;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != filled, "a tie changes the grid", __LINE__);
+        g_pattern.pattern[0].steps[4].flags = EOS_STEP_ACTIVE;
+
+        g_ui.page = 1;
+        _draw(EOS_SCREEN_STEPS);
+        check(_hash(&g_gfx) != plain,
+              "the page changes the grid range", __LINE__);
+        g_ui.page = 0;
+        g_screen.step = 0;
+        g_status.playing = true;
+        g_status.step = 0;
+    }
+
+    /* The SOUND graph follows the part, not a fixed shape. */
+    {
+        g_ui.part_page = EOS_PAGE_SOUND;
+        g_screen.focus = 0;
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 900);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 60, 30),
+              "a high cutoff opens the filter graph", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 100);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 60, 30),
+              "a low cutoff closes the filter graph", __LINE__);
+
+        eos_patch_set(&g_pattern.part[0], EOS_P_CUTOFF, 512);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 64, 26),
+              "no resonance leaves the knee flat", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_RESONANCE, EOS_PARAM_MAX);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 64, 26),
+              "resonance raises the knee", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_ENVELOPES;
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_ATTACK, EOS_PARAM_MAX);
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_SUSTAIN, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 31, 26),
+              "a long attack reaches the envelope peak", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_AMP_ATTACK, 0);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 30, 26),
+              "a short attack leaves the peak early", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_OSC1;
+        eos_patch_set(&g_pattern.part[0], EOS_P_OSC1_TYPE, EOS_OSC_FM);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 1, 26),
+              "a square oscillator reaches the top", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_OSC1_TYPE, EOS_OSC_ANALOG);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 1, 26),
+              "a triangle oscillator starts low", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_MOD;
+        g_pattern.part[0].mod.slot[0].source = EOS_SRC_LFO1;
+        g_pattern.part[0].mod.slot[0].dest = EOS_P_CUTOFF;
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 7, 27),
+              "a matrix route draws a line", __LINE__);
+        g_pattern.part[0].mod.slot[0].source = EOS_SRC_NONE;
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 7, 27),
+              "an empty matrix slot draws nothing", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_SAMPLER;
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_START, 0);
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_END, EOS_PARAM_MAX);
+        _draw(EOS_SCREEN_PARAM);
+        check(eos_gfx_get(&g_gfx, 20, 41),
+              "the sample graph covers the sample", __LINE__);
+        eos_patch_set(&g_pattern.part[0], EOS_P_SAMPLE_START, 900);
+        _draw(EOS_SCREEN_PARAM);
+        check(!eos_gfx_get(&g_gfx, 20, 41),
+              "a late sample start leaves the head silent", __LINE__);
+
+        g_ui.part_page = EOS_PAGE_SOUND;
+        g_screen.focus = 0;
+    }
+
+    /* Every part parameter has one home in the six pages. */
+    {
+        uint16_t param;
+
+        for (param = 0; param < EOS_PART_PARAM_COUNT; param++) {
+            uint8_t homes = 0;
+            uint8_t page;
+            uint8_t knob;
+
+            for (page = 0; page < EOS_PART_PAGES; page++) {
+                for (knob = 0; knob < 11u; knob++) {
+                    if (eos_ui_knob_param_for(page, knob) == param) {
+                        homes++;
+                    }
+                }
+            }
+
+            if (param == EOS_P_AMP_LEVEL) {
+                check(homes == EOS_PART_PAGES,
+                      "the level is the fixed knob on every page", __LINE__);
+            } else {
+                check(homes == 1u, "every parameter has one home", __LINE__);
+            }
+        }
+    }
+
+    /* The pattern grid follows the occupancy, the selection and the dirty state. */
+    {
+        uint32_t clean;
+
+        g_screen.slot = 1;
+        g_ui.browse_page = 0;
+        g_ui.browse_slot = 1;
+        g_status.dirty = false;
+        _draw(EOS_SCREEN_PATTERN);
+        clean = _hash(&g_gfx);
+
+        g_status.dirty = true;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the dirty state changes the pattern detail", __LINE__);
+
+        g_status.dirty = false;
+        g_status.bank_map[0] = 0x20u; /* only slot 5 */
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the occupancy changes the pattern grid", __LINE__);
+
+        g_status.bank_map[0] = 0x25u;
+        g_status.bank_map_valid = false;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "an unknown bank has no occupancy marks", __LINE__);
+        g_status.bank_map_valid = true;
+
+        g_ui.browse_page = 1;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the bank letter changes with the page", __LINE__);
+        g_ui.browse_page = 0;
+        g_screen.slot = 0;
+    }
+
     /* The step detail selects one field and shows the step's lock count. */
     {
         uint32_t first;
@@ -292,7 +556,7 @@ void run_screen(void) {
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
     check(_hash(&g_gfx) == g_toast_hash,
           "the toast matches its 128 by 64 reference", __LINE__);
-    check(eos_gfx_get(&g_gfx, 8, 48), "the toast has a bar", __LINE__);
+    check(eos_gfx_get(&g_gfx, 8, 44), "the toast has a bar", __LINE__);
     eos_screen_tick(&g_screen, 1500u);
     check(!g_screen.toast, "the toast expires", __LINE__);
     eos_screen_toast(&g_screen, "SAVE FAILED");
@@ -394,8 +658,12 @@ static void _setup(void) {
     g_status.scene = 0;
     g_status.part = 0;
     g_status.bar = 0;
+    g_status.step = 0;
     g_status.playing = true;
     g_status.recording = false;
+    g_status.dirty = false;
+    g_status.bank_map[0] = 0x25u; /* slots 0, 2 and 5 */
+    g_status.bank_map_valid = true;
 }
 
 static void _draw(uint8_t kind) {

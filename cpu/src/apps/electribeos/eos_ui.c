@@ -1254,8 +1254,12 @@ void eos_ui_refresh_leds(const t_eos_ui *ui, const t_eos_pattern *pattern,
     if (ui->layer == EOS_LAYER_PATTERN) {
 
         for (pad = 0; pad < EOS_PAD_COUNT; pad++) {
-            leds->pad_red[pad] = (ui->browse_slot == pad);
-            leds->pad_blue[pad] = (ui->browse_page != 0);
+            uint16_t slot = (uint16_t)((uint16_t)ui->browse_page * 16u + pad);
+            bool occupied = ui->bank_map_valid &&
+                (((ui->bank_map[slot >> 3] >> (slot & 7u)) & 1u) != 0u);
+
+            leds->pad_red[pad] = occupied;
+            leds->pad_blue[pad] = (ui->browse_slot == pad);
         }
 
         for (bar = 0; bar < EOS_BAR_COUNT; bar++) {

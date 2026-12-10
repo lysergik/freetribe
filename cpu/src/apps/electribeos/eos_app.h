@@ -63,6 +63,9 @@ extern t_eos_screen g_screen;
 /** Set when the live pattern or the layer state needs a publish. */
 extern uint8_t g_dirty;
 
+/** Set when the live pattern has edits not yet saved to a slot. */
+extern uint8_t g_unsaved;
+
 /** True between PLAY and STOP. */
 extern bool g_playing;
 

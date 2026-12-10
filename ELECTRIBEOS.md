@@ -287,7 +287,8 @@ scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, the app panel and sample files
 linked into the suite so the NULL-storage save, load and sample routes show
 their mount dialogs, the 30 Hz panel paint, real screen timers and the LED
-message cache, and every size and offset in the shared block pinned
+message cache, the LIBRARY pattern grid's occupancy and dirty-load prompt,
+and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
@@ -693,20 +694,33 @@ Verified on host:
   1x/2x text into the 1 KiB buffer; `eos_screen` owns one focus stack and
   draws the home, parameter, step, pattern, song, sample, system, boot and
   dialog screens from the live pattern and UI state. Every shell screen has
-  the fixed `S1 P01 120 PLAY B1` status row and a title below it, and the
-  name and performance text overlays use the same status line. A knob turn
-  shows a 1.5 second overlay with the name, value, bar and range. Dialogs
-  stack; the newest is visible and `PERFORM` clears the stack. Workspace keys
+  the fixed `S1 P01 120 PLAY B1` status row (with `*` when the pattern is
+  unsaved), a title, a body, the 11-label knob rail
+  (`LV PA PI RS EG MD AT IF DE OS MS`) and a footer; the boot screen has no
+  rail or footer. The PERFORM body is the 4 by 4 part grid plus an inspector
+  row for the selected part's level, cutoff and pan. The SEQUENCE body is two
+  rows of eight step cells with `#`/`.`/`F`/`S`/`T`, the playhead, the focus
+  ring and a lock dot, plus the step inspector. The SOUND body is two rows of
+  eight parameter cells over a graph that follows the part's filter, envelope,
+  oscillator, matrix and sample values. The LIBRARY pattern body is two rows of
+  eight storage cells with `*`/`.`, the selected slot inverse, and the live
+  name, length, tempo and `SAVED`/`DIRTY` slot line. The name and performance
+  text overlays use the same status line. A knob turn shows a 1.5 second overlay
+  with the name, value, bar and range, and leaves the rail visible. Dialogs
+  stack; the newest is visible and PERFORM clears the stack. Workspace keys
   push their screen, `EXIT` pops the stack and moves the workspace with it.
-  91 screen
-  checks cover the primitives, the stack, the status row, the overlay, the
-  dialog stack, a held button, the toast timeout, the parameter and utility
-  pages, and a 128 by 64 hash for each screen plus the dialog and toast; 65
-  panel checks cover the workspace mapping, the stack walk, held keys and the
-  modal dialog; 105 action checks run the real part, master, lock, step-detail
-  and performance knob routes, the three encoders and their exact overlays,
-  every save and load result, and every sample import result. The pattern
-  browser occupancy, utility values and sample header are placeholders
+  The screen suite covers the primitives, the stack, the status row, the five
+  bands, the PERFORM grid and inspector, the SEQUENCE grid, playhead, focus
+  ring and lock dot, the SOUND pages and their graph, the LIBRARY pattern grid
+  and its dirty-load prompt, the dirty mark, the rail and its selected-label
+  inversion, the overlay, the dialog stack, a held button, the toast timeout,
+  the parameter and utility pages, and a 128 by 64 hash for each screen plus
+  the dialog and toast; the panel suite covers the workspace mapping, the
+  stack walk, held keys, the modal dialog and the 30 Hz LED cache; the action
+  suite runs the real part, master, lock, step-detail and performance knob
+  routes, the three encoders and their exact overlays, every save and load
+  result, and every sample import result. The utility values and sample header
+  are placeholders
 * modulation: `TOUCH_SCALE` in performance hands knob 1 to the mod wheel and
   knob 2 to aftertouch; the values are clamped, published in the control
   block and read back as `Mod Whl` and `Aftertch` matrix sources. The key

@@ -38,6 +38,7 @@
 /*----- Static function prototypes -----------------------------------*/
 
 static void _overlay_title(char *out, uint8_t page, const char *name);
+static void _lock_title(char *out, const char *name);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -85,8 +86,9 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
         return;
     }
 
-    /* The parameter page highlights the cell under the knob. */
-    screen->focus = (index < 8u) ? index : 7u;
+    /* The parameter page highlights the cell under the knob; the rail
+     * highlights all eleven physical knobs. */
+    screen->focus = index;
 
     scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
 
@@ -101,7 +103,7 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
     }
 
     if (eos_ui_lock_knob(ui, pattern, index, scaled)) {
-        _overlay_title(title, ui->part_page, eos_param_name(param));
+        _lock_title(title, eos_param_name(param));
         eos_screen_overlay(screen, title, scaled, EOS_PARAM_MAX);
         out->handled = true;
         out->dirty = true;
@@ -271,6 +273,24 @@ static void _overlay_title(char *out, uint8_t page, const char *name) {
 
     out[pos++] = 'P';
     out[pos++] = (char)('0' + (shown % 10u));
+    out[pos++] = ' ';
+
+    while ((name != NULL) && (*name != '\0') &&
+           (pos < (EOS_SCREEN_OVERLAY_LEN - 1u))) {
+        out[pos++] = *name++;
+    }
+
+    out[pos] = '\0';
+}
+
+static void _lock_title(char *out, const char *name) {
+
+    uint8_t pos = 0;
+
+    out[pos++] = 'L';
+    out[pos++] = 'O';
+    out[pos++] = 'C';
+    out[pos++] = 'K';
     out[pos++] = ' ';
 
     while ((name != NULL) && (*name != '\0') &&

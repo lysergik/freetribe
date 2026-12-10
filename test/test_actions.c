@@ -116,7 +116,12 @@ void run_actions(void) {
     ui.lock_focus = true;
     ui.lock_step = 4;
     screen.kind = EOS_SCREEN_STEPS;
-    eos_panel_knob(&screen, &ui, &pattern, 0, 255, &result);
+    {
+        uint16_t part_pan = eos_patch_get(&pattern.part[0], EOS_P_PAN);
+        eos_panel_knob(&screen, &ui, &pattern, 0, 255, &result);
+        check(eos_patch_get(&pattern.part[0], EOS_P_PAN) == part_pan,
+              "the lock knob leaves the part unchanged", __LINE__);
+    }
     step = &pattern.pattern[0].steps[4];
     check(result.handled && result.dirty,
           "the lock knob takes the lock route", __LINE__);
@@ -127,8 +132,8 @@ void run_actions(void) {
           "the lock knob writes the parameter", __LINE__);
     check(step->locks[0].value == EOS_PARAM_MAX,
           "the lock knob writes the value", __LINE__);
-    check(strcmp(screen.overlay_title, "P1 PAN") == 0,
-          "the lock overlay names the page and parameter", __LINE__);
+    check(strcmp(screen.overlay_title, "LOCK PAN") == 0,
+          "the lock overlay names the lock and parameter", __LINE__);
 
     /* The step detail takes the first eight knobs and names the field. */
     eos_ui_init(&ui);

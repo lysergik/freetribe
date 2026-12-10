@@ -1,8 +1,9 @@
 # UI and interaction design
 
-Status: `SPEC` for the target; the existing shell is `WIRED`
+Status: `SPEC` for the target; the frame contract is `BUILT-HOST` and the
+existing shell is `WIRED`
 Owner: UI workstream
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This document is the design contract for the screen and the controls. It is
 deliberately opinionated. `usermanual.md` is the player-facing manual;
@@ -175,6 +176,9 @@ row 9   knob rail: 11 two-character labels
 row 10  footer:   two or three actions, in priority order
 ```
 
+The five bands and the 11-label rail are host-tested in `test_screen.c`, and
+every screen keeps a 128 by 64 reference hash.
+
 The footer is not a menu. It names the controls that are live now, for
 example `PAD PART  TRIG PAGE  ENTER SOUND`. A control that is not named is
 still handled by its physical label; the footer is guidance, not a gate.
@@ -229,7 +233,9 @@ The 4 by 4 grid is the primary visual. Each cell shows the part number, a
 three-character name and a four-pixel level meter. The selected cell is
 inverted. A muted part is dashed. A soloed part carries `S`. A playing part
 shows a blinking dot. The grid is always live, even while another workspace
-is open; returning to PERFORM shows the current state, not a stale copy.
+is open; returning to PERFORM shows the current state, not a stale copy. The
+inspector row under the grid names the selected part and its level, cutoff
+and pan.
 
 The first eight knobs edit the selected part's current page. The last three
 are fixed: shape, insert mix and master volume. `TRIGGER` changes the page.
@@ -265,8 +271,8 @@ focused step, not a separate detail screen.
 
 `ENTER` on a focused step opens the inline detail: the inspector becomes
 eight editable fields, the pads become a keyboard, and the knob rail labels
-become `NOTE VEL GATE PROB RAT MIC TIE FILL` plus the three fixed controls.
-`ENTER` or `EXIT` returns to the grid.
+become `NO VE GA PR RA MI TI FI` plus the three fixed controls. `ENTER` or
+`EXIT` returns to the grid.
 
 Live record uses the same screen. `RECORD` arms, `PLAY` starts, pads write the
 nearest step with their velocity. A recorded note is visible immediately: the
@@ -294,8 +300,10 @@ TRIG PAGE  ENC SECTION  EXIT BACK
 
 The body has two rows of eight parameter cells and four rows of graph. The
 cell under the last moved knob is inverted. The graph is not decoration: it
-is the filter response, the envelope, the oscillator waveform or the matrix
-routing, depending on the page.
+follows the part, so the filter page shows the cutoff knee and the resonance
+peak, the envelope page the amp attack, decay and sustain, the oscillator
+pages the type and shape, the modulation page the eight matrix routes, and
+the sample page the start and end of the sample.
 
 The six pages are `SOUND`, `OSC1`, `OSC2`, `ENV`, `MOD`, `SAMPLE`. `TRIGGER`
 moves forward, `SHIFT` + `TRIGGER` moves back. `AMP_EG` jumps to `ENV`.
@@ -313,17 +321,24 @@ guessing what a slot contains.
 ```
 S1 P01 120 PLAY B1
 LIBRARY PATTERNS A
-A01*A02.A03*A04.A05.A06.A07.A08.
-A09.A10.A11.A12.A13.A14.A15.A16.
-KICK LOOP  16 STEPS 120 BPM
-SAVED 09 DEC 26  * DIRTY
+* . * . . * . .
+. . . . . . . .
+NAME KICK LO LEN 016 TEMPO 120
+SAVED SLOT 001 SW 00
 LV PA PI RS EG MD AT IF DE OS MS
-PAD SLOT  BAR BANK  ENTER LOAD
+PAD SLOT  BAR BANK  LOAD
 ```
 
-`*` is occupied, `.` is empty, and the selected slot is inverted. The detail
-rows show the pattern name, length, tempo and save state. The pad LEDs mirror
-the screen: red occupied, blue selected, both current, off empty.
+`*` is occupied, `.` is empty, and the selected slot is inverted. The grid is
+the selected bank's 16 slots in two rows of eight. The detail rows show the
+live pattern name, length, tempo and save state, and the selected storage slot;
+`DIRTY` replaces `SAVED` while the pattern has unsaved edits. The pad LEDs
+mirror the screen: red occupied, blue selected, both current, off empty.
+
+`ENTER` loads the selected slot. If the live pattern is dirty it asks
+`LOAD PATTERN / ENTER YES EXIT NO` first, and `EXIT` keeps the live pattern. A
+slot that cannot be read reports `NO FILE` or the mount reason and keeps the
+live pattern. A save rescans the card so the new occupancy appears at once.
 
 The sample view is a waveform, not a list of numbers:
 
@@ -380,7 +395,7 @@ or a project delete never happens on a single press.
 | `MOD` | Modulation page | Select matrix slot |
 | `INSERT` | Insert page | Insert mix |
 
-The last-moved encoder LED is lit. This is edit focus, not layer state.
+The last-moved encoder LED is lit. This is edit focus, not workspace state.
 
 ### Pads
 

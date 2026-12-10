@@ -121,6 +121,27 @@ static void test_ui(void) {
     ui.browse_slot = 15;
     check(eos_ui_slot_of(&ui) == 249, "slot index is clamped", __LINE__);
 
+    /* The pattern LEDs mirror occupancy and selection. */
+    ui.layer = EOS_LAYER_PATTERN;
+    ui.browse_page = 0;
+    ui.browse_slot = 2;
+    ui.bank_map[0] = 0x05u; /* slots 0 and 2 */
+    ui.bank_map_valid = true;
+    {
+        t_eos_ui_leds leds;
+
+        eos_ui_refresh_leds(&ui, &pattern, &leds);
+        check(leds.pad_red[0], "an occupied slot has a red LED", __LINE__);
+        check(!leds.pad_red[1], "an empty slot has no red LED", __LINE__);
+        check(leds.pad_blue[2], "the selected slot has a blue LED", __LINE__);
+        check(leds.pad_red[2], "the selected occupied slot has both",
+              __LINE__);
+        check(!leds.pad_blue[0], "an unselected slot has no blue LED",
+              __LINE__);
+    }
+    ui.bank_map[0] = 0;
+    ui.bank_map_valid = false;
+
     /* Knob pages: TRIGGER steps the eleven knobs through six rows. */
     ui.layer = EOS_LAYER_PART;
     ui.part_page = 0;

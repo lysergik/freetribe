@@ -31,10 +31,11 @@ This board holds the work that is ready or in progress. The order comes from
 | P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
 | D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | — |
-| P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract | — | — |
-| P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live | — | — |
-| P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests | — | — |
-| P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home | — | — |
+| P2.1 | `done` | Implement the UI frame contract | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_panel_actions.c`, `test/test_screen.c`, `docs/UI.md`, `docs/STATUS.md`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Every workspace has a reference bitmap and the five-row contract | — | — |
+| P2.2 | `done` | PERFORM grid with live data | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_app.h`, `electribeos.c`, `test/test_screen.c`, `test/test_app_routes.c`, `docs/UI.md`, `usermanual.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `docs/TASKS.md` | Part grid, meters, selection, mute/solo and dirty mark are live | — | — |
+| P2.3 | `done` | SEQUENCE grid and inline detail | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_step.c`, `test/test_record.c`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Step grid, playhead, focus, record and locks have route tests | — | — |
+| P2.4 | `done` | SOUND pages with graph | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_param.c`, `eos_param.h`, `eos_ui.c`, `eos_ui.h`, `eos_panel_actions.c`, `test/test_screen.c`, `test/test_actions.c`, `test/test_step.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Six pages, eight cells and a graph; every parameter has one home | — | — |
+| P2.5 | `done` | LIBRARY patterns with occupancy and safe load | openhands | `electribeos` | `eos_screen.c`, `eos_screen.h`, `eos_app_panel.c`, `eos_panel_actions.c`, `eos_ui.c`, `eos_ui.h`, `test/test_screen.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_storage.c`, `docs/UI.md`, `docs/STATUS.md`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md` | Occupancy, load, save, dirty mark, error dialogs and a safe load | — | — |
 
 ## P1.1 evidence
 
@@ -163,6 +164,169 @@ merge. No document conflict was left open; the merge needed none.
   callback registry, LEDs, print, clock, display pixel and DSP transfer. The
   storage pointer is NULL and the mount status is controlled by the test.
 - Not target-verified: the same routes have not run on a panel or a card.
+
+## D0.2 evidence
+
+- Claim `df4fb4e`; implementation `e662c43`; the branch was brought up to
+  date with `electribeos` in merge `9edaff0` before this record.
+- Workspace names now follow `docs/UI.md`: `PERFORM`, `SEQUENCE`, `SOUND` and
+  `LIBRARY`, with `SCENE` and `SYSTEM` as overlays and `DIALOG` modal. The
+  manual, control map and README use those names; `TODO.md` marks
+  `PERFORMANCE`, `PART`, `SEQ`, `PATTERN` and `SAMPLE` as historical aliases.
+- Scene count is 8 in the manual, control map, UI document, README and product
+  document. The stale sentence claiming the control map says 16 is gone, and
+  the resolved 8-or-16 open decision is removed from `docs/UI.md`.
+- Voice budget is 32 slots with about 14 in the current budget, not a
+  32-voice shipping claim, in README, manual, TODO, product and status.
+- The manual now uses the shared status words `BUILT-HOST`, `WIRED`, `SPEC`
+  and `BLOCKED`, links to `docs/README.md` for their definitions, and says
+  `TARGET-VERIFIED` is unused because no board has run this code. The old
+  `BUILT` and `TARGET` tags are gone.
+- Verification: `make -C test clean test` (1529 logic, 61 queue),
+  `make -C test dsp` (188 render), `make -C test sanitize` (all three under
+  ASan and UBSan), `make -C test syntax` and `make -C test kernel_syntax` all
+  pass. Relative markdown link check over the changed documents: 0 missing.
+- Docs-only change. No code or hardware verification was added, and
+  `docs/STATUS.md` is unchanged because no capability changed.
+- Not changed here: control-route semantics such as copy and paste keys and
+  encoder turn roles; those are separate control-contract tasks.
+- Not target-verified: the workspace model has not run on a panel.
+
+## P2.1 evidence
+
+- Claim `0e13974`; implementation `789afd5`; this record follows on
+  `ui/p2.1-frame-contract`.
+- Every non-boot screen draws the five bands: status (y 0), title (y 6),
+  body (y 12 to 51), knob rail (y 52) and footer (y 58). The boot screen
+  keeps the full body and has no rail or footer.
+- The rail is the printed 11 labels `LV PA PI RS EG MD AT IF DE OS MS`. The
+  inline step detail replaces the first eight with `NO VE GA PR RA MI TI FI`
+  and keeps the three fixed labels. The focused knob (index 0 to 10) inverts
+  its cell; `eos_panel_knob` now carries the real knob index, so the last
+  three knobs invert the right label instead of clamping to the eighth.
+- The value overlay and dialog stop at y 51, so the rail stays visible; the
+  toast sits at y 44 to 51, above the rail. The sample and system bodies were
+  moved up to clear the rail, and the step lock-edit line moved from y 48 to
+  46.
+- Reference hashes are updated for all nine screens, the dialog and the
+  toast; the boot hash is unchanged. New checks cover the five bands on every
+  screen, the no-rail boot case, and the selected-label inversion at knobs 1,
+  2 and 11.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1571 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- Docs updated: `docs/UI.md` (frame status and host-tested note),
+  `usermanual.md` (ten-row frame and rail), `docs/STATUS.md` (1571 and the
+  screen-shell row) and `ELECTRIBEOS.md` (visual shell).
+- Not target-verified: no LCD or panel has drawn this frame. The rail uses
+  the printed labels; per-page dynamic labels and the PERFORM last-knob
+  highlight wait for P2.4 because the control map and `docs/UI.md` still
+  disagree on the page order.
+- Merged into `electribeos` in the P2 consolidation.
+
+## P2.2 evidence
+
+- Claim `d9b6a3f`; implementation `d1336f9`; this record follows on
+  `ui/p2.2-perform-live`.
+- PERFORM draws the workspace title `PERFORM  <part>` (and `  KEYBOARD` in
+  the keyboard layer), the 4 by 4 grid at 8 pixels per row and the inspector
+  row `KIC  LVL 82  CUT 640  PAN C` for the selected part. The playing dot is
+  drawn inside the cell and stays visible on the inverted selection.
+- The unsaved mark is a separate app flag, `g_unsaved`, not the publish flag
+  `g_dirty`. Pattern edits set it, workspace switches do not, a successful
+  save or load clears it, and a failed save leaves it set. The status row
+  appends ` *` when it is set.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1580 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- New checks cover the dirty mark and the clean case in the status line, the
+  8-pixel grid row, the inspector row, and the edit, layer-switch and
+  failed-save routes.
+- Docs updated: `docs/UI.md` (inspector row), `usermanual.md` (dirty mark
+  row), `docs/STATUS.md` (1580 and the UI wiring row) and `ELECTRIBEOS.md`
+  (PERFORM body and dirty mark).
+- Not target-verified: no LCD or panel has drawn the grid or the mark. The
+  keyboard layer title is drawn, but the keyboard body (octave and last note)
+  still needs its own state and is not part of this task.
+- Merged into `electribeos` in the P2 consolidation.
+
+## P2.3 evidence
+
+- Claim `13b2660`; implementation `359a240`; this record follows on
+  `ui/p2.3-sequence-grid`.
+- The SEQUENCE title is `SEQUENCE  <part>  <first>-<last>`. The grid is two
+  rows of eight cells with `#` active, `.` empty, `F` fill, `S` slide and
+  `T` tie. The playhead cell is inverted with a dark marker, the focused
+  step is ringed, and a step with locks carries a dot. The inspector shows
+  the signed micro value instead of the internal bias.
+- The lock knob overlay says `LOCK <parameter>`; the part value is unchanged.
+  The published playhead step is carried in the screen status so the grid
+  follows it.
+- The record pad route writes the nearest step, focuses it and marks the
+  pattern unsaved; the host route test covers the trigger callback.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1638 logic,
+  61 queue and 188 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- After merging `origin/electribeos` (`58b939e`), the merged tree runs 1701
+  logic, 64 queue and 211 render checks; the P2.3 additions are 18 of them.
+- New checks cover the focus ring, playhead fill and marker, lock dot,
+  fill/slide/tie marks, page range, the lock overlay leaving the part
+  unchanged, and the record pad route.
+- Docs updated: `docs/UI.md` (rail labels), `usermanual.md` (title, footer,
+  micro, record visibility and lock dot), `docs/STATUS.md` (1701 and the UI
+  rows) and `ELECTRIBEOS.md` (SEQUENCE body and suite description).
+- Not target-verified: no LCD or panel has drawn the grid, the playhead or
+  the lock dot.
+- Merged into `electribeos` in the P2 consolidation.
+
+## P2.4 evidence
+
+- Claim `59d2ddc`; implementation `60f5e13`; this record follows on
+  `ui/p2.4-sound-pages`.
+- The six pages (`SOUND`, `OSC1`, `OSC2`, `ENV`, `MOD`, `SAMPLE`), eight
+  parameter cells and the 11-label rail were already in place. The graph now
+  follows the focused part: the filter cutoff knee and resonance peak, the
+  amp attack/decay/sustain envelope, the oscillator type and shape, the eight
+  matrix routes and the sample start and end.
+- Every part parameter has one home: the 59 page parameters appear exactly
+  once across the six by eleven map, and `AMP LEVEL` is the fixed knob 11 on
+  every page.
+- Tests cover the filter cutoff/resonance, envelope attack, oscillator type,
+  matrix route and sample start graph pixels, plus a one-home check for all
+  60 part parameters.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1773 logic,
+  64 queue and 211 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- Docs updated: `docs/UI.md` (graph detail), `usermanual.md` (graph and the
+  fixed knobs), `docs/STATUS.md` (1773 and the UI rows) and `ELECTRIBEOS.md`
+  (SOUND body and suite description).
+- Not target-verified: no LCD has drawn the SOUND graph.
+- Merged into `electribeos` in the P2 consolidation.
+
+## P2.5 evidence
+
+- Claim `03cfadb`; implementation `d355e7f`; this record follows on
+  `ui/p2.5-library-patterns`.
+- The LIBRARY pattern screen now draws the card occupancy from
+  `eos_storage_pattern_map`, the selected slot inverse, the live pattern
+  name, length and tempo, and the real `SAVED`/`DIRTY` state instead of the
+  fixed "SAVED 09 DEC 26" placeholder and the slot-0-only `*`.
+- The pad LEDs mirror the screen: red for occupied, blue for selected, both
+  for the current slot; the bank letter follows the browse page.
+- Loading a dirty pattern asks `LOAD PATTERN / ENTER YES EXIT NO`; `EXIT`
+  keeps the live pattern. A missing slot reports `NO FILE`; a failed read
+  keeps the pattern and the dirty mark. A save rescans the card so the new
+  occupancy appears at once.
+- Tests cover the pattern grid's occupancy, dirty state and bank letter, the
+  LED mirror, and the dirty-load prompt and cancel.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1807 logic,
+  64 queue and 211 render checks, all pass under ASan and UBSan; both syntax
+  passes are clean.
+- Docs updated: `docs/UI.md` (detail and safe load), `usermanual.md` (3.6 and
+  the safe load), `docs/STATUS.md` (1807 and the UI rows) and `ELECTRIBEOS.md`
+  (visual shell and suite description).
+- Not target-verified: no card, LCD or panel has run this.
+- Merged into `electribeos` in the P2 consolidation.
 
 ## S4 evidence
 
