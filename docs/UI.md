@@ -2,7 +2,7 @@
 
 Status: `SPEC` for the target; the existing shell is `WIRED`
 Owner: UI workstream
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-09
 
 This document is the design contract for the screen and the controls. It is
 deliberately opinionated. `usermanual.md` is the player-facing manual;
@@ -482,8 +482,8 @@ The UI is not done until all of these are true:
 These need a decision before the UI work is considered settled:
 
 - The input indices for `MAIN` and `INSERT` encoders.
-- Scene count. Closed at 8: `EOS_SCENE_COUNT` is 8 in `eos_proto.h`, and
-  the manual, the control map and the scene model agree.
+- Scenes are **8**. This document, the manual, the control map and the scene
+  model agree, and no document says 16 any more (decision 0002).
 - Whether a chain belongs to a pattern, a song or the project. The target is
   the project, because loading a pattern must not replace the chain.
 - Whether the home grid shows 16 parts as 4 by 4 cells with a meter or a

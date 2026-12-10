@@ -240,6 +240,12 @@ static void _render(float *left, float *right) {
 
         part = voice->part;
 
+        /* One part pointer and one special-model mask for the whole frame:
+         * the three slots read them, and at -O1 a repeated g_part[part] is
+         * a reload each time. */
+        t_part *p = &g_part[part];
+        uint8_t special = p->c_special;
+
         EOS_ENV_AMP_STAGE(voice);
 
         if (voice->gate_frames > 0) {
@@ -258,9 +264,9 @@ static void _render(float *left, float *right) {
         EOS_ENV_PITCH_SCALE(voice, pitch_scale);
 
 
-        type1 = g_part[part].c_osc1;
-        type2 = g_part[part].c_osc2;
-        type3 = g_part[part].c_osc3;
+        type1 = p->c_osc1;
+        type2 = p->c_osc2;
+        type3 = p->c_osc3;
 
         sample = 0.0f;
 
@@ -278,48 +284,105 @@ static void _render(float *left, float *right) {
             /* A one shot stops at the end of its play range and stays there
              * until the next trigger; the head knows which it is, because
              * LOOP is read when the note starts like START, END and TUNE. */
-            sample += eos_sample_head_next(&voice->sample) *
-                      g_part[part].c_level1;
+            sample += eos_sample_head_next(&voice->sample) * p->c_level1;
         }
 
-        /* The common shapes take a phase and a shape; FM, noise and
-         * Karplus take their extra state. A part on an analog or wavetable
-         * oscillator stays on the short call. */
-        if ((g_part[part].c_special & 0x01u) != 0u) {
-            sample += _osc_special(type1, voice->phase1,
-                                   g_part[part].c_shape1, voice->phase2,
-                                   g_part[part].c_fm1,
-                                   g_part[part].c_fm_ratio1,
-                                   g_part[part].c_pitch1, voice, 0u) *
-                      g_part[part].c_level1;
-        } else {
-            sample += _osc_common(type1, voice->phase1,
-                                  g_part[part].c_shape1) *
-                      g_part[part].c_level1;
-        }
-
-        if ((g_part[part].c_special & 0x02u) != 0u) {
-            sample += _osc_special(type2, voice->phase2,
-                                   g_part[part].c_shape2, voice->phase1,
-                                   g_part[part].c_fm2,
-                                   g_part[part].c_fm_ratio2,
-                                   g_part[part].c_pitch2, voice, 1u) *
-                      g_part[part].c_level2;
-        } else {
-            sample += _osc_common(type2, voice->phase2,
-                                  g_part[part].c_shape2) *
-                      g_part[part].c_level2;
-        }
-
-        /* Oscillator 3 is the optional third voice: fixed shape, no FM. */
-        if ((g_part[part].c_special & 0x04u) != 0u) {
+        /* The default patch: two analog-family slots and a special third.
+         * Its own path avoids the switch, which costs more on this shape
+         * than the straight line of calls. */
+        if (special == 0x04u) {
+            sample += _osc_common(type1, voice->phase1, p->c_shape1) *
+                      p->c_level1;
+            sample += _osc_common(type2, voice->phase2, p->c_shape2) *
+                      p->c_level2;
             sample += _osc_special(type3, voice->phase3, 0.5f,
                                    voice->phase1, 0.0f, 1.0f,
-                                   g_part[part].c_pitch3, voice, 2u) *
-                      g_part[part].c_level3;
+                                   p->c_pitch3, voice, 2u) * p->c_level3;
         } else {
+
+        /* Every other combination: the mask has eight states, and a switch
+         * jumps straight to the mix instead of testing each bit again for
+         * every voice. The special calls are the same ones the per bit
+         * tests made. */
+        switch (special & 0x07u) {
+
+        case 0x00u:
+            sample += _osc_common(type1, voice->phase1, p->c_shape1) *
+                      p->c_level1;
+            sample += _osc_common(type2, voice->phase2, p->c_shape2) *
+                      p->c_level2;
             sample += _osc_common(type3, voice->phase3, 0.5f) *
-                      g_part[part].c_level3;
+                      p->c_level3;
+            break;
+
+        case 0x01u:
+            sample += _osc_special(type1, voice->phase1, p->c_shape1,
+                                   voice->phase2, p->c_fm1, p->c_fm_ratio1,
+                                   p->c_pitch1, voice, 0u) * p->c_level1;
+            sample += _osc_common(type2, voice->phase2, p->c_shape2) *
+                      p->c_level2;
+            sample += _osc_common(type3, voice->phase3, 0.5f) *
+                      p->c_level3;
+            break;
+
+        case 0x02u:
+            sample += _osc_common(type1, voice->phase1, p->c_shape1) *
+                      p->c_level1;
+            sample += _osc_special(type2, voice->phase2, p->c_shape2,
+                                   voice->phase1, p->c_fm2, p->c_fm_ratio2,
+                                   p->c_pitch2, voice, 1u) * p->c_level2;
+            sample += _osc_common(type3, voice->phase3, 0.5f) *
+                      p->c_level3;
+            break;
+
+        case 0x03u:
+            sample += _osc_special(type1, voice->phase1, p->c_shape1,
+                                   voice->phase2, p->c_fm1, p->c_fm_ratio1,
+                                   p->c_pitch1, voice, 0u) * p->c_level1;
+            sample += _osc_special(type2, voice->phase2, p->c_shape2,
+                                   voice->phase1, p->c_fm2, p->c_fm_ratio2,
+                                   p->c_pitch2, voice, 1u) * p->c_level2;
+            sample += _osc_common(type3, voice->phase3, 0.5f) *
+                      p->c_level3;
+            break;
+
+        /* Case 0x04 is the default mix, handled above; it cannot reach this
+         * switch. */
+        case 0x05u:
+            sample += _osc_special(type1, voice->phase1, p->c_shape1,
+                                   voice->phase2, p->c_fm1, p->c_fm_ratio1,
+                                   p->c_pitch1, voice, 0u) * p->c_level1;
+            sample += _osc_common(type2, voice->phase2, p->c_shape2) *
+                      p->c_level2;
+            sample += _osc_special(type3, voice->phase3, 0.5f,
+                                   voice->phase1, 0.0f, 1.0f,
+                                   p->c_pitch3, voice, 2u) * p->c_level3;
+            break;
+
+        case 0x06u:
+            sample += _osc_common(type1, voice->phase1, p->c_shape1) *
+                      p->c_level1;
+            sample += _osc_special(type2, voice->phase2, p->c_shape2,
+                                   voice->phase1, p->c_fm2, p->c_fm_ratio2,
+                                   p->c_pitch2, voice, 1u) * p->c_level2;
+            sample += _osc_special(type3, voice->phase3, 0.5f,
+                                   voice->phase1, 0.0f, 1.0f,
+                                   p->c_pitch3, voice, 2u) * p->c_level3;
+            break;
+
+        default:
+            sample += _osc_special(type1, voice->phase1, p->c_shape1,
+                                   voice->phase2, p->c_fm1, p->c_fm_ratio1,
+                                   p->c_pitch1, voice, 0u) * p->c_level1;
+            sample += _osc_special(type2, voice->phase2, p->c_shape2,
+                                   voice->phase1, p->c_fm2, p->c_fm_ratio2,
+                                   p->c_pitch2, voice, 1u) * p->c_level2;
+            sample += _osc_special(type3, voice->phase3, 0.5f,
+                                   voice->phase1, 0.0f, 1.0f,
+                                   p->c_pitch3, voice, 2u) * p->c_level3;
+            break;
+        }
+
         }
 
         /* The glide factor starts at the previous note's ratio: below 1 for

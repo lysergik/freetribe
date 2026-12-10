@@ -49,7 +49,7 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_STORAGE_PATH_LEN 32
-#define EOS_STORAGE_PATTERN_SLOTS 250
+#define EOS_STORAGE_PATTERN_SLOTS EOS_PATTERN_SLOTS
 #define EOS_STORAGE_DIR "/EOS"
 
 /**

@@ -227,6 +227,16 @@ int main(void) {
     check(g_queue.length == KNL_USER_EVENT_QUEUE_LENGTH,
           "the queue is the declared depth", __LINE__);
 
+    /* Start up writes the boot log: one line before the tasks, then one per
+     * task. The drop checks below count logs, so they start from here. */
+    check(g_logs == 4, "the boot log opens and names three tasks", __LINE__);
+    check(strstr(g_first_log, "kernel tasks starting") != NULL,
+          "the boot log opens with the kernel", __LINE__);
+    check(strstr(g_last_log, "task dsp started") != NULL,
+          "the last task is named in the log", __LINE__);
+    g_logs = 0;
+    g_first_log[0] = '\0';
+
     knl_register_user_task();
 
     for (i = 0; i < KNL_USER_EVENT_QUEUE_LENGTH; i++) {

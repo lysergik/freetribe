@@ -39,6 +39,7 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_PART_COUNT 16
+#define EOS_PAD_COUNT 16
 #define EOS_VOICE_COUNT 32
 #define EOS_MAX_STEPS 128
 #define EOS_MOD_SLOT_COUNT 8

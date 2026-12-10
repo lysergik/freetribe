@@ -2,7 +2,7 @@
 
 Status: target behaviour and player-facing reference
 Owner: product/UI workstream
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-09
 
 ElectribeOS is a clean-room operating system for the Korg Electribe 2.
 This manual describes the instrument as a finished music product: what each
@@ -15,16 +15,17 @@ or work order. Where a mockup and `docs/UI.md` disagree, the UI document wins.
 
 It is also the player-facing design reference. The firmware is not finished. Some screens
 below exist, some are partial, and some are the target design. Each chapter
-starts with one of these tags. Each tag is a chapter label, not a status
-claim; it maps to the status words defined in
-[`docs/README.md`](docs/README.md), and
-[`docs/STATUS.md`](docs/STATUS.md) is the only status authority.
+starts with one of these tags:
 
 | Tag | Status word | Meaning |
 | --- | --- | --- |
-| **BUILT** | `BUILT-HOST` | The code exists and the host tests cover the logic. It has not run on an Electribe 2. |
-| **WIRED** | `WIRED` | The code is reachable from the panel, but the screen or control is not complete. |
+| **BUILT** | `BUILT-HOST` | The code exists and the host tests cover the logic. |
+| **WIRED** | `WIRED` | The code exists and the real panel route reaches it; no hardware proof. |
 | **TARGET** | `SPEC` | This is the specified design. The code does not do it yet. |
+
+These are chapter tags, not status claims. The six status words are defined in
+[`docs/README.md`](docs/README.md), and [`docs/STATUS.md`](docs/STATUS.md) is
+the only evidence ledger.
 
 Every gap has an `M` number. The register at the end of `TODO.md` says what
 is missing and what "done" means. Nothing here has run on an Electribe 2.
@@ -195,8 +196,8 @@ For time, level and frequency the overlay shows the musical value instead.
 
 There are 16 pads. Each pad has a red and a blue LED. Pads send velocity
 1 to 127. The red LED is the main state; the blue LED is the second state.
-The exact meaning depends on the workspace or overlay and is listed for
-each screen.
+The exact meaning depends on the workspace or overlay and is listed for each
+screen.
 
 There are four bar buttons. In the sequencer they select step pages 1 to 8
 with `SHIFT`. In the pattern browser they select the bank group. In a scene
@@ -221,14 +222,14 @@ The button names below are the names printed on the panel.
 | `MFX_SEND` | Cycle the master effect | Select the previous master effect |
 | `LEFT` / `RIGHT` | Move one step, slot or page | Move one bar |
 | `ENTER` | Open, load or confirm | Second function of the screen |
-| `EXIT` | Back one level | Reload the snapshot in the pattern browser; back to performance elsewhere |
+| `EXIT` | Back one level | Reload the snapshot in `LIBRARY`; back to `PERFORM` elsewhere |
 | `WRITE` | Save | Save as |
 | `PART_PREV` / `PART_NEXT` | Select the part | Select the part, wrap around |
-| `PART_MUTE` | Arm the `SCENE` overlay | - |
+| `PART_MUTE` | Open the `SCENE` overlay | - |
 | `PART_ERASE` | Clear the focused thing | Clear the whole part |
 | `SEQUENCER` | `SEQUENCE` workspace | Sequencer setup |
-| `KEYBOARD` | `SOUND` with the pads as keys | Sample manager |
-| `PATTERN_SET` | `LIBRARY` patterns; hold and press pads for a chain | Song list |
+| `KEYBOARD` | `SOUND` with the pads as keys | `LIBRARY` samples |
+| `PATTERN_SET` | `LIBRARY` patterns; hold and press pads for a chain | `LIBRARY` songs |
 | `LPF` / `HPF` / `BPF` | Filter model shortcut | Filter model shortcut, fine |
 | `TRIGGER` | Next part page | Previous part page |
 | `AMP_EG` | Amp and filter envelopes | Pitch envelope |
@@ -238,45 +239,40 @@ The button names below are the names printed on the panel.
 `M3`, `M5`, `M12`, `M16`. The table is the contract for the target; today
 only a subset is handled.
 
-### 2.6 Workspaces
+### 2.6 Workspaces and overlays
 
-There are four workspaces and two transient overlays, as defined in
-[`docs/UI.md`](docs/UI.md). These are the only workspace names this manual
-uses. A layer button lights its LED; pressing the lit button again returns to
-`PERFORM`.
+Work is done in one of four workspaces. A button opens one; `EXIT` returns to
+`PERFORM`. The full transition table is in [`docs/UI.md`](docs/UI.md).
 
 | Workspace | Enter | Pads mean |
 | --- | --- | --- |
 | `PERFORM` | boot, `EXIT` from anywhere | Select a part |
-| `SEQUENCE` | `SEQUENCER` | Toggle or focus steps |
-| `SOUND` | `ENTER` on a part, `KEYBOARD` from `PERFORM` | Play the part chromatically |
-| `LIBRARY` | `PATTERN_SET`, `SHIFT` + `KEYBOARD`, `SHIFT` + `PATTERN_SET` | Select a slot or entry |
+| `SEQUENCE` | `SEQUENCER` | Toggle steps |
+| `SOUND` | `ENTER` on a part, or `KEYBOARD` | Play the part chromatically |
+| `LIBRARY` | `PATTERN_SET`, `SHIFT` + `PATTERN_SET`, `SHIFT` + `KEYBOARD` | Select a slot or entry |
 
-An overlay sits on top of the current workspace and does not replace it.
-`EXIT` returns to the workspace underneath.
+Two overlays sit on top of the current workspace and do not replace it:
 
 | Overlay | Enter | Pads mean |
 | --- | --- | --- |
-| `SCENE` | `PART_MUTE` | Mute; `SHIFT` + pad solos |
+| `SCENE` | `PART_MUTE` | Mute or solo a part |
 | `SYSTEM` | `SHIFT` + `MASTER_FX` | Change a setting |
 
-A dialog is a modal overlay on top of the current workspace; it is not a
-workspace. `CHORD`, `GATE_ARP`, `MASTER_FX` and `IFX_ON` are performance
-functions, not workspaces. `SHIFT` is never a workspace. It is the second
-function of the control under your finger.
+`DIALOG` is a modal overlay, not a workspace. `SHIFT` is never a workspace or
+an overlay: it is the second function of the control under your finger.
 
 ### 2.7 What the LEDs show
 
 | LED | Meaning |
 | --- | --- |
-| Workspace button | The active workspace |
+| Workspace or overlay button | The active workspace or overlay |
 | Pad red | Step active, part selected, slot occupied, sample used |
 | Pad blue | Fill, slide, mute state, current slot, chain entry |
 | Bar red | Current step page 1 to 4, or scene 1 to 4 |
 | Bar blue | Current page 5 to 8, scene 5 to 8, or page has data |
 | `PLAY` | Transport running |
 | `REC` | Record armed |
-| `PART_MUTE` | `SCENE` overlay armed |
+| `PART_MUTE` | `SCENE` overlay open |
 | `TOUCH_SCALE` | Performance controls armed |
 | Encoder LEDs | The encoder was moved last; this is the edit focus |
 
@@ -396,7 +392,7 @@ The step screen shows the selected part as a 16 step grid, two rows of eight.
 The playhead is an inverted cell; the focused step is ringed.
 
 ```
-A01 KICK SEQ 1-16 PART 01 120
+A01 KICK SEQUENCE 1-16 P01 120
 01# 02. 03# 04. 05# 06. 07# 08.
 09# 10. 11# 12. 13# 14. 15# 16.
              ^ playhead
@@ -525,11 +521,11 @@ ENTER YES      EXIT NO
 
 ```
 PERFORM
- PART   SOUND OSC1 OSC2 ENV MOD SAMPLE
- SEQ    STEPS DETAIL SETUP
- PATTERN BANKS SONG PROJECT
- SAMPLE LIST WAVE IMPORT
- SYSTEM GLOBAL MIDI USB CARD INFO PROJECT
+SEQUENCE  GRID  DETAIL
+SOUND     SOUND OSC1 OSC2 ENV MOD SAMPLE
+LIBRARY   PATTERNS  SONGS  SAMPLES  PROJECT
+SCENE     overlay on the workspace underneath
+SYSTEM    overlay: GLOBAL MIDI USB CARD INFO PROJECT
 ```
 
 ### 3.12 Boot
@@ -1066,7 +1062,7 @@ The step grid is in section 3.5.
 
 | Field | Meaning |
 | --- | --- |
-| `SEQ 1-16` | The visible page, steps 1 to 16 |
+| `SEQUENCE 1-16` | The visible page, steps 1 to 16 |
 | `STEP 05` | The focused step |
 | `NOTE C5` | Note for the focused step |
 | `VEL 100` | Velocity |
@@ -1084,7 +1080,7 @@ is active and a fill. The focused step blinks. `M2`.
 | --- | --- |
 | Pads | Toggle a step on or off |
 | `SHIFT` + pad | Select the part instead of toggling a step |
-| `BAR_1` to `BAR_4` | Steps 1 to 64 |
+| `BAR_0` to `BAR_3` | Steps 1 to 64 |
 | `SHIFT` + bar | Steps 65 to 128 |
 | `LEFT` / `RIGHT` | Move the focused step one step |
 | `SHIFT` + `LEFT` / `RIGHT` | Move the focused step one bar |
@@ -1173,7 +1169,7 @@ no focus mark and no `LOCK EDIT` text. `M2`.
 mark fill steps and the blue LED shows the flag. Fill steps sound while
 `SHIFT` is held and a pad is pressed in `PERFORM`; release it to return to
 the pattern. In `PERFORM` the same button arms the performance controls. One
-button, one meaning per layer. `M2`.
+button, one meaning per workspace. `M2`.
 
 Negative micro timing is stored but the playhead clamps it to zero today,
 so notes can only be late. `M19`.
@@ -1377,7 +1373,7 @@ over one beat, so a mute is a performance move, not a click.
 
 ### 12.1 Mute and solo
 
-Press `PART_MUTE`. The `SCENE` overlay opens and the button lights.
+Press `PART_MUTE`. The overlay opens.
 
 The scene screen uses the home grid in section 3.3; the pad LEDs show the mutes.
 
@@ -1393,7 +1389,7 @@ The scene screen uses the home grid in section 3.3; the pad LEDs show the mutes.
 | `SHIFT` + `ENTER` | Paste the scene |
 | `PART_ERASE` | Clear the scene |
 | `SHIFT` + `PART_ERASE` | Rename the scene |
-| `EXIT` | Back to performance |
+| `EXIT` | Back to the workspace underneath |
 
 A muted part is dark. A soloed part is blue. The scene name is on row 1.
 
@@ -1537,7 +1533,7 @@ Hold `SHIFT` and press `MASTER_FX`. The first page is `GLOBAL`; `LEFT` and
 
 `KNOB_1` to `KNOB_11` edit the visible rows. `ENTER` opens a row or starts
 an action. `SHIFT` + `ENTER` resets the focused row. `WRITE` saves the
-system settings. `EXIT` returns to performance. `R12`, `M15`.
+system settings. `EXIT` returns to `PERFORM`. `R12`, `M15`.
 
 ### 14.2 MIDI
 
@@ -1821,9 +1817,6 @@ The collect command is target work. `M22`, `R8`, `R9`.
 
 ## 17. Input reference
 
-The headings use the workspace names from [`docs/UI.md`](docs/UI.md). The
-button names are the names printed on the panel.
-
 ### 17.1 PERFORM
 
 | Control | Action |
@@ -1838,25 +1831,25 @@ button names are the names printed on the panel.
 | `LPF` / `HPF` / `BPF` | Filter model |
 | `IFX_ON` | Insert bypass |
 | `PART_MUTE` | `SCENE` overlay |
-| `ENTER` | Part editor |
+| `ENTER` | `SOUND` workspace |
 | `MFX_HOLD` | Copy part |
 | `SHIFT` + `MFX_HOLD` | Paste part |
 | `SHIFT` + knob | Control all: edit the same parameter on 16 parts |
-| `SHIFT` + `MASTER_FX` | System and utility |
-| `SHIFT` + `PATTERN_SET` | Song list |
+| `SHIFT` + `MASTER_FX` | `SYSTEM` overlay |
+| `SHIFT` + `PATTERN_SET` | `LIBRARY` songs |
 | `PART_ERASE` | Clear part, then confirm |
 | `SHIFT` + `PART_ERASE` | Initialise part, then confirm |
 | `SHIFT` + `PART_PREV` | Rename part |
-| `KEYBOARD` | `SOUND` with the pads as keys |
-| `SEQUENCER` | Sequencer |
-| `PATTERN_SET` | Pattern browser |
+| `KEYBOARD` | Keyboard pad mode |
+| `SEQUENCER` | `SEQUENCE` workspace |
+| `PATTERN_SET` | `LIBRARY` patterns |
 | `MASTER_FX` | Master FX screen |
 | `MFX_SEND` | Cycle master FX |
 | `MFX_HOLD` | Master FX knobs |
 | `TOUCH_SCALE` | Performance controls |
 | Touch strip | Mod depth and speed `M17` |
 
-### 17.2 SOUND (part edit)
+### 17.2 SOUND
 
 | Control | Action |
 | --- | --- |
@@ -1869,11 +1862,11 @@ button names are the names printed on the panel.
 | `MFX_HOLD` | Copy part |
 | `SHIFT` + `MFX_HOLD` | Paste part |
 | `SHIFT` + knob | Control all: edit the same parameter on 16 parts |
-| `SHIFT` + `MASTER_FX` | System and utility |
-| `SHIFT` + `PATTERN_SET` | Song list |
+| `SHIFT` + `MASTER_FX` | `SYSTEM` overlay |
+| `SHIFT` + `PATTERN_SET` | `LIBRARY` songs |
 | `PART_ERASE` | Reset the touched parameter |
 | `SHIFT` + `PART_ERASE` | Initialise part |
-| `EXIT` | Back to performance |
+| `EXIT` | Back to `PERFORM` |
 
 ### 17.3 SEQUENCE
 
@@ -1881,7 +1874,7 @@ button names are the names printed on the panel.
 | --- | --- |
 | Pads | Toggle step or focus it |
 | `SHIFT` + pad | Select part |
-| `BAR_1` to `BAR_4` | Pages 1 to 4 |
+| `BAR_0` to `BAR_3` | Pages 1 to 4 |
 | `SHIFT` + bar | Pages 5 to 8 |
 | `LEFT` / `RIGHT` | Focus -1 or +1 step |
 | `SHIFT` + `LEFT` / `RIGHT` | Focus -16 or +16 steps |
@@ -1898,7 +1891,7 @@ button names are the names printed on the panel.
 | `TAP` | Tempo |
 | `STEP_JUMP` | Next bar |
 
-### 17.4 LIBRARY (patterns and songs)
+### 17.4 LIBRARY: patterns and songs
 
 | Control | Action |
 | --- | --- |
@@ -1916,10 +1909,10 @@ button names are the names printed on the panel.
 | `SHIFT` + `MFX_HOLD` | Paste the pattern |
 | `SHIFT` + `STOP` | New pattern, then confirm |
 | Hold `PATTERN_SET` + pads | Build a temporary chain |
-| `SHIFT` + `PATTERN_SET` | Song list |
+| `SHIFT` + `PATTERN_SET` | `LIBRARY` songs |
 | `EXIT` | Back |
 
-### 17.5 LIBRARY (samples)
+### 17.5 LIBRARY: samples
 
 | Control | Action |
 | --- | --- |
@@ -1942,7 +1935,7 @@ button names are the names printed on the panel.
 | --- | --- |
 | Pads | Mute |
 | `SHIFT` + pad | Solo |
-| `BAR_1` to `BAR_4` | Scenes 1 to 4 |
+| `BAR_0` to `BAR_3` | Scenes 1 to 4 |
 | `SHIFT` + bar | Scenes 5 to 8 |
 | `PART_PREV` / `PART_NEXT` | Select part for trim |
 | `LEVEL` | Trim |
@@ -1952,7 +1945,7 @@ button names are the names printed on the panel.
 | `SHIFT` + `PART_ERASE` | Rename |
 | `EXIT` | Back |
 
-### 17.7 SYSTEM overlay and dialogs
+### 17.7 SYSTEM overlay and DIALOG
 
 | Control | Action |
 | --- | --- |
@@ -1970,28 +1963,29 @@ button names are the names printed on the panel.
 
 ### 18.1 What exists today
 
-The status words are defined in [`docs/README.md`](docs/README.md). This
-table is a summary for players; [`docs/STATUS.md`](docs/STATUS.md) is the
-evidence ledger and wins if the two disagree.
-
 | Area | Status |
 | --- | --- |
-| DSP engine, 16 parts, 32 voice slots; about 14 in budget | `BUILT-HOST` |
+| DSP engine, 16 parts, 32 slots; about 14 in budget | `BUILT-HOST` |
 | Pattern format, CRC, atomic save | `BUILT-HOST` |
 | Sequencer timing, playhead | `BUILT-HOST` |
 | Scene model, copy, name | `BUILT-HOST` |
-| Sample import from WAV | `WIRED`, one hidden path |
-| Panel workspace state machine | `BUILT-HOST` |
-| Display | `WIRED`; shell and nine screen kinds, live data wiring partial |
-| Part editor | `WIRED`, no visible parameter pages |
-| Note entry and record | `BUILT-HOST`; the panel is not verified |
+| Sample arena, bank and WAV import model | `BUILT-HOST` |
+| Sample import route, one hidden path | `WIRED` |
+| Panel state machine | `BUILT-HOST` |
+| Display shell and nine screen kinds | `BUILT-HOST` |
+| Display live data wiring | `WIRED` |
+| Part editor | `WIRED` |
+| Note entry and record | `BUILT-HOST` |
 | Sample manager | `SPEC` |
 | MIDI and USB | `SPEC` |
 | System menu | `SPEC` |
 | Songs and projects | `SPEC` |
 | Parameter registry and MIDI map | `SPEC` |
-| Graphics UI toolkit | `WIRED`; shell and primitives, data wiring incomplete |
-| Hardware boot | `BLOCKED`; never run |
+| Graphics UI toolkit | `WIRED` |
+| Hardware boot | `BLOCKED` |
+
+The status words are defined in [`docs/README.md`](docs/README.md). The
+evidence for each row is in [`docs/STATUS.md`](docs/STATUS.md).
 
 ### 18.2 The historical gap register
 

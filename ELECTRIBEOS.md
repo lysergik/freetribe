@@ -210,8 +210,23 @@ naming:
   wrapping after 49 days does not fire it. The guard is plain C, so the
   overrun, the limit boundary, two requests with one answer and the wrap are
   host checks.
+* **The boot has a deadline and a named fault.** `dev_dsp_boot` counts the
+  loader attempts (three), gives the DSP 500 ms after each load to send
+  `SYSTEM_READY`, and returns a retry while an attempt remains or a sticky
+  fault with its reason (`loader failed`, `no ready`). On a fault `svc_dsp`
+  logs the reason and calls the fatal screen, so a DSP that never started is
+  not reported as ready. A reset clears the ready flag and the stale receive
+  ring. The policy is plain C, so the loader failure, the retry, the timeout,
+  the limit boundary and the 49-day counter wrap are host checks.
+* **The ready message carries the protocol version.** `DSP_PROTOCOL_VERSION`
+  in `common/dsp_protocol_version.h` is the one number both images read; the
+  DSP puts it in `SYSTEM_READY` as two little-endian bytes, and so does its
+  answer to `SYSTEM_CHECK_READY`. The CPU compares it against its own build
+  and refuses a different number, or a message with no version, as a `version
+  mismatch` fault. The fault is final: the two images disagree, so reloading
+  the same bytes cannot help.
 
-Both fixes are parsed by `kernel_syntax` and have never run on hardware; the
+These paths are parsed by `kernel_syntax` and have never run on hardware; the
 register sequence in `per_emifa.c` is unchanged.
 
 ### Pattern format
@@ -224,7 +239,10 @@ published state. It is placed 2 MiB into the DDR window, clear of the DSP
 boot image and below the sample arena at 16 MiB.
 
 Files use a tagged section format (`EOSP`, CRC32, streamed both ways) so a
-newer writer can add sections without breaking older readers.
+newer writer can add sections without breaking older readers. After the CRC
+passes, every stored part, step, master, scene and chain field is checked
+against the range the engine uses. A well-formed file with an out-of-range
+field returns a distinct error, and the live pattern stays.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of
@@ -259,8 +277,9 @@ make -C test syntax    # -Werror -fsyntax-only on the target-only sources
 
 The host suite covers the clock, tempo changes, tap tempo, 128 step wrap,
 polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
-mute/fill, double buffer handoff, publishing, file round trip and CRC
-rejection, scene crossfades, knob page coverage of all 60 part parameters,
+mute/fill, double buffer handoff, publishing, file round trip, CRC
+rejection and field validation, scene crossfades, knob page coverage of all
+60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
 event queue's drop count and pump limit, the app panel and sample files
 linked into the suite so the NULL-storage save, load and sample routes show
@@ -268,7 +287,7 @@ their mount dialogs, and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
-Another 188 checks build the real DSP engine for the host, map the shared
+Another 211 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
@@ -343,9 +362,22 @@ switched to noise the merged load is 1,787,627 (1,787,565..1,787,743),
 Those rows come from `BENCH_OSC`, which the benchmark records. The
 common/special oscillator split, ported from the freebuff experiment, then
 took the host CPU time at 32 voices from a 148,845 ns/block median to
-139,372 ns/block over seven runs each, about 6.4% lower. That is host timing,
-not an instruction count; `icount` did not produce a usable count on this
-host, so the instruction figures above remain pre-split.
+139,372 ns/block over seven runs each, about 6.4% lower. That is host timing.
+
+The same-tree instruction comparison was measured on this host, three runs
+each, with `BENCH_MARK=1 BENCH_VOICES=N ./test/icount ./test/bench_pcs`: the
+pre-M6 commit `3f21556` is 1,738,894 (1,738,890..1,738,930) at 32 voices and
+the recovered tree is 1,722,524 (1,722,506..1,722,641), 16,370 lower. At 14
+voices the recovered tree is 947,953 (947,861..948,015). The default mix, two
+common slots and a special third, takes its own path; the other seven
+combinations take one switch. Against the pre-change tree `6511bb3`, the
+all-analog mask (`BENCH_OSC3=analog`) is 1,622,059 (1,622,052..1,622,169)
+against 1,630,361 (1,630,287..1,630,438), 8,302 lower, and the special-heavy
+mask (`BENCH_OSC=noise BENCH_OSC2=fm BENCH_OSC3=karplus`) is 1,941,474
+(1,941,445..1,941,580) against 1,998,851 (1,998,715..1,998,933), 57,377
+lower. The figures above and the 1,763,457 row are from earlier sessions on
+other trees and are kept as history; they cannot be compared with a count
+from this host.
 
 Caching the parameters took nearly a third of the work with it: `_param` was
 646,560 instructions of the 32 voice block, a fifth of it, spent looking up
@@ -719,7 +751,7 @@ Verified on host:
   knob turn updates the same lock, PART_ERASE clears it, ENTER copies the
   step's locks and SHIFT + ENTER pastes them, and `PERFORM` is left
   alone
-* patch file format, CRC, truncation and bad magic rejection
+* patch file format, CRC, truncation, bad magic and out-of-range fields
 * scene mute/solo with crossfade gains
 
 The DSP engine builds and renders on the host (`make -C test dsp`), so its

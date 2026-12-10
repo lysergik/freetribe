@@ -75,7 +75,6 @@
 #define EOS_BTN_AMP_EG 0x20
 #define EOS_BTN_IFX_ON 0x21
 
-#define EOS_PAD_COUNT 16
 #define EOS_BAR_COUNT 4
 #define EOS_PAGE_COUNT 8
 #define EOS_UI_NO_LED 0xff

@@ -46,6 +46,11 @@
 
 #define EOS_PROB_ALWAYS 127
 
+/* Stored indices. The manual names 16 scales and a root note; the tables
+ * that consume them are not wired yet, but the file range is fixed. */
+#define EOS_SCALE_COUNT 16
+#define EOS_ROOT_COUNT 12
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {

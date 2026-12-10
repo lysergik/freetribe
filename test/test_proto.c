@@ -451,6 +451,313 @@ static void test_patch_rejects(void) {
 }
 
 
+/* Write a pattern, then read it back: the return value is the parser's. */
+static int _patch_read_result(const t_eos_pattern *source) {
+
+    static t_eos_pattern restored;
+    static uint8_t file[100000];
+    t_memory_file memory;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.data = file;
+    memory.capacity = sizeof(file);
+
+    if (eos_patch_write(source, memory_write, &memory) != 0) {
+        return -1000;
+    }
+
+    memory.read_pos = 0;
+
+    return eos_patch_read(&restored, memory_read, &memory);
+}
+
+static void test_patch_validate(void) {
+
+    static t_eos_pattern pattern;
+
+    eos_patch_defaults(&pattern);
+    CHECK(eos_patch_validate(&pattern));
+    CHECK(!eos_patch_validate(NULL));
+
+    /* Every boundary is accepted, including the rest note and a 255 gate. */
+    pattern.part[0].midi_ch = 15;
+    pattern.part[0].pad = EOS_PAD_COUNT - 1;
+    pattern.part[0].scale = EOS_SCALE_COUNT - 1;
+    pattern.part[0].root = EOS_ROOT_COUNT - 1;
+    pattern.pattern[0].length = EOS_MAX_STEPS;
+    pattern.pattern[0].play_mode = EOS_PLAY_MODE_COUNT - 1;
+    pattern.pattern[0].shuffle = 127;
+    pattern.pattern[0].root_note = EOS_ROOT_COUNT - 1;
+    pattern.pattern[0].scale = EOS_SCALE_COUNT - 1;
+    pattern.pattern[0].steps[0].note = EOS_DSP_NO_NOTE;
+    pattern.pattern[0].steps[0].vel = 127;
+    pattern.pattern[0].steps[0].gate = 255;
+    pattern.pattern[0].steps[0].prob = 127;
+    pattern.pattern[0].steps[0].micro = -24;
+    pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX;
+    pattern.swing = 100;
+    pattern.root = EOS_ROOT_COUNT - 1;
+    pattern.scale = EOS_SCALE_COUNT - 1;
+    pattern.master[EOS_M_FX_TYPE] = EOS_FX_COUNT - 1;
+    pattern.master[EOS_M_FX_MIX] = EOS_PARAM_MAX;
+    pattern.chain_length = 1;
+    pattern.chain[0].pattern = EOS_PATTERN_SLOTS - 1;
+    pattern.chain[0].bars = 255;
+    pattern.chain_active = 1;
+    CHECK(eos_patch_validate(&pattern));
+    CHECK(_patch_read_result(&pattern) == 0);
+
+    /* A field outside the range is refused by the read, not clamped. */
+    eos_patch_defaults(&pattern);
+    pattern.part[0].midi_ch = 16;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].pad = EOS_PAD_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].root = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].shuffle = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].root_note = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].note = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].vel = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].vel = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].gate = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].flags = 0x20;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].prob = 128;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].micro = 25;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].micro = -25;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].ratchet = 0;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].ratchet = EOS_RATCHET_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.swing = 101;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.root = EOS_ROOT_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.scale = EOS_SCALE_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_FX_TYPE] = EOS_FX_COUNT;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_FX_MIX] = EOS_PARAM_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.master[EOS_M_TEMPO_SYNC] = EOS_PARAM_MAX + 1;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_active = 2;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_length = 1;
+    pattern.chain[0].pattern = EOS_PATTERN_SLOTS;
+    CHECK(_patch_read_result(&pattern) == EOS_PATCH_E_INVALID);
+
+    /* The parser normalises some fields; the validator still rejects a raw
+     * struct that carries them out of range. */
+    eos_patch_defaults(&pattern);
+    pattern.part[0].p[EOS_P_CUTOFF] = EOS_PARAM_MAX + 1;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].engine = EOS_ENGINE_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].length = 0;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].play_mode = EOS_PLAY_MODE_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.pattern[0].steps[0].lock_count = EOS_STEP_LOCK_COUNT + 1;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.part[0].mod.slot[0].source = EOS_SRC_COUNT;
+    CHECK(!eos_patch_validate(&pattern));
+
+    eos_patch_defaults(&pattern);
+    pattern.chain_length = EOS_CHAIN_MAX + 1;
+    CHECK(!eos_patch_validate(&pattern));
+}
+
+
+static void test_dsp_boot(void) {
+
+    t_dsp_boot boot;
+
+    /* Nothing loaded yet: no attempt, no deadline, no fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.fault == DSP_FAULT_NONE, "a fresh boot has no fault",
+          __LINE__);
+    check(boot.attempts == 0, "a fresh boot has no attempt", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_WAIT,
+          "a boot that has not loaded just waits", __LINE__);
+
+    /* Success: ready ends the deadline, and no later poll faults it. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(dev_dsp_boot_attempt(&boot, true, 1000) == DSP_BOOT_WAIT,
+          "a loaded image starts the deadline", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 1500) == DSP_BOOT_WAIT,
+          "ready at the limit is in time", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_READY, "a ready message ends the wait", __LINE__);
+    check(dev_dsp_boot_poll(&boot, 99999) == DSP_BOOT_WAIT,
+          "a ready DSP never times out", __LINE__);
+    check(boot.attempts == 1, "a good boot takes one attempt", __LINE__);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION,
+          "an accepted DSP records its version", __LINE__);
+
+    /* The DSP must agree on the message protocol. A wrong number is a final
+     * fault: the two images disagree and a reload cannot fix that. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    check(boot.expected_version == DSP_PROTOCOL_VERSION,
+          "a fresh boot expects this build's protocol", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION + 1) ==
+          DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+    check(boot.seen_version == DSP_PROTOCOL_VERSION + 1,
+          "a refused DSP records the version it sent", __LINE__);
+    CHECK(dev_dsp_boot_poll(&boot, 1) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 100) == DSP_BOOT_FAULT,
+          "a version fault is not retried", __LINE__);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late good version does not clear it", __LINE__);
+
+    /* Version 0 is a DSP that sends no version at all: an old build. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, 0xffffu) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_VERSION);
+
+    /* A silent DSP: two retries, then a named fault. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 500) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 501) == DSP_BOOT_RETRY);
+    CHECK(boot.attempts == 1);
+    check(dev_dsp_boot_poll(&boot, 600) == DSP_BOOT_WAIT,
+          "a retry is reported once", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 600) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1101) == DSP_BOOT_RETRY);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 1200) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 1701) == DSP_BOOT_FAULT);
+    CHECK(boot.attempts == 3);
+    CHECK(boot.fault == DSP_FAULT_READY);
+    CHECK(dev_dsp_boot_poll(&boot, 2000) == DSP_BOOT_FAULT);
+    check(dev_dsp_boot_attempt(&boot, true, 3000) == DSP_BOOT_FAULT,
+          "a fault is not cleared by another load", __LINE__);
+    CHECK(boot.attempts == 3);
+    check(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) ==
+          DSP_BOOT_FAULT, "a late ready does not clear a fault", __LINE__);
+
+    /* A loader that refuses the image faults at once, without a retry. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, false, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_LOADER);
+    CHECK(boot.attempts == 1);
+    CHECK(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_FAULT);
+
+    /* Zero attempts means one, so a missing value cannot loop for ever. */
+    dev_dsp_boot_init(&boot, 0, 10);
+    CHECK(boot.max_attempts == 1);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 11) == DSP_BOOT_FAULT);
+
+    /* The millisecond counter wraps after 49 days; the deadline must not
+     * fire early because of it. */
+    dev_dsp_boot_init(&boot, 2, 32);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0xfffffff0u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000010u) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 0x00000011u) == DSP_BOOT_RETRY);
+
+    /* A null state is not a crash. */
+    dev_dsp_boot_init(NULL, 3, 500);
+    CHECK(dev_dsp_boot_attempt(NULL, true, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_poll(NULL, 0) == DSP_BOOT_FAULT);
+    CHECK(dev_dsp_boot_version(NULL, DSP_PROTOCOL_VERSION) == DSP_BOOT_FAULT);
+
+    /* The fault names are distinct, for the log and the fatal screen. */
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_NONE),
+                 dev_dsp_fault_name(DSP_FAULT_LOADER)) != 0,
+          "no fault and a loader fault have different names", __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_LOADER),
+                 dev_dsp_fault_name(DSP_FAULT_READY)) != 0,
+          "a loader fault and a ready fault have different names",
+          __LINE__);
+    check(strcmp(dev_dsp_fault_name(DSP_FAULT_READY),
+                 dev_dsp_fault_name(DSP_FAULT_VERSION)) != 0,
+          "a ready fault and a version fault have different names",
+          __LINE__);
+    CHECK(dev_dsp_fault_name((t_dsp_fault)99) != NULL);
+}
+
+
 static int memory_write(void *ctx, const uint8_t *data, uint32_t length) {
 
     t_memory_file *memory = (t_memory_file *)ctx;
@@ -487,8 +794,10 @@ void run_proto(void) {
     test_publish();
     test_patch_roundtrip();
     test_patch_rejects();
+    test_patch_validate();
     test_live();
     test_dsp_guard();
+    test_dsp_boot();
 }
 
 

@@ -62,6 +62,7 @@
 #include "eos_shared.h"
 #include "eos_storage.h"
 
+#include "dev_dsp_boot.h"
 #include "dev_dsp_guard.h"
 
 #define FRAMES_PER_STEP_120 6000u

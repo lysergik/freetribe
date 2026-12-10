@@ -25,14 +25,94 @@ This board holds the work that is ready or in progress. The order comes from
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes |
 | S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
+| S4 | `done` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range part, step, scene, master or chain field is refused with a distinct error; the live pattern stays; boundary values still load; the host suite passes |
+| P1.1 | `blocked` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named |
+| P1.2 | `blocked` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault |
 | D0.2 | `review` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/9df49b21f659f114e7c5ef56` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
-| P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
-| P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
 | P2.1 | `ready` | Implement the UI frame contract | UI | — | `eos_gfx`, `eos_screen`, screen tests | Every workspace has a reference bitmap and the five-row contract |
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
+
+## P1.1 evidence
+
+- The log now names what it did: `kernel tasks starting`, `task <name>
+  started`, `kernel service tasks running`, `startup task running`, `user
+  task running`, `panel task running`, `dsp task running`, and `user init ok`
+  or `user init failed`.
+- A failure names its cause: `kernel start failed: user event queue`,
+  `kernel start failed: filesystem lock`, `kernel start failed: task <name>`,
+  `startup task create failed` and `user task create failed`. A failed
+  service start calls `fatal_error_impl` after the log line, so the panel
+  gets a trap with the file and line.
+- Check: `make -C test clean test` and `make -C test kernel_syntax` pass.
+- Not verified: no serial log exists. No board has run this code, so the
+  order of the lines and the timing between them are unknown. Task P1.1 is
+  `blocked` on a board, not done.
+
+## P1.2 evidence
+
+- `dev_dsp_boot` holds the boot policy with no kernel calls: three loader
+  attempts, a 500 ms ready deadline per attempt, `DSP_BOOT_RETRY` while an
+  attempt remains, and a sticky `DSP_BOOT_FAULT` with the reason `loader
+  failed` or `no ready`.
+- `svc_dsp` uses it. A refused image faults at once, a silent DSP retries
+  twice and then faults, and a fault logs its reason and calls
+  `fatal_error_impl("DSP boot failed: <reason>")`, which draws the fatal
+  screen. `svc_dsp_fault()` lets any task read the state, and
+  `svc_dsp_wait_ready()` returns instead of waiting for ever. Each reset
+  clears `g_dsp_ready` and drops the stale receive ring.
+- The ready message carries `DSP_PROTOCOL_VERSION`, the one number in
+  `common/dsp_protocol_version.h` that both images read. The DSP sends it as
+  two little-endian bytes, from both its boot path and its answer to
+  `SYSTEM_CHECK_READY`. The CPU compares it with its own build; a different
+  number, or a message with no version, is a `version mismatch` fault at
+  once, with no retry, and the fatal screen shows both numbers.
+- Merge: the oscillator branch carried a second boot policy,
+  `svc_dsp_boot`. It was not merged; `dev_dsp_boot` is the only one, so the
+  ready window has one implementation and one set of tests.
+- Check: `make -C test clean test` (1628 logic and 64 queue checks),
+  `make -C test kernel_syntax`, `make -C test syntax` and `make -C test
+  sanitize` pass. The boot policy cases cover success, the limit boundary,
+  two retries, the timeout, a loader failure, a sticky fault, a late ready,
+  zero attempts, the millisecond wrap, a version match, a version mismatch,
+  version 0 (an old build), the maximum number and a null state.
+- Not verified: the DSP half of the change is in `dsp/src/kernel/service/
+  svc_cpu.c`, which no host check parses; the Blackfin toolchain is not on
+  this machine. No board has drawn the fatal screen either, so the visible
+  fault is `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in
+  reset, boot, and confirm the screen shows `DSP boot failed: no ready`.
+  Then boot a DSP image built against another protocol version and confirm
+  `DSP boot failed: protocol 2, need 1`.
+
+## D0.2 evidence
+
+State: the reconcile below is merged. The remaining sweep of
+`ELECTRIBEOS.md` and the `M13` scene-count wording are in review on
+`freebuff/9df49b21f659f114e7c5ef56`, which is why the row is `review`.
+
+- Workspace names now match [`docs/UI.md`](UI.md) in both control documents:
+  `PERFORM`, `SEQUENCE`, `SOUND`, `LIBRARY`, with `SCENE` and `SYSTEM` as
+  overlays. `KEYBOARD` is a pad mode inside `PERFORM`.
+- `usermanual.md` section 2.6 was a layer table with nine entries; it is now
+  the four workspaces plus two overlays, and section 3.11 and chapter 17 use
+  the same names.
+- `usermanual.md` chapter tags map to the status words: `BUILT` is
+  `BUILT-HOST`, `TARGET` is `SPEC`, `WIRED` is `WIRED`. Section 18.1 and the
+  `M1` to `M3` rows use the status words directly and link to
+  [`STATUS.md`](STATUS.md).
+- Scene count is 8 in every live document; the 8 versus 16 question is closed
+  in `docs/UI.md`.
+- Voice wording is unchanged: 32 slots, about 14 in the budget, never a
+  32-voice shipping claim. `README.md`, `TODO.md`, `usermanual.md`,
+  `PRODUCT.md` and `STATUS.md` agree.
+- Check: `grep -rn` for `PERFORMANCE`, `PART layer`, `SEQ layer`,
+  `PATTERN layer`, `SAMPLE layer` and `SYSTEM layer` over the root documents
+  returns only the audit and decision files, which are historical and not
+  edited.
+- Not verified: nothing here is a code or hardware claim. The code still uses
+  its own `EOS_LAYER_*` enum names.
 
 ## S1 evidence
 
@@ -75,33 +155,20 @@ This board holds the work that is ready or in progress. The order comes from
   storage pointer is NULL and the mount status is controlled by the test.
 - Not target-verified: the same routes have not run on a panel or a card.
 
-## D0.2 evidence
+## S4 evidence
 
-State: `review`. The branch is pushed; the row moves to `done` when it is
-merged into `electribeos`.
-
-- Docs only. No source file changed and no test count moved.
-- `usermanual.md` section 2.6 is now the four workspaces and two overlays from
-  `docs/UI.md`; chapter 17 headings use the same names; the chapter tags map
-  to the status words; section 18.1 and the `M1` to `M3` rows use the status
-  words; the bar buttons are `BAR_1` to `BAR_4` everywhere.
-- `ELECTRIBEOS-CONTROLS.md`: the layer section is now workspaces and
-  overlays, with the workspace table; `PART` is `SOUND`, `SEQUENCER` is
-  `SEQUENCE`, `PATTERN_SET` is `LIBRARY` patterns, `PART_MUTE` is the `SCENE`
-  overlay; bar names are the panel labels, with the firmware indices noted
-  once.
-- `TODO.md` states the fixed counts and names and marks older names as
-  history. `docs/UI.md` closes the 8-versus-16 scene question at 8.
-- `ELECTRIBEOS.md`: workspace names in the layout row, the state machine and
-  the panel paragraphs; `PATTERN` is the `LIBRARY` patterns view; `CHORD` and
-  `STEP_JUMP` are functions, not workspaces. `M13` in the manual says scene
-  count 8.
-- Scene count: 8, from `EOS_SCENE_COUNT` in `eos_proto.h`. Voice budget: 32
-  slots, about 14 in budget, already consistent.
-- Checked: a link script over the six changed documents found 0 broken
-  relative links; searches for `PERFORMANCE`, `BAR_0`, `98%` and 16 scenes
-  found no remaining contradiction.
-- Not verified: no hardware. The printed bar labels are assumed to be 1 to 4.
+- Claim commit `546d005`; implementation and tests are in `5a6a925`; this
+  evidence and the status updates are in the follow-up commit.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1573 logic,
+  61 queue and 188 render checks, all pass.
+- `eos_patch_read` validates after the CRC: part channel/pad/scale/root,
+  step note/velocity/gate/flags/probability/micro/ratchet/locks, master
+  values, scene mute/solo bits and chain slots. A bad field returns
+  `EOS_PATCH_E_INVALID`; a card load maps it to `EOS_STORAGE_E_FORMAT`.
+- `test_proto` adds 36 boundary, rejection and direct-validator checks;
+  `test_storage` adds a CRC-valid file with a bad MIDI channel, checks the
+  bad-file result and that the live pattern is unchanged (4 checks).
+- Not target-verified: no card load or power cycle has run.
 
 ## Claim template
 
