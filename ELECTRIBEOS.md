@@ -725,13 +725,14 @@ The DSP engine builds and renders on the host (`make -C test dsp`), so its
 samples are real even though the Blackfin build is not. What is still
 unverified for it: building with `bfin-elf-gcc`, the struct layouts that
 compiler picks, timing under the kernel and the codec's own path.
-The panel app is only syntax checked (`make -C test syntax`, also run by
-CI), which catches type and warning mistakes but proves nothing about
-linking or behaviour:
+The panel and sample files now link into the host suite, and the
+NULL-storage save, load and sample routes run there. The rest of the panel
+app is syntax checked (`make -C test syntax`, also run by CI), which catches
+type and warning mistakes but proves nothing about linking or behaviour:
 
 * `cpu/src/apps/electribeos/electribeos.c` — boot sequence, run loop and publishing
-* `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display
-* `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena
+* `cpu/src/apps/electribeos/eos_app_panel.c` — panel callbacks, LEDs and display; the save and load routes are host-tested
+* `cpu/src/apps/electribeos/eos_app_sample.c` — WAV import into the arena; the no-card route is host-tested
 * `cpu/src/apps/electribeos/eos_panel_actions.c` — knob, storage and sample routes, host-tested
 
 The panel is wired to the layer state machine: pads, bars, SHIFT, layers,

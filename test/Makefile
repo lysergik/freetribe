@@ -14,7 +14,6 @@ CFLAGS ?= -std=c99 -O1 -g -Wall -Wextra -Werror \
           -I../cpu/src/kernel \
           -I../cpu/src/kernel/device \
           -I../cpu/src/kernel/service \
-          -I../cpu/src/kernel/system \
           -I../cpu/src/user \
           -I../cpu/lib \
           -I../common

@@ -45,6 +45,8 @@
 #define CHECK_DIALOG(screen, title, body)                                     \
     do {                                                                      \
         check((screen).dialog_open, "the route opens a dialog", __LINE__);    \
+        check((screen).dialog_depth == 1u, "the route opens one dialog",      \
+              __LINE__);                                                      \
         if ((screen).dialog_open) {                                           \
             check(strcmp((screen).dialog_title[(screen).dialog_depth - 1u],   \
                          (title)) == 0,                                       \
@@ -160,20 +162,21 @@ void run_app_routes(void) {
           "the app registers its button callback", __LINE__);
 
     if (g_button_callback == NULL) {
+        eos_display_init(NULL);
         return;
     }
 
-    /* WRITE with no card: the save route shows the mount reason. */
-    eos_screen_init(&g_screen);
-    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
-    g_button_callback(EOS_BTN_WRITE, true);
-    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
-
-    /* ENTER on a non-FAT card: the load route shows the mount reason. */
+    /* WRITE on a non-FAT card: the save route shows the mount reason. */
     eos_screen_init(&g_screen);
     g_mount_status = EOS_STORAGE_MOUNT_NOT_FAT;
-    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_WRITE, true);
     CHECK_DIALOG(g_screen, "CARD NOT FAT", "FORMAT ON A PC");
+
+    /* ENTER with no card: the load route shows the mount reason. */
+    eos_screen_init(&g_screen);
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_button_callback(EOS_BTN_ENTER, true);
+    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
 
     /* SHIFT + WRITE imports a sample through the same mount gate. */
     eos_screen_init(&g_screen);
@@ -185,9 +188,12 @@ void run_app_routes(void) {
     /* The direct sample import reaches the same route. */
     eos_screen_init(&g_screen);
     g_ui.shift = false;
-    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_mount_status = EOS_STORAGE_MOUNT_FAILED;
     eos_app_sample_import();
-    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
+    CHECK_DIALOG(g_screen, "CARD ERROR", "CHECK THE CARD");
+
+    /* Do not leave the display sink pointing at the test callback. */
+    eos_display_init(NULL);
 }
 
 /*----- End of file --------------------------------------------------*/
