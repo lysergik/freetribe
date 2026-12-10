@@ -193,6 +193,20 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_ENTER, true);
     CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
 
+    /* A dirty pattern asks before a load; EXIT keeps it. */
+    eos_screen_init(&g_screen);
+    eos_ui_init(&g_ui);
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_unsaved = 1;
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_button_callback(EOS_BTN_ENTER, true);
+    CHECK_DIALOG(g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
+    g_button_callback(EOS_BTN_ENTER, false);
+    g_button_callback(EOS_BTN_EXIT, true);
+    check(g_unsaved == 1, "EXIT keeps the dirty pattern", __LINE__);
+    check(!g_screen.dialog_open, "EXIT closes the load dialog", __LINE__);
+    g_button_callback(EOS_BTN_EXIT, false);
+
     /* SHIFT + WRITE imports a sample through the same mount gate. */
     eos_screen_init(&g_screen);
     g_ui.shift = true;

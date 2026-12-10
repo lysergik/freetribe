@@ -92,6 +92,9 @@
 #define EOS_PAGE_MOD 4
 #define EOS_PAGE_SAMPLER 5
 
+/* 256 storage slots, one bit each. */
+#define EOS_UI_BANK_MAP_BYTES 32
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef enum {
@@ -109,6 +112,8 @@ typedef struct {
     uint8_t scene;        ///< 0..EOS_SCENE_COUNT-1.
     uint8_t browse_page;  ///< 0..15, each page is 16 storage slots.
     uint8_t browse_slot;  ///< 0..15 inside the page.
+    uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Occupancy, one bit per slot.
+    bool bank_map_valid; ///< `bank_map` was read from the medium.
     uint8_t part_page;    ///< 0..EOS_PART_PAGES-1, knob target row.
     bool master_edit;     ///< The knobs edit the master effect.
     bool shift;

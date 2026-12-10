@@ -92,6 +92,7 @@ static void _draw_step_detail(t_eos_gfx *gfx, const t_eos_screen *screen,
 static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
                           const t_eos_pattern *pattern, const t_eos_ui *ui,
                           const t_eos_screen_status *status);
+
 static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
                        const t_eos_pattern *pattern,
                        const t_eos_screen_status *status);
@@ -1191,23 +1192,25 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
     char name[8];
     uint8_t pos = 0;
     uint8_t i;
+    uint8_t bank = ui->browse_page;
 
-    _part_name(pattern, ui->part, name, sizeof(name));
-    _append(line, &pos, "BANK A PAT ");
-    _append_num(line, &pos,
-                (uint16_t)((ui->browse_page * 16u) + screen->slot + 1u), 3);
-    _append(line, &pos, " ");
-    _append(line, &pos, name);
-    _append(line, &pos, " ");
-    _append_num(line, &pos, status->bpm, 3);
+    _short_name(pattern->name, name);
+
+    _append(line, &pos, "LIBRARY PATTERNS ");
+    line[pos] = (char)('A' + (bank % 16u));
+    pos++;
+    line[pos] = '\0';
     _header(gfx, line);
 
     for (i = 0; i < 16u; i++) {
 
         uint8_t col = (uint8_t)(i % 8u);
         uint8_t row = (uint8_t)(i / 8u);
+        uint16_t slot = (uint16_t)((uint16_t)bank * 16u + i);
         int16_t x = (int16_t)(col * 16);
         int16_t y = (int16_t)(12 + (row * 8));
+        bool occupied = status->bank_map_valid &&
+            (((status->bank_map[slot >> 3] >> (slot & 7u)) & 1u) != 0u);
         char mark[2];
 
         if (i == screen->slot) {
@@ -1216,7 +1219,7 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
             eos_gfx_box(gfx, x, y, 16, 8, true);
         }
 
-        mark[0] = (i == 0u) ? '*' : '.';
+        mark[0] = occupied ? '*' : '.';
         mark[1] = '\0';
 
         if (i == screen->slot) {
@@ -1231,18 +1234,20 @@ static void _draw_pattern(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, name);
     _append(line, &pos, " LEN ");
     _append_num(line, &pos, pattern->pattern[ui->part].length, 3);
-    _append(line, &pos, " SMP ");
-    _append_num(line, &pos, pattern->part[ui->part].p[EOS_P_SAMPLE_SLOT], 2);
+    _append(line, &pos, " TEMPO ");
+    _append_num(line, &pos, status->bpm, 3);
     eos_gfx_text(gfx, 1, 32, line, 1);
 
     pos = 0;
-    _append(line, &pos, "SAVED 09 DEC 26 TEMPO ");
-    _append_num(line, &pos, status->bpm, 3);
+    _append(line, &pos, status->dirty ? "DIRTY" : "SAVED");
+    _append(line, &pos, " SLOT ");
+    _append_num(line, &pos,
+                (uint16_t)((uint16_t)bank * 16u + screen->slot + 1u), 3);
     _append(line, &pos, " SW ");
     _append_num(line, &pos, pattern->swing, 2);
     eos_gfx_text(gfx, 1, 40, line, 1);
 
-    _footer(gfx, "ENTER LOAD WRITE SAVE SH SAVE");
+    _footer(gfx, "PAD SLOT  BAR BANK  LOAD");
 }
 
 static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,

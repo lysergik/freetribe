@@ -41,7 +41,7 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x17ef2207u,
+    0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x1016db48u,
     0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
     0x697c93ebu};
 
@@ -457,6 +457,43 @@ void run_screen(void) {
         }
     }
 
+    /* The pattern grid follows the occupancy, the selection and the dirty state. */
+    {
+        uint32_t clean;
+
+        g_screen.slot = 1;
+        g_ui.browse_page = 0;
+        g_ui.browse_slot = 1;
+        g_status.dirty = false;
+        _draw(EOS_SCREEN_PATTERN);
+        clean = _hash(&g_gfx);
+
+        g_status.dirty = true;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the dirty state changes the pattern detail", __LINE__);
+
+        g_status.dirty = false;
+        g_status.bank_map[0] = 0x20u; /* only slot 5 */
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the occupancy changes the pattern grid", __LINE__);
+
+        g_status.bank_map[0] = 0x25u;
+        g_status.bank_map_valid = false;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "an unknown bank has no occupancy marks", __LINE__);
+        g_status.bank_map_valid = true;
+
+        g_ui.browse_page = 1;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != clean,
+              "the bank letter changes with the page", __LINE__);
+        g_ui.browse_page = 0;
+        g_screen.slot = 0;
+    }
+
     /* The step detail selects one field and shows the step's lock count. */
     {
         uint32_t first;
@@ -625,6 +662,8 @@ static void _setup(void) {
     g_status.playing = true;
     g_status.recording = false;
     g_status.dirty = false;
+    g_status.bank_map[0] = 0x25u; /* slots 0, 2 and 5 */
+    g_status.bank_map_valid = true;
 }
 
 static void _draw(uint8_t kind) {

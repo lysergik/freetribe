@@ -67,6 +67,8 @@ static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
 static void _mark_unsaved(void);
+static void _scan_bank(void);
+static void _load_pattern(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -91,7 +93,10 @@ static t_eos_gfx g_gfx;
 static t_eos_gfx g_gfx_shown;
 static bool g_gfx_valid;
 static bool g_clear_pending;
+static bool g_load_pending;
 static uint8_t g_painted_layer = 0xffu;
+static uint8_t g_bank_map[EOS_UI_BANK_MAP_BYTES];
+static bool g_bank_map_valid;
 
 static void _mark_unsaved(void) {
 
@@ -99,11 +104,64 @@ static void _mark_unsaved(void) {
     g_unsaved = 1;
 }
 
+static void _scan_bank(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result;
+
+    memset(g_bank_map, 0, sizeof(g_bank_map));
+    g_bank_map_valid = false;
+
+    if (storage != 0) {
+        result = eos_storage_pattern_map(storage, 0, g_bank_map,
+                                         sizeof(g_bank_map));
+        if (result == EOS_STORAGE_OK) {
+            g_bank_map_valid = true;
+        } else {
+            memset(g_bank_map, 0, sizeof(g_bank_map));
+        }
+    }
+
+    memcpy(g_ui.bank_map, g_bank_map, sizeof(g_bank_map));
+    g_ui.bank_map_valid = g_bank_map_valid;
+}
+
+static void _load_pattern(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    uint8_t slot = eos_ui_slot_of(&g_ui);
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    if (!eos_storage_has_pattern(storage, 0, slot)) {
+        eos_screen_dialog(&g_screen, "NO FILE", "CHOOSE A SLOT");
+        return;
+    }
+
+    result = eos_storage_load_pattern(storage, 0, slot, &g_pattern);
+
+    if (result == 0) {
+        g_dirty = 1;
+        g_unsaved = 0;
+        eos_app_sample_import_pattern();
+    }
+
+    eos_panel_storage_message(&g_screen, result, false);
+}
+
 static void _paint_leds(void) {
 
     t_eos_ui_leds leds;
     uint8_t pad;
     uint8_t bar;
+
+    if ((g_ui.layer == EOS_LAYER_PATTERN) && (!g_ui.bank_map_valid)) {
+        _scan_bank();
+    }
 
     eos_ui_refresh_leds(&g_ui, &g_pattern, &leds);
 
@@ -175,7 +233,14 @@ static void _paint_display(void) {
     if (g_ui.layer != g_painted_layer) {
         g_painted_layer = g_ui.layer;
         eos_panel_follow_layer(&g_screen, g_ui.layer);
+
+        if (g_ui.layer == EOS_LAYER_PATTERN) {
+            _scan_bank();
+        }
     }
+
+    memcpy(status.bank_map, g_ui.bank_map, sizeof(status.bank_map));
+    status.bank_map_valid = g_ui.bank_map_valid;
 
     g_screen.slot = g_ui.browse_slot;
 
@@ -286,7 +351,12 @@ static void _button_callback(uint8_t index, bool state) {
                 eos_screen_toast(&g_screen, "SCENE CLEARED");
             }
 
+            if (yes && g_load_pending) {
+                _load_pattern();
+            }
+
             g_clear_pending = false;
+            g_load_pending = false;
         }
         return;
     }
@@ -363,6 +433,7 @@ static void _button_callback(uint8_t index, bool state) {
 
         if (result == 0) {
             g_unsaved = 0;
+            _scan_bank();
         }
 
         eos_panel_storage_message(&g_screen, result, true);
@@ -384,29 +455,17 @@ static void _button_callback(uint8_t index, bool state) {
 
     case EOS_BTN_ENTER: {
 
-        const t_eos_storage *storage = eos_storage_fatfs();
-        int result;
-
         if ((!state) || (g_ui.layer != EOS_LAYER_PATTERN)) {
             return;
         }
 
-        if (storage == 0) {
-            eos_panel_storage_mount_message(&g_screen,
-                                            eos_storage_fatfs_status());
+        if (g_unsaved) {
+            eos_screen_dialog(&g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
+            g_load_pending = true;
             return;
         }
 
-        result = eos_storage_load_pattern(storage, 0,
-                                          eos_ui_slot_of(&g_ui), &g_pattern);
-
-        if (result == 0) {
-            g_dirty = 1;
-            g_unsaved = 0;
-            eos_app_sample_import_pattern();
-        }
-
-        eos_panel_storage_message(&g_screen, result, false);
+        _load_pattern();
         return;
     }
 

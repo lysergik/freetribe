@@ -72,6 +72,8 @@ typedef struct {
     bool playing;
     bool recording;
     bool dirty; ///< The live pattern has unsaved edits.
+    uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Storage occupancy.
+    bool bank_map_valid; ///< `bank_map` was read from the medium.
 } t_eos_screen_status;
 
 typedef struct {
