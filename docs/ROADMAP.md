@@ -18,15 +18,17 @@ not satisfy the gate or change a target claim.
 
 ## Current position (2026-12-10)
 
-Host-side, P2.1 to P2.7 and P3.1 are done and merged into `electribeos`: the
-UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY, the scene overlay, the feedback
-audit and the sample manager. The test-use priorities are in
+Host-side, P2.1 to P2.8, P3.1, P3.2 and P3.5 are done and merged into
+`electribeos`: the UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY, the scene
+overlay, the feedback audit, the sample manager, the pattern lifecycle and the
+performance controls. The test-use priorities are in
 `docs/TASKS.md`; the owner's planning estimate is in `docs/PROGRESS.md`.
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
-is ready but needs a target. P3.2 (pattern lifecycle) is done on the host. The
-next host work is P3.3 (songs and chains), then P3.5 (performance controls).
+is ready but needs a target. P3.2 (pattern lifecycle) and P3.5 (performance
+controls) are done on the host. The next host work is P3.3 (songs and chains),
+then P3.6 (parameter registry and MIDI map).
 
 ## Phase 0 — Truth and control
 

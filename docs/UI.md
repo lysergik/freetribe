@@ -436,7 +436,8 @@ or a project delete never happens on a single press.
 - The screen rail always shows the current target of every knob.
 - The last three are fixed on PERFORM: shape, insert mix, master volume.
 - On SOUND, all 11 belong to the page.
-- `SHIFT` + knob is fine adjust: one unit per click instead of eight.
+- `SHIFT` + knob is control all: the same parameter on all 16 parts;
+  the overlay reads `CONTROL ALL` and the LIBRARY snapshot can undo the sweep.
 - A knob with no target does nothing and shows no overlay.
 
 ### Encoders

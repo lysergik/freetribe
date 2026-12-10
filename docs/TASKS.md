@@ -77,7 +77,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern | — | — |
 | P3.3 | `ready` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | — | — | `eos_song.*`, `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | — | Add the song model and a host playback test. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
-| P3.5 | `claimed` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `perf/p3.5-control-all` | `eos_panel_actions.c`, `eos_panel_actions.h`, `test/test_actions.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | Add the SHIFT + knob control-all route and tests. |
+| P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
 
 ## Backlog (Phase 4 and 5)
@@ -613,3 +613,21 @@ Next action:
 - Check: `make -C test clean test` passes on the merged tree; this change is
   documentation only, so the rendered and sanitizer suites are unchanged from
   the `1964`/`217`/`64` counts in `docs/STATUS.md`.
+
+## P3.5 evidence
+
+- The touch strip, chord latch, gate arp, fill edit, slide edit and the
+  scene fade were already host-tested in P2.3, P2.6 and S5. The missing
+  control was control all.
+- `SHIFT` + knob writes the parameter under the knob to all 16 parts, shows
+  `CONTROL ALL` in the overlay, marks the pattern dirty and sends the value.
+  The next publish carries every part; the LIBRARY snapshot (`SHIFT` +
+  `EXIT`) can undo the sweep.
+- `test_actions` drives the real `eos_panel_knob` route and checks the
+  parameter on every part and the overlay title.
+- The control contract now agrees: `docs/UI.md` and
+  `ELECTRIBEOS-CONTROLS.md` say `SHIFT` + knob is control all, matching the
+  manual's PERFORM and SOUND tables.
+- `make -C test clean test dsp`: 2041 logic and 217 render checks, all pass.
+- Host-only: no panel or touch strip has been read on target. The Phase 1
+  exit gate is still open.

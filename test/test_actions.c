@@ -66,6 +66,7 @@ void run_actions(void) {
     t_eos_pattern pattern;
     t_eos_panel_edit_result result;
     t_eos_step *step;
+    uint8_t part;
 
     eos_screen_init(&screen);
     eos_ui_init(&ui);
@@ -93,6 +94,24 @@ void run_actions(void) {
     check(screen.overlay_max == EOS_PARAM_MAX,
           "the overlay shows the range", __LINE__);
     check(screen.focus == 4u, "the part knob focuses its cell", __LINE__);
+
+    /* SHIFT + knob edits the same parameter on all sixteen parts. */
+    eos_ui_init(&ui);
+    eos_patch_defaults(&pattern);
+    ui.part_page = EOS_PAGE_OSC1;
+    ui.shift = true;
+    screen.kind = EOS_SCREEN_PARAM;
+    eos_panel_knob(&screen, &ui, &pattern, 4, 128, &result);
+    check(result.handled, "control all is handled", __LINE__);
+    check(result.dirty, "control all marks the pattern dirty", __LINE__);
+    for (part = 0u; part < EOS_PART_COUNT; part++) {
+        check(eos_patch_get(&pattern.part[part], EOS_P_OSC1_SHAPE) ==
+                  result.value,
+              "control all writes every part", __LINE__);
+    }
+    check(strcmp(screen.overlay_title, "CONTROL ALL") == 0,
+          "control all names itself", __LINE__);
+    ui.shift = false;
 
     /* The sample detail maps its first four knobs to the sample trim. */
     eos_ui_init(&ui);

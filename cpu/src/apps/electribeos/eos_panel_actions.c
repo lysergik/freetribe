@@ -144,6 +144,24 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
         return;
     }
 
+    /* SHIFT edits the same parameter on every part; the next publish
+     * carries all of them and the LIBRARY snapshot can undo the sweep. */
+    if (ui->shift &&
+        ((ui->layer == EOS_LAYER_PERFORM) || (ui->layer == EOS_LAYER_PART))) {
+        uint8_t part;
+
+        for (part = 0u; part < EOS_PART_COUNT; part++) {
+            eos_patch_set(&pattern->part[part], param, scaled);
+        }
+        eos_screen_overlay(screen, "CONTROL ALL", scaled, EOS_PARAM_MAX);
+        out->handled = true;
+        out->dirty = true;
+        out->send = true;
+        out->param = param;
+        out->value = scaled;
+        return;
+    }
+
     eos_patch_set(&pattern->part[ui->part], param, scaled);
     _overlay_title(title, ui->part_page, eos_param_name(param));
     eos_screen_overlay(screen, title, scaled, EOS_PARAM_MAX);
