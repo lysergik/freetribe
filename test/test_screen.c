@@ -41,12 +41,12 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0xd430b9fau, 0xf4790092u, 0x39010709u, 0xa40bc8c3u,
-    0xa240730cu, 0xf4842291u, 0xe6bc9f3bu, 0x41f16239u,
-    0x147f5193u};
+    0x5ce0a7c6u, 0x0c0fbf3eu, 0xfe76a91du, 0x17ef2207u,
+    0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
+    0x697c93ebu};
 
-static const uint32_t g_dialog_hash = 0xef93b93eu;
-static const uint32_t g_toast_hash = 0x234808d5u;
+static const uint32_t g_dialog_hash = 0x211ed602u;
+static const uint32_t g_toast_hash = 0x35da9487u;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -230,6 +230,43 @@ void run_screen(void) {
               "the screen matches its 128 by 64 reference", __LINE__);
     }
 
+    /* Every workspace keeps the five-row frame: status, title, body, rail,
+       footer. The boot screen has no rail or footer. */
+    for (kind = 0; kind < EOS_SCREEN_COUNT; kind++) {
+
+        if (kind == EOS_SCREEN_BOOT) {
+            _draw(kind);
+            check(!eos_gfx_get(&g_gfx, 0, 52),
+                  "the boot screen has no knob rail", __LINE__);
+            continue;
+        }
+
+        _draw(kind);
+        check(eos_gfx_get(&g_gfx, 0, 0), "the status row is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 6), "the title row is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 52), "the knob rail is drawn", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 58), "the footer is drawn", __LINE__);
+    }
+
+    /* The selected knob cell is inverted where the page has a knob focus. */
+    g_screen.focus = 0;
+    _draw(EOS_SCREEN_PARAM);
+    check(!eos_gfx_get(&g_gfx, 1, 52),
+          "the selected knob cell is inverted", __LINE__);
+    check(eos_gfx_get(&g_gfx, 12, 52),
+          "an unselected knob cell is lit", __LINE__);
+    g_screen.focus = 1;
+    _draw(EOS_SCREEN_PARAM);
+    check(eos_gfx_get(&g_gfx, 1, 52),
+          "the first knob cell is lit again", __LINE__);
+    check(!eos_gfx_get(&g_gfx, 12, 52),
+          "the second knob cell is inverted", __LINE__);
+    g_screen.focus = 10;
+    _draw(EOS_SCREEN_PARAM);
+    check(!eos_gfx_get(&g_gfx, 111, 52),
+          "the last knob cell is inverted", __LINE__);
+    g_screen.focus = 0;
+
     /* The step detail selects one field and shows the step's lock count. */
     {
         uint32_t first;
@@ -292,7 +329,7 @@ void run_screen(void) {
     eos_screen_draw(&g_screen, &g_pattern, &g_ui, &g_status, &g_gfx);
     check(_hash(&g_gfx) == g_toast_hash,
           "the toast matches its 128 by 64 reference", __LINE__);
-    check(eos_gfx_get(&g_gfx, 8, 48), "the toast has a bar", __LINE__);
+    check(eos_gfx_get(&g_gfx, 8, 44), "the toast has a bar", __LINE__);
     eos_screen_tick(&g_screen, 1500u);
     check(!g_screen.toast, "the toast expires", __LINE__);
     eos_screen_toast(&g_screen, "SAVE FAILED");

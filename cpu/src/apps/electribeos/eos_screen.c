@@ -39,6 +39,11 @@
 #define EOS_SCREEN_STATUS_H 6u
 #define EOS_SCREEN_HEADER_Y 6u
 #define EOS_SCREEN_HEADER_H 6u
+#define EOS_SCREEN_RAIL_Y 52u
+#define EOS_SCREEN_RAIL_H 6u
+#define EOS_SCREEN_RAIL_LEFT 2u
+#define EOS_SCREEN_RAIL_CELL 11u
+#define EOS_SCREEN_KNOB_COUNT 11u
 #define EOS_SCREEN_FOOTER_Y 58u
 #define EOS_SCREEN_NO_BUTTON 0xffu
 
@@ -49,6 +54,14 @@ static const char *const g_page_names[EOS_PART_PAGES] = {
 
 static const char *const g_note_names[12] = {
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+
+/* The eleven printed knob labels, left to right. */
+static const char *const g_knob_labels[EOS_SCREEN_KNOB_COUNT] = {
+    "LV", "PA", "PI", "RS", "EG", "MD", "AT", "IF", "DE", "OS", "MS"};
+
+/* The inline step detail reassigns the first eight knobs to step fields. */
+static const char *const g_step_rail_labels[EOS_SCREEN_KNOB_COUNT] = {
+    "NO", "VE", "GA", "PR", "RA", "MI", "TI", "FI", "DE", "OS", "MS"};
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -87,6 +100,7 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_screen_status *status);
 static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
                          const t_eos_screen_status *status);
+static void _draw_knob_rail(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_boot(t_eos_gfx *gfx);
 static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen);
 static void _draw_toast(t_eos_gfx *gfx, const t_eos_screen *screen);
@@ -386,16 +400,20 @@ void eos_screen_draw(const t_eos_screen *screen, const t_eos_pattern *pattern,
         break;
     }
 
+    if (screen->kind != EOS_SCREEN_BOOT) {
+        _draw_knob_rail(gfx, screen);
+    }
+
     if (screen->overlay && (screen->overlay_ms > 0u)) {
         _draw_overlay(gfx, screen);
     }
 
-    if (screen->toast && (screen->toast_ms > 0u)) {
-        _draw_toast(gfx, screen);
-    }
-
     if (screen->dialog_depth > 0u) {
         _draw_dialog(gfx, screen);
+    }
+
+    if (screen->toast && (screen->toast_ms > 0u)) {
+        _draw_toast(gfx, screen);
     }
 }
 
@@ -879,7 +897,7 @@ static void _draw_steps(t_eos_gfx *gfx, const t_eos_screen *screen,
     eos_gfx_text(gfx, 1, 40, line, 1);
 
     if (ui->lock_focus) {
-        eos_gfx_text(gfx, 1, 48, "LOCK EDIT", 1);
+        eos_gfx_text(gfx, 1, 46, "LOCK EDIT", 1);
     }
 
     _footer(gfx, "BAR PAGE SHIFT 5-8 ENTER DETAIL");
@@ -1112,7 +1130,7 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " 48K MONO 1.0S");
     _header(gfx, line);
 
-    eos_gfx_box(gfx, 2, 12, 124, 30, true);
+    eos_gfx_box(gfx, 2, 12, 124, 26, true);
 
     for (x = 4; x < 124; x++) {
         int16_t y = (int16_t)(27 - (((x * 13) % 17) - 8));
@@ -1120,17 +1138,17 @@ static void _draw_sample(t_eos_gfx *gfx, const t_eos_screen *screen,
         eos_gfx_pixel(gfx, x, y, true);
     }
 
-    eos_gfx_line(gfx, 4, 40, 4, 36, true);
-    eos_gfx_line(gfx, 62, 40, 62, 36, true);
-    eos_gfx_line(gfx, 118, 40, 118, 36, true);
+    eos_gfx_line(gfx, 4, 36, 4, 32, true);
+    eos_gfx_line(gfx, 62, 36, 62, 32, true);
+    eos_gfx_line(gfx, 118, 36, 118, 32, true);
 
     pos = 0;
     _append(line, &pos, "START 0 END 24000 LOOP FWD");
-    eos_gfx_text(gfx, 1, 46, line, 1);
+    eos_gfx_text(gfx, 1, 39, line, 1);
 
     pos = 0;
     _append(line, &pos, "ROOT C3 TUNE +0 96 KB");
-    eos_gfx_text(gfx, 1, 52, line, 1);
+    eos_gfx_text(gfx, 1, 45, line, 1);
 
     _footer(gfx, "ENTER AUD WRI IMP SH ASSIGN");
 }
@@ -1158,13 +1176,40 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _header(gfx, line);
 
     eos_gfx_text(gfx, 1, 12, "TEMPO 120.0  SWING 0", 1);
-    eos_gfx_text(gfx, 1, 20, "METRO OFF    VEL NORMAL", 1);
-    eos_gfx_text(gfx, 1, 28, "SCENE FADE 1 BEAT", 1);
-    eos_gfx_text(gfx, 1, 36, "MIDI CH 01   CLOCK INT", 1);
-    eos_gfx_text(gfx, 1, 44, "USB MIDI     CONTRAST 7", 1);
-    eos_gfx_text(gfx, 1, 52, "PROJECT 01   CARD 12.4G", 1);
+    eos_gfx_text(gfx, 1, 18, "METRO OFF    VEL NORMAL", 1);
+    eos_gfx_text(gfx, 1, 24, "SCENE FADE 1 BEAT", 1);
+    eos_gfx_text(gfx, 1, 30, "MIDI CH 01   CLOCK INT", 1);
+    eos_gfx_text(gfx, 1, 36, "USB MIDI     CONTRAST 7", 1);
+    eos_gfx_text(gfx, 1, 42, "PROJECT 01   CARD 12.4G", 1);
 
     _footer(gfx, "KNOB EDIT LEFT RIGHT PAGE");
+}
+
+static void _draw_knob_rail(t_eos_gfx *gfx, const t_eos_screen *screen) {
+
+    const char *const *labels = (screen->kind == EOS_SCREEN_STEP)
+                                    ? g_step_rail_labels
+                                    : g_knob_labels;
+    bool select = (screen->kind == EOS_SCREEN_PARAM) ||
+                  (screen->kind == EOS_SCREEN_STEP);
+    uint8_t knob;
+
+    eos_gfx_fill(gfx, 0, EOS_SCREEN_RAIL_Y, EOS_GFX_WIDTH,
+                 EOS_SCREEN_RAIL_H, true);
+
+    for (knob = 0; knob < EOS_SCREEN_KNOB_COUNT; knob++) {
+
+        int16_t x = (int16_t)(EOS_SCREEN_RAIL_LEFT +
+                              (knob * EOS_SCREEN_RAIL_CELL));
+
+        if (select && (screen->focus == knob)) {
+            eos_gfx_fill(gfx, (int16_t)(x - 1), EOS_SCREEN_RAIL_Y,
+                         EOS_SCREEN_RAIL_CELL, EOS_SCREEN_RAIL_H, false);
+            eos_gfx_text(gfx, x, EOS_SCREEN_RAIL_Y, labels[knob], 1);
+        } else {
+            eos_gfx_text_inv(gfx, x, EOS_SCREEN_RAIL_Y, labels[knob], 1);
+        }
+    }
 }
 
 static void _draw_boot(t_eos_gfx *gfx) {
@@ -1192,8 +1237,8 @@ static void _draw_dialog(t_eos_gfx *gfx, const t_eos_screen *screen) {
 
 static void _draw_toast(t_eos_gfx *gfx, const t_eos_screen *screen) {
 
-    eos_gfx_fill(gfx, 8, 48, 112, 10, true);
-    eos_gfx_text_inv(gfx, 10, 50, screen->toast_text, 1);
+    eos_gfx_fill(gfx, 8, 44, 112, 8, true);
+    eos_gfx_text_inv(gfx, 10, 45, screen->toast_text, 1);
 }
 
 static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen) {
@@ -1215,8 +1260,8 @@ static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen) {
 
     bar[10] = '\0';
 
-    eos_gfx_fill(gfx, 8, 12, 112, 42, false);
-    eos_gfx_box(gfx, 8, 12, 112, 42, true);
+    eos_gfx_fill(gfx, 8, 12, 112, 40, false);
+    eos_gfx_box(gfx, 8, 12, 112, 40, true);
     eos_gfx_fill(gfx, 9, 13, 110, 8, true);
     eos_gfx_text_inv(gfx, 11, 14, screen->overlay_title, 1);
     _append_plain(line, &pos, screen->overlay_value);
@@ -1227,7 +1272,7 @@ static void _draw_overlay(t_eos_gfx *gfx, const t_eos_screen *screen) {
     _append(line, &pos, "RANGE 0-");
     _append_num(line, &pos, screen->overlay_max, 4);
     eos_gfx_text(gfx, 11, 40, line, 1);
-    eos_gfx_text(gfx, 11, 48, "SHIFT FINE", 1);
+    eos_gfx_text(gfx, 11, 45, "SHIFT FINE", 1);
 }
 
 /*----- End of file --------------------------------------------------*/

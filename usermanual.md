@@ -126,7 +126,8 @@ Anything outside the font is blank.
 The screen mockups use `+`, `-`, `|` and `/` as drawing characters for boxes
 and waveforms. They are pixels, not font glyphs.
 
-Screens use a fixed status row, a title row and seven body rows:
+Screens use a fixed status row, a title row, six body rows, a knob rail and a
+footer:
 
 ```
 S1 P01 120 PLAY B1
@@ -300,8 +301,10 @@ value and what the knobs do.
 The display is **32 columns by 10 rows** of the 3 by 5 font at 1x. Each cell
 is 4 by 6 pixels: 32 x 4 = 128 and 10 x 6 = 60, with four pixels left at the
 bottom. The status row is row 1, the screen title is row 2, the body is rows
-3 to 9 and the footer is row 10. The mockups below leave the fixed status
-row out; they start at the title.
+3 to 8, the knob rail is row 9 and the footer is row 10. The mockups below
+leave the fixed status row and the knob rail out; they start at the title.
+The rail is the printed row `LV PA PI RS EG MD AT IF DE OS MS`, with the
+selected label inverted.
 
 ```
 A01 KICK LOOP      120 BPM PLAY>

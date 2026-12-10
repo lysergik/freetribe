@@ -1,6 +1,7 @@
 # UI and interaction design
 
-Status: `SPEC` for the target; the existing shell is `WIRED`
+Status: `SPEC` for the target; the frame contract is `BUILT-HOST` and the
+existing shell is `WIRED`
 Owner: UI workstream
 Last reviewed: 2026-12-10
 
@@ -174,6 +175,9 @@ rows 3-8 body:   the mandatory visual and its inspector
 row 9   knob rail: 11 two-character labels
 row 10  footer:   two or three actions, in priority order
 ```
+
+The five bands and the 11-label rail are host-tested in `test_screen.c`, and
+every screen keeps a 128 by 64 reference hash.
 
 The footer is not a menu. It names the controls that are live now, for
 example `PAD PART  TRIG PAGE  ENTER SOUND`. A control that is not named is

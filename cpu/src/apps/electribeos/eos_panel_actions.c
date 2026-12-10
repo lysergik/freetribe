@@ -85,8 +85,9 @@ void eos_panel_knob(t_eos_screen *screen, t_eos_ui *ui,
         return;
     }
 
-    /* The parameter page highlights the cell under the knob. */
-    screen->focus = (index < 8u) ? index : 7u;
+    /* The parameter page highlights the cell under the knob; the rail
+     * highlights all eleven physical knobs. */
+    screen->focus = index;
 
     scaled = (uint16_t)(((uint32_t)value * EOS_PARAM_MAX) / 255u);
 
