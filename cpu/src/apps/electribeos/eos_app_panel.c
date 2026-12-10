@@ -242,7 +242,6 @@ static void _refresh_sample_info(void) {
 }
 
 static void _load_pattern(void) {
-
     const t_eos_storage *storage = eos_storage_fatfs();
     uint8_t slot = eos_ui_slot_of(&g_ui);
     int result;
@@ -281,7 +280,6 @@ static bool _slot_occupied(uint8_t slot) {
 
 /** Write the live pattern to one slot, and say what happened. */
 static void _save_slot(uint8_t slot) {
-
     const t_eos_storage *storage = eos_storage_fatfs();
     int result;
 
@@ -302,7 +300,6 @@ static void _save_slot(uint8_t slot) {
 
 /** Write the clipboard pattern into one slot. */
 static void _paste_slot(uint8_t slot) {
-
     const t_eos_storage *storage = eos_storage_fatfs();
     int result;
 
@@ -323,7 +320,6 @@ static void _paste_slot(uint8_t slot) {
 
 /** Erase one slot and its backup. */
 static void _erase_slot(uint8_t slot) {
-
     const t_eos_storage *storage = eos_storage_fatfs();
     int result;
 
@@ -791,6 +787,27 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    case EOS_BTN_GATE_ARP:
+
+        /* In the browser the key runs the chain; SHIFT clears it. */
+        if (state && (g_screen.kind == EOS_SCREEN_PATTERN)) {
+
+            if (g_ui.shift) {
+
+                if (eos_ui_chain_clear(&g_ui, &g_pattern)) {
+                    _mark_unsaved();
+                    eos_screen_toast(&g_screen, "CHAIN CLEARED");
+                }
+            } else if (eos_ui_chain_toggle(&g_ui, &g_pattern)) {
+                _mark_unsaved();
+                eos_screen_toast(&g_screen,
+                                 g_pattern.chain_active ? "CHAIN ON"
+                                                        : "CHAIN OFF");
+            }
+            return;
+        }
+        break;
+
     case EOS_BTN_MFX_HOLD:
 
         /* In the browser MFX_HOLD copies the live pattern and SHIFT pastes
@@ -908,7 +925,8 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
-        if ((!state) || (g_ui.layer != EOS_LAYER_PATTERN)) {
+        if ((!state) || (g_ui.layer != EOS_LAYER_PATTERN) ||
+            (g_screen.kind != EOS_SCREEN_PATTERN)) {
             return;
         }
 

@@ -222,6 +222,12 @@ bool eos_ui_copy_scene(t_eos_ui *ui, const t_eos_pattern *pattern);
 /** Paste the copied scene onto the selected scene. */
 bool eos_ui_paste_scene(t_eos_ui *ui, t_eos_pattern *pattern);
 
+/** Turn the pattern chain on or off. Only does anything in the browser. */
+bool eos_ui_chain_toggle(t_eos_ui *ui, t_eos_pattern *pattern);
+
+/** Remove every chain entry and stop chaining. */
+bool eos_ui_chain_clear(t_eos_ui *ui, t_eos_pattern *pattern);
+
 /** Character the pad types on a name page, or 0 when there is none. */
 char eos_ui_name_char(uint8_t page, uint8_t pad);
 

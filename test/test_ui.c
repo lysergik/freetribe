@@ -732,13 +732,13 @@ static void test_ui(void) {
     check(ui.browse_page == 0, "bar count does not move the browser",
           __LINE__);
 
-    eos_ui_button(&ui, &pattern, EOS_BTN_ENTER, true);
-    check(pattern.chain_active == 0, "shift enter toggles chaining off",
+    check(eos_ui_chain_toggle(&ui, &pattern), "the chain toggles",
           __LINE__);
+    check(pattern.chain_active == 0, "the toggle stops chaining", __LINE__);
 
-    eos_ui_button(&ui, &pattern, EOS_BTN_PART_ERASE, true);
-    check(pattern.chain_length == 0, "erase clears the chain", __LINE__);
-    check(pattern.chain_active == 0, "erase stops chaining", __LINE__);
+    check(eos_ui_chain_clear(&ui, &pattern), "the chain clears", __LINE__);
+    check(pattern.chain_length == 0, "clear removes the entries", __LINE__);
+    check(pattern.chain_active == 0, "clear stops chaining", __LINE__);
 
     eos_ui_button(&ui, &pattern, EOS_BTN_SHIFT, false);
     eos_ui_button(&ui, &pattern, EOS_BTN_EXIT, true);

@@ -238,6 +238,30 @@ static void _chain_clear(t_eos_pattern *pattern) {
     pattern->chain_active = 0;
 }
 
+bool eos_ui_chain_toggle(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) ||
+        (ui->layer != EOS_LAYER_PATTERN)) {
+        return false;
+    }
+
+    pattern->chain_active = pattern->chain_active ? 0 : 1;
+
+    return true;
+}
+
+bool eos_ui_chain_clear(t_eos_ui *ui, t_eos_pattern *pattern) {
+
+    if ((ui == 0) || (pattern == 0) ||
+        (ui->layer != EOS_LAYER_PATTERN)) {
+        return false;
+    }
+
+    _chain_clear(pattern);
+
+    return true;
+}
+
 bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
                       uint16_t value) {
 
@@ -876,12 +900,6 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
 
     case EOS_BTN_ENTER:
 
-        /* SHIFT + ENTER turns chaining on and off. */
-        if ((ui->layer == EOS_LAYER_PATTERN) && ui->shift && (pattern != 0)) {
-            pattern->chain_active = pattern->chain_active ? 0 : 1;
-            return true;
-        }
-
         /* With the mute layer armed the pads edit the scene, so ENTER copies
          * the scene and SHIFT + ENTER pastes it. */
         if ((ui->layer == EOS_LAYER_PERFORM) && ui->mute_armed) {
@@ -906,11 +924,6 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
         return false;
 
     case EOS_BTN_PART_ERASE:
-
-        if ((ui->layer == EOS_LAYER_PATTERN) && (pattern != 0)) {
-            _chain_clear(pattern);
-            return true;
-        }
 
         if (ui->layer == EOS_LAYER_SEQUENCER) {
             return eos_ui_clear_lock(ui, pattern);

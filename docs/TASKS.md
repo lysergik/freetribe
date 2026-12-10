@@ -74,7 +74,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P2.7 | `done` | `P1` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
 | P2.8 | `done` | `P2` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
 | P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
-| P3.2 | `claimed` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `fix/p3.2-storage-routes` | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | Add a RAM storage backend to the route tests and a control for chain editing. |
+| P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | — |
 | P3.3 | `ready` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | — | — | `eos_song.*`, `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | — | Add the song model and a host playback test. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
@@ -567,6 +567,24 @@ merge. No document conflict was left open; the merge needed none.
 - Not target-verified: no card, panel or power cycle has run this. The
   snapshot and the clipboard add two pattern copies in RAM (about 83 KiB
   each); no memory high-water measurement exists.
+
+### P3.2 follow-up evidence
+
+- Review follow-up: the route tests now run against a real in-memory backend
+  that opens, renames and lists files the way FatFS does. Save as, the
+  overwrite confirm, clear and paste are checked by loading the stored file
+  back; `EXIT` on the overwrite dialog keeps the old file and `ENTER`
+  replaces it.
+- Chain editing has a control again: in the browser `GATE_ARP` starts and
+  stops the chain and `SHIFT` + `GATE_ARP` clears it. The rule lives in
+  `eos_ui_chain_toggle()` and `eos_ui_chain_clear()`; the old `SHIFT` +
+  `ENTER` and `PART_ERASE` chain branches are gone. The manual and the
+  control map list the new keys.
+- The ENTER load branch now also requires the browser screen, so a load
+  prompt cannot fire from another screen while the pattern layer is active.
+- Check: 2061 logic, 64 queue and 217 render checks pass; the sanitizer run
+  passes with 2058 logic, 217 render and 64 queue; both syntax passes are
+  clean.
 
 ## Claim template
 

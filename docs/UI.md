@@ -413,8 +413,9 @@ characters; it does not cut them silently.
 The temporary snapshot and the clipboard are copies of the live pattern in
 RAM, not files: a card pull cannot cost them and a power cut always does.
 
-Chain editing has no shortcut in this workspace any more: `SHIFT` + `ENTER`
-and `PART_ERASE` belong to the lifecycle now. The chain data stays in the
+Chain editing keeps its own keys: `SHIFT` + pad appends the selected slot,
+`SHIFT` + bar sets the last entry's length, `GATE_ARP` runs or stops the
+chain and `SHIFT` + `GATE_ARP` clears it. The chain data stays in the
 pattern until P3.3 moves it to the song, per the open decision above.
 
 ## System overlay

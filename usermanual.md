@@ -1291,6 +1291,8 @@ selected, both for the current pattern, off for empty. The header carries a
 | Initialise the live pattern | `SHIFT` + `STOP`, then `ENTER` |
 | Copy the live pattern | `MFX_HOLD` in the browser |
 | Paste into the selected slot | `SHIFT` + `MFX_HOLD` |
+| Run or stop the chain | `GATE_ARP` in the browser |
+| Clear the chain | `SHIFT` + `GATE_ARP` |
 
 A load asks when the live pattern is dirty. A save asks when the slot is
 occupied. The dialog is in section 3.10. `ENTER` confirms and `EXIT` cancels.
@@ -1920,6 +1922,8 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | `SHIFT` + `PART_ERASE` | Rename the pattern or song |
 | `MFX_HOLD` | Copy the pattern |
 | `SHIFT` + `MFX_HOLD` | Paste the pattern |
+| `GATE_ARP` | Run or stop the chain |
+| `SHIFT` + `GATE_ARP` | Clear the chain |
 | `SHIFT` + `STOP` | New pattern, then confirm |
 | Hold `PATTERN_SET` + pads | Build a temporary chain |
 | `SHIFT` + `PATTERN_SET` | `LIBRARY` songs |

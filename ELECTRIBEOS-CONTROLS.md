@@ -202,14 +202,24 @@ bars and `ENTER`/`EXIT`.
 | Pads | Select storage slot 1..16 of the current page; the pad lights |
 | `BAR_0..3`, `SHIFT` + bar | Pages 1..4, pages 5..8 |
 | `LEFT`/`RIGHT` | Step through the sixteen pages, so all 250 slots are reachable |
-| `ENTER` | Load the selected slot |
+| `ENTER` | Load the selected slot; a dirty pattern asks first |
+| `WRITE` | Save the live pattern into the selected slot; an occupied slot asks |
+| `SHIFT` + `WRITE` | Save as into the selected slot, with the same confirm |
+| `SHIFT` + `ENTER` | Temporary save in RAM, lost on power off |
+| `SHIFT` + `EXIT` | Reload the temporary save |
+| `PART_ERASE` | Clear the selected slot, after a confirm |
+| `SHIFT` + `PART_ERASE` | Rename the live pattern; the pads type |
+| `MFX_HOLD` | Copy the live pattern |
+| `SHIFT` + `MFX_HOLD` | Paste the copy into the selected slot |
+| `SHIFT` + `STOP` | Initialise a new pattern, after a confirm |
 | `SHIFT` + pad | Append the slot to the chain, one bar |
 | `SHIFT` + `BAR_1..4` | Length of the last chain entry, 1 to 4 bars |
-| `SHIFT` + `ENTER` | Turn chaining on or off |
-| `PART_ERASE` | Clear the chain |
-| `WRITE` | Save the current pattern into the selected slot |
-| `SHIFT` + `WRITE` | Import `/EOS/SMP_nnn.wav` into the selected part's sample slot |
+| `GATE_ARP` | Run or stop the chain |
+| `SHIFT` + `GATE_ARP` | Clear the chain |
 | `EXIT` | Back to the previous screen |
+
+`SHIFT` + `WRITE` imports a WAV in the SOUND workspace; in this pattern view
+it is save as.
 
 ### LIBRARY (samples)
 

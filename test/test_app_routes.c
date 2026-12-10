@@ -85,7 +85,229 @@ static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
 
+/* A real in-memory card: the lifecycle routes write here, and the test reads
+ * the file back through eos_storage_load_pattern(). */
+#define APP_RAM_FILES 8u
+#define APP_RAM_SIZE (96u * 1024u)
+
+typedef struct {
+    char name[24];
+    uint32_t length;
+    uint32_t pos;
+    bool used;
+    uint8_t data[APP_RAM_SIZE];
+} t_app_ram_file;
+
+struct t_eos_file {
+    t_app_ram_file *file;
+};
+
+static t_app_ram_file g_ram_files[APP_RAM_FILES];
+static bool g_ram_present;
+static t_eos_pattern g_stored;
+
 /*----- Static function implementations ------------------------------*/
+
+static const char *_ram_name(const char *path) {
+
+    const char *slash = strrchr(path, '/');
+
+    return (slash != NULL) ? (slash + 1) : path;
+}
+
+static t_app_ram_file *_ram_lookup(const char *path) {
+
+    const char *name = _ram_name(path);
+    uint8_t index;
+
+    for (index = 0; index < APP_RAM_FILES; index++) {
+        if (g_ram_files[index].used &&
+            (strcmp(g_ram_files[index].name, name) == 0)) {
+            return &g_ram_files[index];
+        }
+    }
+
+    return NULL;
+}
+
+static t_app_ram_file *_ram_new(void) {
+
+    uint8_t index;
+
+    for (index = 0; index < APP_RAM_FILES; index++) {
+        if (!g_ram_files[index].used) {
+            return &g_ram_files[index];
+        }
+    }
+
+    return NULL;
+}
+
+static t_eos_file *_ram_open(void *ctx, const char *path, bool write) {
+
+    static struct t_eos_file file;
+    t_app_ram_file *ram;
+
+    (void)ctx;
+
+    if (write) {
+
+        ram = _ram_lookup(path);
+
+        if (ram == NULL) {
+            ram = _ram_new();
+        }
+
+        if (ram == NULL) {
+            return NULL;
+        }
+
+        snprintf(ram->name, sizeof(ram->name), "%s", _ram_name(path));
+        ram->length = 0;
+        ram->pos = 0;
+        ram->used = true;
+    } else {
+
+        ram = _ram_lookup(path);
+
+        if (ram == NULL) {
+            return NULL;
+        }
+
+        ram->pos = 0;
+    }
+
+    file.file = ram;
+
+    return &file;
+}
+
+static int _ram_read(t_eos_file *file, uint8_t *data, uint32_t length) {
+
+    t_app_ram_file *ram = file->file;
+
+    if ((ram->pos + length) > ram->length) {
+        return -1;
+    }
+
+    memcpy(data, &ram->data[ram->pos], length);
+    ram->pos += length;
+
+    return 0;
+}
+
+static int _ram_write(t_eos_file *file, const uint8_t *data,
+                      uint32_t length) {
+
+    t_app_ram_file *ram = file->file;
+
+    if ((ram->pos + length) > APP_RAM_SIZE) {
+        return -1;
+    }
+
+    memcpy(&ram->data[ram->pos], data, length);
+    ram->pos += length;
+
+    if (ram->pos > ram->length) {
+        ram->length = ram->pos;
+    }
+
+    return 0;
+}
+
+static int _ram_close(t_eos_file *file) {
+
+    (void)file;
+
+    return 0;
+}
+
+static bool _ram_exists(void *ctx, const char *path) {
+
+    (void)ctx;
+
+    return _ram_lookup(path) != NULL;
+}
+
+static int _ram_remove(void *ctx, const char *path) {
+
+    t_app_ram_file *ram = _ram_lookup(path);
+
+    (void)ctx;
+
+    if (ram != NULL) {
+        ram->used = false;
+        ram->length = 0;
+        ram->pos = 0;
+    }
+
+    return 0;
+}
+
+static int _ram_rename(void *ctx, const char *from, const char *to) {
+
+    t_app_ram_file *ram = _ram_lookup(from);
+
+    (void)ctx;
+
+    /* FatFS refuses to replace: the storage layer moves the old file aside
+     * and expects this result. */
+    if ((ram == NULL) || (_ram_lookup(to) != NULL)) {
+        return -1;
+    }
+
+    snprintf(ram->name, sizeof(ram->name), "%s", _ram_name(to));
+
+    return 0;
+}
+
+static int _ram_free_space(void *ctx, uint64_t *bytes) {
+
+    (void)ctx;
+
+    *bytes = 8u * 1024u * 1024u;
+
+    return 0;
+}
+
+static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
+                     void *user) {
+
+    uint8_t index;
+
+    (void)ctx;
+
+    for (index = 0; index < APP_RAM_FILES; index++) {
+        if (g_ram_files[index].used) {
+            visit(user, g_ram_files[index].name);
+        }
+    }
+
+    return 0;
+}
+
+static const t_eos_storage g_ram_storage = {
+    "test-ram",
+    _ram_open,
+    _ram_read,
+    _ram_write,
+    _ram_close,
+    _ram_exists,
+    _ram_remove,
+    _ram_rename,
+    _ram_free_space,
+    _ram_list,
+    NULL,
+    NULL
+};
+
+static bool _stored(t_eos_pattern *out, uint8_t slot) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+
+    return (storage != NULL) &&
+           (eos_storage_load_pattern(storage, 0, slot, out) == 0);
+}
 
 static void _clear_dialogs(t_eos_screen *screen) {
 
@@ -201,7 +423,7 @@ t_ipc_status dev_dsp_ipc_transfer(u32 dsp_address, const u32 *buffer,
 
 const t_eos_storage *eos_storage_fatfs(void) {
 
-    return NULL;
+    return g_ram_present ? &g_ram_storage : NULL;
 }
 
 t_eos_storage_mount eos_storage_fatfs_status(void) {
@@ -373,6 +595,7 @@ void run_app_routes(void) {
 
     /* ENTER with no card: the load route shows the mount reason. */
     eos_screen_init(&g_screen);
+    g_screen.kind = EOS_SCREEN_PATTERN;
     g_ui.layer = EOS_LAYER_PATTERN;
     g_unsaved = 0;
     g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
@@ -437,11 +660,16 @@ void run_app_routes(void) {
     /* A dirty pattern asks before a load; EXIT keeps it. */
     eos_screen_init(&g_screen);
     eos_ui_init(&g_ui);
+    g_screen.kind = EOS_SCREEN_PATTERN;
     g_ui.layer = EOS_LAYER_PATTERN;
     g_unsaved = 1;
     g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
     g_button_callback(EOS_BTN_ENTER, true);
-    CHECK_DIALOG(g_screen, "LOAD PATTERN", "ENTER YES EXIT NO");
+    check(g_screen.dialog_open, "the dirty pattern asks before a load",
+          __LINE__);
+    check(strcmp(g_screen.dialog_title[g_screen.dialog_depth - 1u],
+                 "LOAD PATTERN") == 0, "the load dialog names the load",
+          __LINE__);
     g_button_callback(EOS_BTN_ENTER, false);
     g_button_callback(EOS_BTN_EXIT, true);
     check(g_unsaved == 1, "EXIT keeps the dirty pattern", __LINE__);
@@ -639,6 +867,7 @@ void run_app_routes(void) {
     check(strcmp(g_pattern.name, "AB") == 0,
           "the pads type the new name", __LINE__);
     g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
     check(!g_ui.pattern_name_edit, "ENTER closes the rename", __LINE__);
     check(strcmp(g_pattern.name, "AB") == 0, "the rename stays", __LINE__);
 
@@ -647,12 +876,14 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_STOP, true);
     check(g_screen.dialog_open, "SHIFT + STOP asks first", __LINE__);
     g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
     check(strcmp(g_pattern.name, "New Pattern") == 0,
           "the confirm makes a default pattern", __LINE__);
     check(g_unsaved != 0, "the new pattern is unsaved", __LINE__);
     g_ui.shift = false;
 
     /* PART_ERASE clears the slot, after a confirm. */
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
     g_button_callback(EOS_BTN_PART_ERASE, true);
     check(g_screen.dialog_open, "PART_ERASE asks before clearing", __LINE__);
     g_button_callback(EOS_BTN_ENTER, true);
@@ -663,6 +894,104 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_WRITE, true);
     CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
     g_ui.shift = false;
+
+    /* The same routes on a real in-memory backend, checked by reading the
+     * file back, not by the toast. */
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_screen.kind = EOS_SCREEN_PATTERN;
+    g_ram_present = true;
+    g_mount_status = EOS_STORAGE_MOUNT_OK;
+    g_ui.browse_page = 0;
+    g_ui.browse_slot = 5;
+
+    /* Save as writes a file with the live tempo and name. */
+    g_pattern.bpm = 111;
+    snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "SAVEAS");
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(strcmp(g_screen.toast_text, "SAVED") == 0, "save as writes a file",
+          __LINE__);
+    check(g_unsaved == 0, "a good save clears the dirty mark", __LINE__);
+    check(_stored(&g_stored, 5), "slot 5 holds a pattern file", __LINE__);
+    check(g_stored.bpm == 111, "the file keeps the live tempo", __LINE__);
+    check(strcmp(g_stored.name, "SAVEAS") == 0,
+          "the file keeps the live name", __LINE__);
+
+    /* An occupied slot asks; EXIT keeps the file that is there. */
+    g_pattern.bpm = 122;
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(g_screen.dialog_open, "an occupied slot asks first", __LINE__);
+    g_button_callback(EOS_BTN_EXIT, true);
+    g_button_callback(EOS_BTN_EXIT, false);
+    check(_stored(&g_stored, 5) && (g_stored.bpm == 111),
+          "EXIT keeps the old file", __LINE__);
+
+    /* ENTER replaces it. */
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(g_screen.dialog_open, "the next save asks too", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+    check(_stored(&g_stored, 5) && (g_stored.bpm == 122),
+          "ENTER replaces the file", __LINE__);
+
+    /* Clear erases the file, after the confirm. */
+    g_ui.shift = false;
+    g_button_callback(EOS_BTN_PART_ERASE, true);
+    check(g_screen.dialog_open, "clear asks first", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+    check(strcmp(g_screen.toast_text, "SLOT CLEARED") == 0,
+          "clear says the slot is empty", __LINE__);
+    check(!eos_storage_has_pattern(eos_storage_fatfs(), 0, 5),
+          "the cleared slot has no file", __LINE__);
+
+    /* Copy, then paste into an empty slot. */
+    g_pattern.bpm = 133;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    g_ui.browse_slot = 6;
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    check(strcmp(g_screen.toast_text, "PASTED") == 0, "paste writes a file",
+          __LINE__);
+    check(_stored(&g_stored, 6) && (g_stored.bpm == 133),
+          "the pasted tempo is stored", __LINE__);
+
+    /* Paste over an occupied slot asks, then replaces the file. */
+    g_pattern.bpm = 144;
+    g_ui.browse_slot = 5;
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(strcmp(g_screen.toast_text, "SAVED") == 0,
+          "slot 5 takes the 144 pattern", __LINE__);
+    g_ui.shift = false;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    g_button_callback(EOS_BTN_MFX_HOLD, false);
+    g_ui.shift = true;
+    g_ui.browse_slot = 6;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    check(g_screen.dialog_open, "paste over a file asks first", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+    check(_stored(&g_stored, 6) && (g_stored.bpm == 144),
+          "the paste replaces the file", __LINE__);
+
+    /* Chain editing has a control again in the browser. */
+    g_ui.shift = false;
+    g_pattern.chain_active = 0;
+    g_pattern.chain_length = 2;
+    g_button_callback(EOS_BTN_GATE_ARP, true);
+    g_button_callback(EOS_BTN_GATE_ARP, false);
+    check(g_pattern.chain_active == 1, "GATE_ARP starts the chain", __LINE__);
+    g_button_callback(EOS_BTN_GATE_ARP, true);
+    g_button_callback(EOS_BTN_GATE_ARP, false);
+    check(g_pattern.chain_active == 0, "a second press stops it", __LINE__);
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_GATE_ARP, true);
+    check(g_pattern.chain_length == 0, "SHIFT + GATE_ARP clears the chain",
+          __LINE__);
+    g_ui.shift = false;
+
+    g_ram_present = false;
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);
