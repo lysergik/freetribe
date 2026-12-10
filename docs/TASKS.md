@@ -24,7 +24,7 @@ This board holds the work that is ready or in progress. The order comes from
 | D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains |
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
 | S2 | `done` | Make storage mount failures visible and recover every backup (audit P1.6) | Buffy | `electribeos` | `eos_storage.*`, `eos_storage_fatfs.*`, `eos_panel_actions.*`, `eos_app_panel.c`, `eos_app_sample.c`, `test_storage.c`, `test_actions.c`, `usermanual.md`, `ELECTRIBEOS.md`, `docs/UI.md`, `TODO.md` | A missing card, a non-FAT card and a mount failure each show their own dialog; recovery restores more than eight backups; a failed repair fails the mount; the host suite passes |
-| S3 | `claimed` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
+| S3 | `done` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog |
 | D0.2 | `ready` | Reconcile the manual, control map and TODO with the new authorities | docs | — | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
@@ -59,6 +59,21 @@ This board holds the work that is ready or in progress. The order comes from
   remains, and a failed repair fails the mount.
 - Not target-verified: the FatFS mount and the card dialogs have not run on a
   card.
+
+## S3 evidence
+
+- Claim commit `016fb32`; the test wiring and this evidence are in the
+  follow-up commit on `electribeos`.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 1529 logic,
+  61 queue and 188 render checks, all pass.
+- `test_app_routes` links `eos_app_panel.c` and `eos_app_sample.c`, captures
+  the real button callback, and drives WRITE, ENTER, SHIFT+WRITE and
+  `eos_app_sample_import()` with NULL storage. It checks the exact mount
+  dialog for each (13 checks).
+- The suite supplies only the target services those routes call: the panel
+  callback registry, LEDs, print, clock, display pixel and DSP transfer. The
+  storage pointer is NULL and the mount status is controlled by the test.
+- Not target-verified: the same routes have not run on a panel or a card.
 
 ## Claim template
 

@@ -262,9 +262,11 @@ polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
-event queue's drop count and pump limit, and every size and offset in the
-shared block pinned against `EOS_SHARED_VERSION`. The current counts live in
-`docs/STATUS.md`; they are not repeated here.
+event queue's drop count and pump limit, the app panel and sample files
+linked into the suite so the NULL-storage save, load and sample routes show
+their mount dialogs, and every size and offset in the shared block pinned
+against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
+they are not repeated here.
 
 Another 188 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
