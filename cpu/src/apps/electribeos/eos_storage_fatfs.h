@@ -53,6 +53,9 @@ void eos_storage_fatfs_poll_present(void);
 
 const t_eos_storage *eos_storage_fatfs(void);
 
+/** Why the last mount attempt failed, for the panel. */
+t_eos_storage_mount eos_storage_fatfs_status(void);
+
 /*----- End of file --------------------------------------------------*/
 
 #endif /* EOS_STORAGE_FATFS_H */

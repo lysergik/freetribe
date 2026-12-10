@@ -343,9 +343,14 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
-        result = (storage != 0)
-                     ? eos_storage_save_pattern(storage, 0, slot, &g_pattern)
-                     : -1;
+        if (storage == 0) {
+            eos_panel_storage_mount_message(&g_screen,
+                                            eos_storage_fatfs_status());
+            ft_print("save: storage unavailable");
+            return;
+        }
+
+        result = eos_storage_save_pattern(storage, 0, slot, &g_pattern);
 
         eos_panel_storage_message(&g_screen, result, true);
 
@@ -373,11 +378,14 @@ static void _button_callback(uint8_t index, bool state) {
             return;
         }
 
-        result = (storage != 0)
-                     ? eos_storage_load_pattern(storage, 0,
-                                                eos_ui_slot_of(&g_ui),
-                                                &g_pattern)
-                     : -1;
+        if (storage == 0) {
+            eos_panel_storage_mount_message(&g_screen,
+                                            eos_storage_fatfs_status());
+            return;
+        }
+
+        result = eos_storage_load_pattern(storage, 0,
+                                          eos_ui_slot_of(&g_ui), &g_pattern);
 
         if (result == 0) {
             g_dirty = 1;

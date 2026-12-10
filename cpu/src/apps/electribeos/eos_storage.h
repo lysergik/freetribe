@@ -99,6 +99,20 @@ typedef enum {
     EOS_STORAGE_E_NOSPACE = -6,
 } t_eos_storage_status;
 
+/** Why the storage medium cannot be used. */
+typedef enum {
+    EOS_STORAGE_MOUNT_OK = 0,
+    EOS_STORAGE_MOUNT_NO_CARD,
+    EOS_STORAGE_MOUNT_NOT_FAT,
+    EOS_STORAGE_MOUNT_FAILED
+} t_eos_storage_mount;
+
+/**
+ * A medium without a FAT volume. The FatFS wrapper passes `-FRESULT`, so this
+ * is `-FR_NO_FILESYSTEM`; the wrapper asserts the two values stay equal.
+ */
+#define EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM (-13)
+
 /** Called once per file name found by the backend. */
 typedef void (*t_eos_storage_visit)(void *user, const char *name);
 
@@ -122,6 +136,9 @@ bool eos_storage_is_atomic(const t_eos_storage *storage);
 /** Free bytes on the medium, or false when the backend cannot tell. */
 bool eos_storage_free_space(const t_eos_storage *storage, void *ctx,
                             uint64_t *bytes);
+
+/** Turn a mount result into the reason the panel shows. */
+t_eos_storage_mount eos_storage_mount_status(bool present, int result);
 
 int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
                              uint8_t slot, const t_eos_pattern *pattern);
@@ -153,11 +170,14 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
  * A save moves the old file to `PAT_nnn.bak`, renames the temporary over the
  * real name and then removes the backup. If the power goes between those
  * steps, the slot is left with a backup and no pattern, or with both. This
- * walks the directory once and repairs what it finds: a backup with no
- * pattern takes its place, a backup beside a pattern is stale and goes.
+ * lists the directory in batches of eight and repairs what it finds: a
+ * backup with no pattern takes its place, a backup beside a pattern is stale
+ * and goes. It repeats until neither remains, so a ninth entry is repaired
+ * too.
  *
  * Returns EOS_STORAGE_OK, EOS_STORAGE_E_ARG when the backend cannot list,
- * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read.
+ * rename or remove, or EOS_STORAGE_E_IO if the directory could not be read
+ * or a repair failed.
  */
 int eos_storage_recover(const t_eos_storage *storage, void *ctx);
 

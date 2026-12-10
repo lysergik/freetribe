@@ -123,7 +123,10 @@ int eos_wav_parse(t_eos_wav_read read, void *ctx, t_eos_wav_info *info) {
                 return -6;
             }
 
-            if ((size == 0) || ((size & 1u) != 0)) {
+            /* The data must hold whole 16 bit frames, or the import would
+             * send a partial frame past the arena allocation. */
+            if ((size == 0) ||
+                ((size % (uint32_t)(info->channels * 2u)) != 0)) {
                 return -6;
             }
 

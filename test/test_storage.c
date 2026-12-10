@@ -380,6 +380,24 @@ static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
     return 0;
 }
 
+static void test_storage_mount_status(void) {
+
+    check(eos_storage_mount_status(false, 0) == EOS_STORAGE_MOUNT_NO_CARD,
+          "no card wins over a good result", __LINE__);
+    check(eos_storage_mount_status(
+              false, EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM) ==
+              EOS_STORAGE_MOUNT_NO_CARD,
+          "no card wins over no filesystem", __LINE__);
+    check(eos_storage_mount_status(true, 0) == EOS_STORAGE_MOUNT_OK,
+          "a good mount is ready", __LINE__);
+    check(eos_storage_mount_status(
+              true, EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM) ==
+              EOS_STORAGE_MOUNT_NOT_FAT,
+          "no filesystem means not FAT", __LINE__);
+    check(eos_storage_mount_status(true, -5) == EOS_STORAGE_MOUNT_FAILED,
+          "another mount error is a card error", __LINE__);
+}
+
 static void test_storage(void) {
 
     static t_eos_pattern saved;
@@ -725,6 +743,66 @@ static void test_storage(void) {
               "slot 17 cleans up", __LINE__);
     }
 
+    /* More than eight interrupted saves are all repaired. */
+    {
+        char path[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+        uint8_t slot;
+        bool saved_all = true;
+        bool staged_all = true;
+        bool restored_all = true;
+        bool erased_all = true;
+
+        for (slot = 20; slot < 30; slot++) {
+            saved_all = saved_all &&
+                        (eos_storage_save_pattern(&storage, 0, slot, &saved) ==
+                         0);
+            eos_storage_path(path, sizeof(path), slot);
+            eos_storage_backup_path(backup, sizeof(backup), slot);
+            staged_all = staged_all && (_ram_rename(0, path, backup) == 0);
+        }
+
+        check(saved_all, "ten slots save before recovery", __LINE__);
+        check(staged_all, "ten patterns become backups", __LINE__);
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_OK,
+              "recovery handles more than eight backups", __LINE__);
+
+        for (slot = 20; slot < 30; slot++) {
+            restored_all = restored_all &&
+                           eos_storage_has_pattern(&storage, 0, slot) &&
+                           !g_ram[_ram_bak_slot(slot)].used;
+            erased_all = erased_all &&
+                         (eos_storage_erase_pattern(&storage, 0, slot) == 0) &&
+                         !eos_storage_has_pattern(&storage, 0, slot);
+        }
+
+        check(restored_all, "all ten backups were restored", __LINE__);
+        check(erased_all, "all ten recovered slots erased", __LINE__);
+    }
+
+    /* A repair that fails is an I/O error, not silent success. */
+    {
+        char path[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+
+        check(eos_storage_save_pattern(&storage, 0, 30, &saved) == 0,
+              "slot 30 saves before the failed repair", __LINE__);
+        eos_storage_path(path, sizeof(path), 30);
+        eos_storage_backup_path(backup, sizeof(backup), 30);
+        check(_ram_rename(0, path, backup) == 0,
+              "slot 30 becomes a backup", __LINE__);
+
+        g_ram_rename_fails = true;
+        check(eos_storage_recover(&storage, 0) == EOS_STORAGE_E_IO,
+              "a failed repair is an I/O error", __LINE__);
+        g_ram_rename_fails = false;
+
+        check(_ram_remove(0, backup) == 0, "slot 30 backup is removed",
+              __LINE__);
+        check(!g_ram[_ram_bak_slot(30)].used,
+              "slot 30 is clean for the next test", __LINE__);
+    }
+
     /* A card with no room is refused before anything is written. */
     {
         t_eos_pattern newer;
@@ -835,6 +913,7 @@ static void test_storage(void) {
 void run_storage(void) {
 
     test_sync();
+    test_storage_mount_status();
     test_storage();
 }
 

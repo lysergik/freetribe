@@ -231,6 +231,19 @@ void run_actions(void) {
     eos_panel_storage_message(&screen, EOS_STORAGE_E_CLOSE, false);
     CHECK_DIALOG(screen, "LOAD FAILED", "KEPT PATTERN");
 
+    /* A card that cannot be used says why. */
+    eos_screen_init(&screen);
+    eos_panel_storage_mount_message(&screen, EOS_STORAGE_MOUNT_OK);
+    check(!screen.dialog_open, "a good mount shows no dialog", __LINE__);
+    eos_panel_storage_mount_message(&screen, EOS_STORAGE_MOUNT_NO_CARD);
+    CHECK_DIALOG(screen, "NO CARD", "INSERT A CARD");
+    eos_screen_init(&screen);
+    eos_panel_storage_mount_message(&screen, EOS_STORAGE_MOUNT_NOT_FAT);
+    CHECK_DIALOG(screen, "CARD NOT FAT", "FORMAT ON A PC");
+    eos_screen_init(&screen);
+    eos_panel_storage_mount_message(&screen, EOS_STORAGE_MOUNT_FAILED);
+    CHECK_DIALOG(screen, "CARD ERROR", "CHECK THE CARD");
+
     /* Sample import results: success is a toast, each failure is exact. */
     eos_screen_init(&screen);
     eos_panel_sample_message(&screen, EOS_PANEL_SAMPLE_OK);

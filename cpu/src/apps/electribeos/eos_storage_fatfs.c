@@ -48,6 +48,14 @@
 
 #define EOS_STORAGE_HANDLES 2
 
+/* A failed mount is retried after this many polls, not every pass. Removing
+ * the card resets it, so a reinserted card mounts at once. */
+#define EOS_STORAGE_MOUNT_RETRY 250u
+
+/* eos_storage_mount_status maps this exact result. Keep it equal to FatFS. */
+typedef char eos_storage_no_filesystem_matches[
+    (FR_NO_FILESYSTEM == -EOS_STORAGE_MOUNT_RESULT_NO_FILESYSTEM) ? 1 : -1];
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
@@ -59,6 +67,8 @@ typedef struct {
 
 static FATFS g_fatfs;
 static bool g_mounted;
+static uint16_t g_mount_retry;
+static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static t_eos_fatfs_file g_files[EOS_STORAGE_HANDLES];
 
 /*----- Static function prototypes -----------------------------------*/
@@ -107,13 +117,21 @@ int eos_storage_fatfs_mount(void) {
     knl_fs_lock();
 
     if (g_mounted) {
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
         knl_fs_unlock();
         return 0;
+    }
+
+    if (!dev_sdcard_present()) {
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        knl_fs_unlock();
+        return -(int)FR_NOT_READY;
     }
 
     result = f_mount(&g_fatfs, "", 1);
 
     if (result != FR_OK) {
+        g_mount_status = eos_storage_mount_status(true, -(int)result);
         knl_fs_unlock();
         return -(int)result;
     }
@@ -122,6 +140,7 @@ int eos_storage_fatfs_mount(void) {
 
     if ((result != FR_OK) && (result != FR_EXIST)) {
         (void)f_mount(NULL, "", 0);
+        g_mount_status = eos_storage_mount_status(true, -(int)result);
         knl_fs_unlock();
         return -(int)result;
     }
@@ -130,8 +149,18 @@ int eos_storage_fatfs_mount(void) {
     g_mounted = true;
 
     /* A save interrupted by a power cut leaves a backup behind: settle it
-     * before anything reads the directory. */
-    (void)eos_storage_recover(&g_storage, NULL);
+     * before anything reads the directory. A repair that fails makes the
+     * card unreliable for this session, so report it as a mount failure. */
+    if (eos_storage_recover(&g_storage, NULL) != EOS_STORAGE_OK) {
+        (void)f_mount(NULL, "", 0);
+        memset(g_files, 0, sizeof(g_files));
+        g_mounted = false;
+        g_mount_status = EOS_STORAGE_MOUNT_FAILED;
+        knl_fs_unlock();
+        return EOS_STORAGE_E_IO;
+    }
+
+    g_mount_status = EOS_STORAGE_MOUNT_OK;
 
     knl_fs_unlock();
 
@@ -158,14 +187,29 @@ void eos_storage_fatfs_poll(bool present) {
             g_mounted = false;
         }
 
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        g_mount_retry = 0;
+
         knl_fs_unlock();
         return;
     }
 
     knl_fs_unlock();
 
-    if (!g_mounted) {
-        (void)eos_storage_fatfs_mount();
+    if (g_mounted) {
+        g_mount_retry = 0;
+        return;
+    }
+
+    if (g_mount_retry > 0) {
+        g_mount_retry--;
+        return;
+    }
+
+    if (eos_storage_fatfs_mount() != 0) {
+        g_mount_retry = EOS_STORAGE_MOUNT_RETRY;
+    } else {
+        g_mount_retry = 0;
     }
 }
 
@@ -188,6 +232,11 @@ const t_eos_storage *eos_storage_fatfs(void) {
     }
 
     return &g_storage;
+}
+
+t_eos_storage_mount eos_storage_fatfs_status(void) {
+
+    return g_mount_status;
 }
 
 /*----- Static function implementations ------------------------------*/

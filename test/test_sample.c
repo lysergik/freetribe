@@ -444,7 +444,7 @@ static void test_wav(void) {
     check(eos_wav_parse(_mem_read, &source, &info) == -3, "bad riff refused",
           __LINE__);
 
-    /* A 16 bit data chunk always has an even byte count. */
+    /* A 16 bit data chunk must hold whole frames. */
     length = _make_wav(wav, 1000, 1, 16, 0);
     _put_le32(&wav[40], 2001u);
     source.data = wav;
@@ -452,6 +452,15 @@ static void test_wav(void) {
     source.pos = 0;
     check(eos_wav_parse(_mem_read, &source, &info) == -6,
           "odd data byte count refused", __LINE__);
+
+    /* Six bytes is one and a half stereo frames, not one. */
+    length = _make_wav(wav, 100, 2, 16, 0);
+    _put_le32(&wav[40], 6u);
+    source.data = wav;
+    source.length = length;
+    source.pos = 0;
+    check(eos_wav_parse(_mem_read, &source, &info) == -6,
+          "partial stereo frame refused", __LINE__);
 
     /* Import streams the PCM and produces a header that matches it. */
     length = _make_wav(wav, 1000, 1, 16, 0);

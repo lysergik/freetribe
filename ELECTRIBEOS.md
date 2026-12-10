@@ -2,7 +2,7 @@
 
 Status: architecture and measurement reference
 Owner: architecture/DSP workstreams
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 A clean-room Electribe 2 operating system, built on
 [vanasoft23/freetribe](https://github.com/vanasoft23/freetribe) for its
@@ -142,10 +142,10 @@ the suite.
   a stray temporary. Backends without a rename still work and are simply not
   atomic, which `eos_storage_is_atomic()` says out loud.
 * **Recovery collects first, then repairs.** `eos_storage_recover()` lists
-  the directory into a small array of at most eight backups and eight
-  temporaries and only then renames or unlinks; FatFS says nothing about
-  what happens to `f_readdir` when the directory it is walking changes
-  underneath it. Orphaned temporaries are removed, an orphaned backup takes
+  the directory into a small array of eight backups and eight temporaries,
+  repairs that batch, and lists again until neither remains; FatFS says
+  nothing about what happens to `f_readdir` when the directory it is walking
+  changes underneath it. Orphaned temporaries are removed, an orphaned backup takes
   the pattern's name, a stale one goes, and erasing a slot removes its
   temporary and backup as well, so recovery cannot bring an erased pattern
   back. When the pattern is missing and the backup is the only copy, a save
@@ -164,6 +164,12 @@ the suite.
   returning `FR_DISK_ERR` until reboot. The product loop calls
   `eos_storage_fatfs_poll_present()` once per pass, so it is the slot that is
   polled, not the volume that is assumed.
+* **A bad card says why.** The mount result is a status: no card, card not
+  FAT, or card error. A save, load or sample import shows the matching
+  dialog, so `FR_NO_FILESYSTEM` is never silently ignored. Recovery repeats
+  in passes of eight until no backup or temporary remains, so a ninth or
+  later one is repaired too; a repair that fails fails the mount and shows
+  `CARD ERROR`.
 * **Which slots are used** comes from one directory read
   (`eos_storage_pattern_map`), not 250 `f_stat` calls.
 
@@ -256,9 +262,11 @@ polyrhythms, reverse playback, ratchets, micro timing, swing, probability,
 mute/fill, double buffer handoff, publishing, file round trip and CRC
 rejection, scene crossfades, knob page coverage of all 60 part parameters,
 scene renaming, the 3x5 display drawn into a pixel buffer, the kernel user
-event queue's drop count and pump limit, and every size and offset in the
-shared block pinned against `EOS_SHARED_VERSION`. The current counts live in
-`docs/STATUS.md`; they are not repeated here.
+event queue's drop count and pump limit, the app panel and sample files
+linked into the suite so the NULL-storage save, load and sample routes show
+their mount dialogs, and every size and offset in the shared block pinned
+against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
+they are not repeated here.
 
 Another 188 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
@@ -592,7 +600,7 @@ Verified on host:
   right offset, and a corrupt entry clearing its stale bank slot with a
   refusal count
 * WAV import: RIFF walking with a LIST chunk in the way, refusal of 8 bit,
-  three channel and odd data byte files, streamed packing, CRC matching the
+  three channel and partial frame files, streamed packing, CRC matching the
   PCM, half-word padding, and a byte budget truncating cleanly
 * seeking: a jump lands on the next boundary, the part index follows it, a
   step in flight is allowed to finish, and the control block publishes the

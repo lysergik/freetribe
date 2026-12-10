@@ -199,6 +199,22 @@ void eos_panel_storage_message(t_eos_screen *screen, int result, bool save) {
     }
 }
 
+void eos_panel_storage_mount_message(t_eos_screen *screen,
+                                     t_eos_storage_mount status) {
+
+    if (screen == NULL) {
+        return;
+    }
+
+    if (status == EOS_STORAGE_MOUNT_NO_CARD) {
+        eos_screen_dialog(screen, "NO CARD", "INSERT A CARD");
+    } else if (status == EOS_STORAGE_MOUNT_NOT_FAT) {
+        eos_screen_dialog(screen, "CARD NOT FAT", "FORMAT ON A PC");
+    } else if (status == EOS_STORAGE_MOUNT_FAILED) {
+        eos_screen_dialog(screen, "CARD ERROR", "CHECK THE CARD");
+    }
+}
+
 void eos_panel_sample_message(t_eos_screen *screen,
                               eos_panel_sample_result result) {
 

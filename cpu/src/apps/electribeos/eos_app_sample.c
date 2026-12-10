@@ -139,10 +139,19 @@ static void _import_sample_slot(uint8_t slot, bool quiet) {
     bool had_old;
     int uploaded;
 
-    if ((storage == 0) || (storage->open == 0) || (storage->close == 0)) {
+    if (storage == 0) {
+        if (!quiet) {
+            eos_panel_storage_mount_message(&g_screen,
+                                            eos_storage_fatfs_status());
+            ft_print("sample: storage unavailable");
+        }
+        return;
+    }
+
+    if ((storage->open == 0) || (storage->close == 0)) {
         if (!quiet) {
             eos_panel_sample_message(&g_screen, EOS_PANEL_SAMPLE_NO_CARD);
-            ft_print("sample: no card");
+            ft_print("sample: no card backend");
         }
         return;
     }

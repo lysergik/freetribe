@@ -539,7 +539,7 @@ READY
 
 ```
 
-If no card is present the screen says `NO CARD` and `RUNNING IN MEMORY`.
+If no card is present the screen says `NO CARD` and `INSERT A CARD`.
 The boot never waits for a button.
 
 ## 4. The part editor
@@ -1696,7 +1696,9 @@ Every error is a dialog, not a serial line. The dialog is in section 3.10.
 
 | Error | Cause | What to do |
 | --- | --- | --- |
-| `NO CARD` | No card or no `/EOS` | Fit a FAT32 card |
+| `NO CARD` | No card in the slot | Fit a FAT32 card |
+| `CARD NOT FAT` | The card has no FAT volume | Copy your files off, format it as FAT32 on a computer, then retry. Formatting erases the card |
+| `CARD ERROR` | The card did not mount, or recovery failed | Reinsert or replace the card |
 | `CARD FULL` | No space for the temporary | Delete a pattern or sample |
 | `WRITE ERROR` | Card removed or bad block | Reinsert, retry |
 | `BAD FILE` | Wrong magic, version or CRC | Keep the old pattern |
@@ -1704,8 +1706,9 @@ Every error is a dialog, not a serial line. The dialog is in section 3.10.
 | `NO SAMPLE MEMORY` | Arena is full | Delete a sample |
 | `PROJECT MISSING` | The boot project is absent | Load another or make a new one |
 
-A failed save keeps the old file and says `SLOT UNCHANGED`. A failed load
-says `KEPT PATTERN`. `M3`, `M12`.
+A failed save keeps the old file; a write failure says `SLOT UNCHANGED`. A
+failed load keeps the live pattern; a bad file says `KEPT PATTERN`. `M3`,
+`M12`.
 
 ### 15.4 What a pattern contains
 

@@ -36,6 +36,7 @@
 #include <stdint.h>
 
 #include "eos_screen.h"
+#include "eos_storage.h"
 #include "eos_ui.h"
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -85,6 +86,10 @@ void eos_panel_encoder(t_eos_screen *screen, t_eos_ui *ui,
 
 /** Show the save or load result: a toast on success, a dialog on failure. */
 void eos_panel_storage_message(t_eos_screen *screen, int result, bool save);
+
+/** Show why the card cannot be used: no card, not FAT, or a card error. */
+void eos_panel_storage_mount_message(t_eos_screen *screen,
+                                     t_eos_storage_mount status);
 
 /** Show the sample import result: a toast on success, a dialog on failure. */
 void eos_panel_sample_message(t_eos_screen *screen,
