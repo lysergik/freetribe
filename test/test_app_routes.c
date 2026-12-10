@@ -975,6 +975,38 @@ void run_app_routes(void) {
     check(_stored(&g_stored, 6) && (g_stored.bpm == 144),
           "the paste replaces the file", __LINE__);
 
+    /* A temporary save and a copy use separate buffers: neither one loses
+     * the other, and the pair stays inside the CPU RAM budget. */
+    check((2u * sizeof(t_eos_pattern)) <= EOS_APP_HISTORY_BUDGET,
+          "the snapshot and clipboard fit the RAM budget", __LINE__);
+
+    g_ui.shift = false;
+    g_pattern.bpm = 150;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    g_button_callback(EOS_BTN_MFX_HOLD, false);
+
+    g_pattern.bpm = 100;
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+
+    g_ui.browse_slot = 7;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    g_button_callback(EOS_BTN_MFX_HOLD, false);
+    check(_stored(&g_stored, 7) && (g_stored.bpm == 150),
+          "a temporary save leaves the clipboard alone", __LINE__);
+
+    g_ui.shift = false;
+    g_pattern.bpm = 90;
+    g_button_callback(EOS_BTN_MFX_HOLD, true);
+    g_button_callback(EOS_BTN_MFX_HOLD, false);
+
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_EXIT, true);
+    g_button_callback(EOS_BTN_EXIT, false);
+    check(g_pattern.bpm == 100, "a copy leaves the snapshot alone", __LINE__);
+    g_ui.shift = false;
+
     /* Chain editing has a control again in the browser. */
     g_ui.shift = false;
     g_pattern.chain_active = 0;

@@ -46,6 +46,18 @@
 #include "eos_screen.h"
 #include "eos_ui.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+/**
+ * RAM the two history copies may use: the temporary snapshot and the copy
+ * clipboard, each one `t_eos_pattern`.
+ *
+ * External RAM is 64 MiB (`cpu/src/kernel/kernel.lds`), so this cap is 0.3%
+ * of it. A change that needs more must shrink or share the copies, not raise
+ * this number without a new memory decision.
+ */
+#define EOS_APP_HISTORY_BUDGET (192u * 1024u)
+
 /*----- Extern variable definitions ----------------------------------*/
 
 /** The live pattern: what the panel edits and the DSP plays. */

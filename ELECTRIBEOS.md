@@ -83,6 +83,16 @@ sample arena at `0xC1000000`: the first malloc would have handed out memory
 the DSP was using. It is 512 KiB now, more than the five stacks and the two
 queues need, and every fixed window stays clear.
 
+The CPU keeps two full pattern copies in that external RAM: the temporary
+snapshot behind `SHIFT` + `ENTER` and the copy clipboard behind `MFX_HOLD`.
+The host build reports `sizeof(t_eos_pattern)` as 85,222 bytes, so the pair
+is 166.4 KiB, about 0.25% of the 64 MiB window in `cpu/src/kernel/kernel.lds`.
+That is not too heavy, so the two stay separate: a temporary save must not
+lose a copied pattern, and a copy must not lose the undo point. The pair is
+capped at 192 KiB by `EOS_APP_HISTORY_BUDGET` in `eos_app.h`; a compile-time
+check refuses a larger copy, and the host route test proves the two buffers
+stay independent. No target map or high-water measurement exists yet.
+
 Two things follow from preemption and are handled rather than assumed:
 
 * **Panel events are not delivered in the panel task.** The panel task parses

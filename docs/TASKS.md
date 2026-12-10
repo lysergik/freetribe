@@ -74,7 +74,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P2.7 | `done` | `P1` | Feedback audit: no serial-only result, every failure has a dialog, no placeholder data | openhands | `electribeos` | `eos_screen`, `eos_panel_actions`, `eos_app_*`, tests | Save/load/sample/tap results are on the panel and no shipping screen invents data | — | — |
 | P2.8 | `done` | `P2` | Open the sample detail from the SOUND sampler page and audition it | openhands | `electribeos` | `eos_app_panel.c`, `eos_panel_nav.c`, `test_panel.c`, `test_app_routes.c`, docs | ENTER on page 6 opens the part's sample detail; ENTER auditions while held; EXIT returns to the page | — | — |
 | P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
-| P3.2 | `claimed` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `fix/p3.2-history-ram` | `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | Check the two RAM history copies against the target memory and guard the size. |
+| P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | — |
 | P3.3 | `ready` | `P2` | Songs and chains: song entries, repeats, transpose, scene, length; chain ownership moves out of the pattern | — | — | `eos_song.*`, `eos_storage.*`, `eos_screen.c`, `eos_app_panel.c`, tests | A song plays a chain of patterns with repeats and transpose; the chain is stored with the song | — | Add the song model and a host playback test. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
@@ -585,6 +585,29 @@ merge. No document conflict was left open; the merge needed none.
 - Check: 2061 logic, 64 queue and 217 render checks pass; the sanitizer run
   passes with 2058 logic, 217 render and 64 queue; both syntax passes are
   clean.
+
+### P3.2 RAM evidence
+
+- Claim `13335f4`; this record follows on `fix/p3.2-history-ram`.
+- The target link puts `.bss` and the FreeRTOS heap in 64 MiB external RAM
+  (`cpu/src/kernel/kernel.lds`: `EXT_RAM` at `0xC0000000`, length
+  `0x4000000`). The host build reports `sizeof(t_eos_pattern)` as 85,222
+  bytes, so the temporary snapshot plus the copy clipboard is 166.4 KiB,
+  about 0.25% of that window. Both copies stay.
+- `EOS_APP_HISTORY_BUDGET` in `eos_app.h` is 192 KiB. A file-scope typedef in
+  `eos_app_panel.c` fails the build when the two copies exceed it, so a
+  later change cannot grow them silently.
+- The route test copies a pattern, takes a temporary save, pastes the copy
+  and loads the stored file back, so the clipboard survives the snapshot. It
+  then copies again, reloads the snapshot and checks the live tempo, so the
+  snapshot survives a copy. It also checks the pair against the budget.
+- `ELECTRIBEOS.md` now records the two copies, their size and the choice to
+  keep them separate.
+- Check: 2064 logic, 64 queue and 217 render checks pass; sanitize passes
+  with 2061 logic, 217 render and 64 queue; both syntax passes are clean.
+- Not verified: no target build or memory map was produced here; the sizes
+  come from the host build of the same struct. No memory high-water
+  measurement exists.
 
 ## Claim template
 

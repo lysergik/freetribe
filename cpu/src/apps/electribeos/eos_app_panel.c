@@ -108,6 +108,11 @@ static bool g_paste_pending;
 static bool g_slot_clear_pending;
 static bool g_init_pending;
 
+/* The snapshot and the clipboard are two full patterns in external RAM. The
+ * budget keeps a future change from growing them without a decision. */
+typedef char eos_app_history_fits_budget[
+    ((2u * sizeof(t_eos_pattern)) <= EOS_APP_HISTORY_BUDGET) ? 1 : -1];
+
 /*----- Extern function implementations ------------------------------*/
 
 void eos_app_panel_attach(void) {
