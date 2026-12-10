@@ -23,7 +23,7 @@ This board holds the work that is ready or in progress. The order comes from
 | --- | --- | --- | --- | --- | --- | --- |
 | D0.1 | `done` | Establish the documentation map, status, roadmap, workflow and UI contract | integrator | `docs/*` | `docs/`, root indexes | The new documents exist, root docs point to them, and no duplicated status claim remains |
 | S1 | `done` | Bound the sample arena, registry and bank, and send the last WAV half-word (audit P1.5) | Buffy | `electribeos` | `eos_sample_arena.*`, `eos_sample_bank.h`, `eos_wav.c`, `eos_app_sample.c`, `test_sample.c` | A bad header or registry entry is refused, a 3-frame mono WAV sends two words, and the host suite passes |
-| D0.2 | `ready` | Reconcile the manual, control map and TODO with the new authorities | docs | — | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `README.md` | No contradiction on scene count, voice budget, workspace names or status words |
+| D0.2 | `done` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `freebuff/b0c36089a90741e4fc49bd32` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words |
 | P1.1 | `ready` | Boot log from the kernel, startup, panel and DSP tasks | platform | — | `cpu/src/kernel/`, boot docs | A serial log shows the scheduler and task creation; failures are named |
 | P1.2 | `ready` | DSP ready handshake and bounded retry | platform/DSP | — | `svc_dsp`, `svc_cpu`, `dev_dsp`, `main.c` | A loader failure and a missing ready message both produce a visible fault |
 | P1.3 | `ready` | Measure the real DSP clock and block cost | DSP | — | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions |
@@ -31,6 +31,30 @@ This board holds the work that is ready or in progress. The order comes from
 | P2.2 | `ready` | PERFORM grid with live data | UI | — | `eos_screen`, `eos_app_panel`, `test_screen` | Part grid, meters, selection, mute/solo and dirty mark are live |
 | P2.3 | `ready` | SEQUENCE grid and inline detail | UI/sequencer | — | `eos_screen`, `eos_ui`, `eos_seq`, tests | Step grid, playhead, focus, record and locks have route tests |
 | P2.4 | `ready` | SOUND pages with graph | UI/DSP | — | `eos_screen`, parameter registry, tests | Six pages, eight cells and a graph; every parameter has one home |
+
+## D0.2 evidence
+
+- Workspace names now match [`docs/UI.md`](UI.md) in both control documents:
+  `PERFORM`, `SEQUENCE`, `SOUND`, `LIBRARY`, with `SCENE` and `SYSTEM` as
+  overlays. `KEYBOARD` is a pad mode inside `PERFORM`.
+- `usermanual.md` section 2.6 was a layer table with nine entries; it is now
+  the four workspaces plus two overlays, and section 3.11 and chapter 17 use
+  the same names.
+- `usermanual.md` chapter tags map to the status words: `BUILT` is
+  `BUILT-HOST`, `TARGET` is `SPEC`, `WIRED` is `WIRED`. Section 18.1 and the
+  `M1` to `M3` rows use the status words directly and link to
+  [`STATUS.md`](STATUS.md).
+- Scene count is 8 in every live document; the 8 versus 16 question is closed
+  in `docs/UI.md`.
+- Voice wording is unchanged: 32 slots, about 14 in the budget, never a
+  32-voice shipping claim. `README.md`, `TODO.md`, `usermanual.md`,
+  `PRODUCT.md` and `STATUS.md` agree.
+- Check: `grep -rn` for `PERFORMANCE`, `PART layer`, `SEQ layer`,
+  `PATTERN layer`, `SAMPLE layer` and `SYSTEM layer` over the root documents
+  returns only the audit and decision files, which are historical and not
+  edited.
+- Not verified: nothing here is a code or hardware claim. The code still uses
+  its own `EOS_LAYER_*` enum names.
 
 ## S1 evidence
 
