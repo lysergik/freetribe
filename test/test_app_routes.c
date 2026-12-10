@@ -66,6 +66,7 @@ t_eos_publish g_publish;
 t_eos_ui g_ui;
 t_eos_screen g_screen;
 uint8_t g_dirty;
+uint8_t g_unsaved;
 bool g_playing;
 
 static void (*g_button_callback)(uint8_t, bool);
@@ -154,6 +155,7 @@ void run_app_routes(void) {
     g_ui.browse_slot = 0;
     g_ui.shift = false;
     g_dirty = 0;
+    g_unsaved = 0;
     g_playing = false;
 
     eos_app_panel_attach();
@@ -191,6 +193,27 @@ void run_app_routes(void) {
     g_mount_status = EOS_STORAGE_MOUNT_FAILED;
     eos_app_sample_import();
     CHECK_DIALOG(g_screen, "CARD ERROR", "CHECK THE CARD");
+
+    /* A pattern edit marks the state unsaved; a layer switch does not. */
+    eos_screen_init(&g_screen);
+    g_ui.layer = EOS_LAYER_PERFORM;
+    g_unsaved = 0;
+    g_dirty = 0;
+    g_button_callback(EOS_BTN_MFX_SEND, true);
+    check(g_unsaved == 1, "a pattern edit marks the pattern unsaved", __LINE__);
+    check(g_dirty == 1, "a pattern edit still asks for a publish", __LINE__);
+
+    g_unsaved = 0;
+    g_dirty = 0;
+    g_button_callback(EOS_BTN_SEQUENCER, true);
+    check(g_unsaved == 0, "a layer switch does not mark the pattern unsaved",
+          __LINE__);
+
+    /* A failed save leaves the unsaved mark in place. */
+    g_unsaved = 1;
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(g_unsaved == 1, "a failed save keeps the unsaved mark", __LINE__);
 
     /* Do not leave the display sink pointing at the test callback. */
     eos_display_init(NULL);

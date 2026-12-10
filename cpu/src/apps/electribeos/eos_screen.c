@@ -592,6 +592,11 @@ void eos_screen_status_line(const t_eos_screen_status *status, char *out,
     _append(line, &pos, _transport(status));
     _append(line, &pos, " B");
     _append_num(line, &pos, (uint16_t)(status->bar + 1u), 1);
+
+    if (status->dirty) {
+        _append(line, &pos, " *");
+    }
+
     _copy_text(out, cap, line);
 }
 
@@ -618,28 +623,41 @@ static void _footer(t_eos_gfx *gfx, const char *line) {
     eos_gfx_text_inv(gfx, 1, EOS_SCREEN_FOOTER_Y, line, 1);
 }
 
+static char _pan_letter(uint16_t pan) {
+
+    if (pan < (EOS_PARAM_MAX / 3u)) {
+        return 'L';
+    }
+
+    if (pan > ((EOS_PARAM_MAX * 2u) / 3u)) {
+        return 'R';
+    }
+
+    return 'C';
+}
+
 static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
                        const t_eos_pattern *pattern, const t_eos_ui *ui,
                        const t_eos_screen_status *status) {
 
     char line[EOS_SCREEN_LINE];
-
-    (void)screen;
     char name[8];
     uint8_t pos = 0;
     uint8_t part;
+    uint16_t level;
+    uint16_t cutoff;
+    uint16_t pan;
+
+    (void)screen;
 
     _part_name(pattern, ui->part, name, sizeof(name));
-
-    _append(line, &pos, "A");
-    _append_num(line, &pos, (uint16_t)((eos_ui_slot_of(ui) % 16u) + 1u), 2);
-    _append(line, &pos, " ");
+    _append(line, &pos, "PERFORM  ");
     _append(line, &pos, name);
-    _append(line, &pos, " ");
-    _append_num(line, &pos, status->bpm, 3);
-    _append(line, &pos, " BPM ");
-    _append(line, &pos, _transport(status));
-    _append(line, &pos, ">");
+
+    if (ui->layer == EOS_LAYER_PART) {
+        _append(line, &pos, "  KEYBOARD");
+    }
+
     _header(gfx, line);
 
     for (part = 0; part < EOS_PART_COUNT; part++) {
@@ -647,17 +665,18 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         uint8_t col = (uint8_t)(part % 4u);
         uint8_t row = (uint8_t)(part / 4u);
         int16_t x = (int16_t)(col * 32);
-        int16_t y = (int16_t)(12 + (row * 10));
-        uint16_t level = eos_patch_get(&pattern->part[part], EOS_P_AMP_LEVEL);
-        uint8_t meter = (uint8_t)((level * 4u) / EOS_PARAM_MAX);
+        int16_t y = (int16_t)(12 + (row * 8));
+        uint16_t part_level =
+            eos_patch_get(&pattern->part[part], EOS_P_AMP_LEVEL);
+        uint8_t meter = (uint8_t)((part_level * 4u) / EOS_PARAM_MAX);
         bool selected = (part == ui->part);
         bool muted = ((pattern->scene[ui->scene].mute >> part) & 1u) != 0;
         bool solo = ((pattern->scene[ui->scene].solo >> part) & 1u) != 0;
 
         if (selected) {
-            eos_gfx_fill(gfx, x, y, 32, 10, true);
+            eos_gfx_fill(gfx, x, y, 32, 8, true);
         } else {
-            eos_gfx_box(gfx, x, y, 32, 10, true);
+            eos_gfx_box(gfx, x, y, 32, 8, true);
         }
 
         pos = 0;
@@ -678,7 +697,7 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
 
         if (meter > 0u) {
-            eos_gfx_fill(gfx, (int16_t)(x + 1), (int16_t)(y + 7), meter, 2,
+            eos_gfx_fill(gfx, (int16_t)(x + 1), (int16_t)(y + 6), meter, 2,
                          !selected);
         }
 
@@ -691,11 +710,29 @@ static void _draw_home(t_eos_gfx *gfx, const t_eos_screen *screen,
         }
 
         if (status->playing && (part == ui->part)) {
-            eos_gfx_pixel(gfx, (int16_t)(x + 29), (int16_t)(y + 8), true);
+            eos_gfx_pixel(gfx, (int16_t)(x + 29), (int16_t)(y + 6),
+                          !selected);
         }
     }
 
-    _footer(gfx, "PAD SEL TRIG PAGE 1/6 ENTER ED");
+    level = eos_patch_get(&pattern->part[ui->part], EOS_P_AMP_LEVEL);
+    cutoff = eos_patch_get(&pattern->part[ui->part], EOS_P_CUTOFF);
+    pan = eos_patch_get(&pattern->part[ui->part], EOS_P_PAN);
+
+    _part_name(pattern, ui->part, name, sizeof(name));
+    _short_name(name, line);
+    pos = (uint8_t)strlen(line);
+    _append(line, &pos, "  LVL ");
+    _append_num(line, &pos, (uint16_t)((level * 100u) / EOS_PARAM_MAX), 3);
+    _append(line, &pos, "  CUT ");
+    _append_num(line, &pos, cutoff, 4);
+    _append(line, &pos, "  PAN ");
+    line[pos] = _pan_letter(pan);
+    pos++;
+    line[pos] = '\0';
+    eos_gfx_text(gfx, 1, 45, line, 1);
+
+    _footer(gfx, "PAD PART TRIG PAGE ENTER SOUND");
 }
 
 static void _draw_param(t_eos_gfx *gfx, const t_eos_screen *screen,

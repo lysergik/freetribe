@@ -140,6 +140,7 @@ S1 P01 120 PLAY B1
 | `120` | Tempo in BPM |
 | `PLAY` | `STOP`, `PLAY` or `REC` |
 | `B1` | Bar 1 to 8 of the current step page |
+| `*` | The pattern has unsaved changes; it clears on save or load |
 
 The status row is **WIRED**. The shell and the name and performance overlays
 show it. `M3`.

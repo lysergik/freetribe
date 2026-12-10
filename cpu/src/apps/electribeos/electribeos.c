@@ -59,6 +59,7 @@ t_eos_publish g_publish;
 t_eos_ui g_ui;
 t_eos_screen g_screen;
 uint8_t g_dirty;
+uint8_t g_unsaved;
 bool g_playing;
 
 static t_eos_chain_run g_chain;
@@ -101,6 +102,7 @@ bool app_init(void) {
     eos_publish_gain(&g_publish, g_gain);
 
     g_dirty = 1;
+    g_unsaved = 0;
 
     eos_app_panel_attach();
 

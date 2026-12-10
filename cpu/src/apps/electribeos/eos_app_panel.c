@@ -66,6 +66,7 @@ static uint8_t _record_pad(uint8_t pad, uint8_t vel, bool playing);
 static void _record_result(uint8_t step);
 static void _knob_callback(uint8_t index, uint8_t value);
 static void _encoder_callback(uint8_t index, uint8_t value);
+static void _mark_unsaved(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -91,6 +92,12 @@ static t_eos_gfx g_gfx_shown;
 static bool g_gfx_valid;
 static bool g_clear_pending;
 static uint8_t g_painted_layer = 0xffu;
+
+static void _mark_unsaved(void) {
+
+    g_dirty = 1;
+    g_unsaved = 1;
+}
 
 static void _paint_leds(void) {
 
@@ -147,6 +154,7 @@ static void _paint_display(void) {
     status.bar = (playhead != 0) ? (uint8_t)(playhead->step / 16u) : 0u;
     status.playing = g_playing;
     status.recording = g_ui.recording;
+    status.dirty = (g_unsaved != 0);
 
     if (g_ui.name_edit) {
         g_gfx_valid = false;
@@ -273,7 +281,7 @@ static void _button_callback(uint8_t index, bool state) {
             if (yes && g_clear_pending &&
                 (g_ui.scene < EOS_SCENE_COUNT)) {
                 eos_scene_clear(&g_pattern.scene[g_ui.scene]);
-                g_dirty = 1;
+                _mark_unsaved();
                 eos_screen_toast(&g_screen, "SCENE CLEARED");
             }
 
@@ -309,7 +317,7 @@ static void _button_callback(uint8_t index, bool state) {
 
         if (bpm != 0u) {
             g_pattern.bpm = bpm;
-            g_dirty = 1;
+            _mark_unsaved();
             eos_screen_toast(&g_screen, "TAP TEMPO");
             ft_printf("tap %d bpm", (int)bpm);
         }
@@ -352,6 +360,10 @@ static void _button_callback(uint8_t index, bool state) {
 
         result = eos_storage_save_pattern(storage, 0, slot, &g_pattern);
 
+        if (result == 0) {
+            g_unsaved = 0;
+        }
+
         eos_panel_storage_message(&g_screen, result, true);
 
         ft_printf("save %d slot %d", result, (int)slot + 1);
@@ -389,6 +401,7 @@ static void _button_callback(uint8_t index, bool state) {
 
         if (result == 0) {
             g_dirty = 1;
+            g_unsaved = 0;
             eos_app_sample_import_pattern();
         }
 
@@ -404,7 +417,7 @@ static void _button_callback(uint8_t index, bool state) {
 
         /* The panel just edited part or master parameters, so hand them
          * to the DSP instead of waiting for the next part switch. */
-        g_dirty = 1;
+        _mark_unsaved();
     }
 
     /* The performance overlay belongs to PERFORM only. */
@@ -444,7 +457,7 @@ static void _record_result(uint8_t step) {
 
     if (step != 0xffu) {
         g_screen.step = step;
-        g_dirty = 1;
+        _mark_unsaved();
     }
 }
 
@@ -463,7 +476,7 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
         }
 
         if (on) {
-            g_dirty = 1;
+            _mark_unsaved();
             eos_live_note_on(live, g_ui.part, note, (vel == 0) ? 100 : vel);
         } else {
             eos_live_note_off(live, g_ui.part, note);
@@ -504,7 +517,7 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
     }
 
     if (eos_ui_pad(&g_ui, &g_pattern, pad, state)) {
-        g_dirty = 1;
+        _mark_unsaved();
     }
 
     if ((g_ui.layer == EOS_LAYER_SEQUENCER) && (!g_ui.shift)) {
@@ -534,7 +547,7 @@ static void _knob_callback(uint8_t index, uint8_t value) {
     }
 
     if (result.dirty) {
-        g_dirty = 1;
+        _mark_unsaved();
     }
 }
 
@@ -549,7 +562,7 @@ static void _encoder_callback(uint8_t index, uint8_t value) {
     }
 
     if (result.dirty) {
-        g_dirty = 1;
+        _mark_unsaved();
     }
 }
 

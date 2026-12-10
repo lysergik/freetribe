@@ -21,7 +21,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 1571 checks | Portable sequencing, formats, storage, UI model, shared layout |
+| Host logic (`make -C test`) | 1580 checks | Portable sequencing, formats, storage, UI model, shared layout |
 | Queue (`make -C test`) | 61 checks | Kernel user-event queue |
 | Render (`make -C test dsp`) | 188 checks | Real DSP engine rendered on the host |
 | Sanitizers | all three suites | ASan and UBSan pass |
@@ -41,9 +41,9 @@ count is needed, link here.
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
 | Sequencer and playhead | 128 steps, part lengths, swing, micro, ratchet, probability, seek, chains | Host suite | `BUILT-HOST` | Play a pattern on target without dropout |
 | Parameter locks | Lock scheduling and host routes | Host suite | `BUILT-HOST` | Locks land on the frame of the step on target |
-| CPU app and panel | The app panel and sample sources link on the host; the NULL-storage save, load and sample routes are host-tested | `make -C test`, `test_app_routes`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
+| CPU app and panel | The app panel and sample sources link on the host; the NULL-storage save, load and sample routes and the unsaved mark lifecycle are host-tested | `make -C test`, `test_app_routes`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
 | Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer; every non-boot screen keeps the status, title, body, knob rail and footer bands | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
-| UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
+| UI data wiring | The PERFORM grid, its inspector row and the unsaved mark are live; several other screens still show placeholders | `test_screen`, `test_app_routes` | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
 | Storage | Save/load/recovery over a stream backend; mount status mapping, more than eight backups, a failed repair, the card dialogs and the NULL-storage save, load and sample routes are host-tested; atomic order modelled | `test_storage`, `test_actions`, `test_app_routes` | `BUILT-HOST` | SD card mount, save, load and power cycle |
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |

@@ -233,7 +233,9 @@ The 4 by 4 grid is the primary visual. Each cell shows the part number, a
 three-character name and a four-pixel level meter. The selected cell is
 inverted. A muted part is dashed. A soloed part carries `S`. A playing part
 shows a blinking dot. The grid is always live, even while another workspace
-is open; returning to PERFORM shows the current state, not a stale copy.
+is open; returning to PERFORM shows the current state, not a stale copy. The
+inspector row under the grid names the selected part and its level, cutoff
+and pan.
 
 The first eight knobs edit the selected part's current page. The last three
 are fixed: shape, insert mix and master volume. `TRIGGER` changes the page.

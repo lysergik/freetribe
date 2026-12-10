@@ -70,6 +70,7 @@ typedef struct {
     uint8_t bar;
     bool playing;
     bool recording;
+    bool dirty; ///< The live pattern has unsaved edits.
 } t_eos_screen_status;
 
 typedef struct {

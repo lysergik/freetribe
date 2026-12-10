@@ -41,12 +41,12 @@ static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
-    0x5ce0a7c6u, 0x0c0fbf3eu, 0xfe76a91du, 0x17ef2207u,
+    0xad7eec40u, 0x0c0fbf3eu, 0xfe76a91du, 0x17ef2207u,
     0x44be1f30u, 0x0cde27d5u, 0x2e0ee39fu, 0x41f16239u,
     0x697c93ebu};
 
-static const uint32_t g_dialog_hash = 0x211ed602u;
-static const uint32_t g_toast_hash = 0x35da9487u;
+static const uint32_t g_dialog_hash = 0x223391bfu;
+static const uint32_t g_toast_hash = 0x31c719b6u;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -266,6 +266,39 @@ void run_screen(void) {
     check(!eos_gfx_get(&g_gfx, 111, 52),
           "the last knob cell is inverted", __LINE__);
     g_screen.focus = 0;
+
+    /* The status row carries the unsaved mark. */
+    {
+        char line[40];
+
+        g_status.dirty = true;
+        eos_screen_status_line(&g_status, line, (uint8_t)sizeof(line));
+        check(strchr(line, '*') != NULL,
+              "the dirty mark is in the status line", __LINE__);
+
+        g_status.dirty = false;
+        eos_screen_status_line(&g_status, line, (uint8_t)sizeof(line));
+        check(strchr(line, '*') == NULL,
+              "a clean pattern has no dirty mark", __LINE__);
+    }
+
+    /* PERFORM keeps the 4 by 4 grid and adds the selected part inspector. */
+    {
+        uint8_t x;
+        bool lit = false;
+
+        _draw(EOS_SCREEN_HOME);
+        check(eos_gfx_get(&g_gfx, 0, 12),
+              "the first part cell starts at row 12", __LINE__);
+        check(eos_gfx_get(&g_gfx, 0, 19),
+              "a part cell is eight pixels tall", __LINE__);
+
+        for (x = 0; x < EOS_GFX_WIDTH; x++) {
+            lit = lit || eos_gfx_get(&g_gfx, x, 45);
+        }
+
+        check(lit, "the PERFORM inspector row is drawn", __LINE__);
+    }
 
     /* The step detail selects one field and shows the step's lock count. */
     {
