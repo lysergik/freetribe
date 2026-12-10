@@ -35,7 +35,9 @@
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_STORAGE_PREFIX "/EOS/PAT_"
+#define EOS_STORAGE_SONG_PREFIX "/EOS/SONG_"
 #define EOS_STORAGE_SAMPLE_PREFIX "/EOS/SMP_"
+#define EOS_STORAGE_SONG_SLOTS EOS_SONG_MAX
 
 /*----- Typedefs -----------------------------------------------------*/
 
@@ -44,6 +46,10 @@ typedef struct {
     t_eos_file *file;
     int status;
 } t_file_stream;
+
+typedef int (*t_storage_write)(const void *object, t_eos_write_fn write,
+                               void *ctx);
+typedef int (*t_storage_read)(void *object, t_eos_read_fn read, void *ctx);
 
 /* One pass repairs at most this many of each; a directory with more is
  * listed again after the first batch is repaired. */
@@ -66,10 +72,25 @@ static int _stream_write(void *ctx, const uint8_t *data, uint32_t length);
 static int _stream_read(void *ctx, uint8_t *data, uint32_t length);
 static void _path(char *buffer, uint32_t size, uint8_t slot,
                   const char *prefix, const char *suffix);
-static int _slot_of_suffixed(const char *name, const char *suffix);
+static int _slot_of_suffixed(const char *name, const char *prefix,
+                             const char *suffix);
 static int _slot_of_name(const char *name);
+static int _song_slot_of_name(const char *name);
 static void _map_visit(void *user, const char *name);
+static void _song_map_visit(void *user, const char *name);
 static void _recover_visit(void *user, const char *name);
+static int _save_stream(const t_eos_storage *storage, void *ctx,
+                        const char *path, const char *temp,
+                        const char *backup, t_storage_write writer,
+                        const void *object);
+static int _load_stream(const t_eos_storage *storage, void *ctx,
+                        const char *path, t_storage_read reader,
+                        void *scratch, size_t size, void *object);
+static int _write_pattern(const void *object, t_eos_write_fn write,
+                          void *ctx);
+static int _write_song(const void *object, t_eos_write_fn write, void *ctx);
+static int _read_pattern(void *object, t_eos_read_fn read, void *ctx);
+static int _read_song(void *object, t_eos_read_fn read, void *ctx);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -91,6 +112,21 @@ void eos_storage_backup_path(char *buffer, uint32_t size, uint8_t slot) {
 void eos_storage_sample_path(char *buffer, uint32_t size, uint8_t slot) {
 
     _path(buffer, size, slot, EOS_STORAGE_SAMPLE_PREFIX, ".wav");
+}
+
+void eos_storage_song_path(char *buffer, uint32_t size, uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_SONG_PREFIX, EOS_SONG_FILE_EXT);
+}
+
+void eos_storage_song_temp_path(char *buffer, uint32_t size, uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_SONG_PREFIX, ".tmp");
+}
+
+void eos_storage_song_backup_path(char *buffer, uint32_t size, uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_SONG_PREFIX, ".bak");
 }
 
 bool eos_storage_is_atomic(const t_eos_storage *storage) {
@@ -135,13 +171,43 @@ t_eos_storage_mount eos_storage_mount_status(bool present, int result) {
     return EOS_STORAGE_MOUNT_FAILED;
 }
 
-int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
-                             uint8_t slot, const t_eos_pattern *pattern) {
+static int _write_pattern(const void *object, t_eos_write_fn write,
+                          void *ctx) {
+
+    return eos_patch_write((const t_eos_pattern *)object, write, ctx);
+}
+
+static int _write_song(const void *object, t_eos_write_fn write, void *ctx) {
+
+    return eos_song_write((const t_eos_song *)object, write, ctx);
+}
+
+static int _read_pattern(void *object, t_eos_read_fn read, void *ctx) {
+
+    return eos_patch_read((t_eos_pattern *)object, read, ctx);
+}
+
+static int _read_song(void *object, t_eos_read_fn read, void *ctx) {
+
+    return eos_song_read((t_eos_song *)object, read, ctx);
+}
+
+/**
+ * @brief   Write an object through a temporary and rename it into place.
+ *
+ * The caller supplies the three paths and a writer. The sequence is the one
+ * the pattern path has always used: write the temporary, move the old file
+ * to the backup, rename the temporary over the live name and remove the
+ * backup. A power cut between the renames leaves the backup as the only
+ * copy. Pattern recovery repairs that; song recovery is still open, so an
+ * interrupted song save leaves a `.bak` beside the slot.
+ */
+static int _save_stream(const t_eos_storage *storage, void *ctx,
+                        const char *path, const char *temp,
+                        const char *backup, t_storage_write writer,
+                        const void *object) {
 
     t_file_stream stream;
-    char path[EOS_STORAGE_PATH_LEN];
-    char temp[EOS_STORAGE_PATH_LEN];
-    char backup[EOS_STORAGE_PATH_LEN];
     const char *target;
     uint64_t free_bytes;
     bool atomic;
@@ -150,31 +216,19 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
 
     if ((storage == NULL) || (storage->open == NULL) ||
         (storage->write == NULL) || (storage->close == NULL) ||
-        (pattern == NULL) || (slot >= EOS_STORAGE_PATTERN_SLOTS)) {
+        (path == NULL) || (temp == NULL) || (backup == NULL) ||
+        (writer == NULL) || (object == NULL)) {
         return EOS_STORAGE_E_ARG;
     }
 
-    /* Refuse before touching the card: a full card should not cost the file
-     * that is already there. A backend that cannot report space is trusted,
-     * which is what every backend did before this existed. */
     if (eos_storage_free_space(storage, ctx, &free_bytes) &&
         (free_bytes < EOS_STORAGE_MIN_FREE)) {
         return EOS_STORAGE_E_NOSPACE;
     }
 
     atomic = eos_storage_is_atomic(storage);
+    target = atomic ? temp : path;
 
-    eos_storage_path(path, sizeof(path), slot);
-
-    if (atomic) {
-        eos_storage_temp_path(temp, sizeof(temp), slot);
-        target = temp;
-    } else {
-        target = path;
-    }
-
-    /* One save is one transaction: without this, two tasks saving different
-     * slots would share PAT_007.tmp and neither would be atomic. */
     if (storage->lock != NULL) {
         storage->lock(ctx);
     }
@@ -190,7 +244,7 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
         return EOS_STORAGE_E_OPEN;
     }
 
-    result = eos_patch_write(pattern, _stream_write, &stream);
+    result = writer(object, _stream_write, &stream);
 
     if (storage->close(stream.file) != 0) {
         result = EOS_STORAGE_E_CLOSE;
@@ -212,19 +266,8 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
 
     if (atomic) {
 
-        /* f_rename refuses to overwrite (FR_EXIST), so the old file has to
-         * move aside first. The order leaves a recoverable state at every
-         * point: if the power goes after the backup rename the backup is the
-         * pattern; if it goes after the second rename both exist and the
-         * backup is stale. eos_storage_recover() sorts out either. */
-        eos_storage_backup_path(backup, sizeof(backup), slot);
-
         if ((storage->exists != NULL) && storage->exists(ctx, path)) {
 
-            /* A backup next to a live pattern is stale; an unused one from
-             * a save whose remove failed would make the rename below return
-             * FR_EXIST and block this slot. Clear it here, never when the
-             * pattern is missing: that backup is the only copy. */
             if (storage->remove != NULL) {
 
                 (void)storage->remove(ctx, backup);
@@ -278,23 +321,19 @@ int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
     return EOS_STORAGE_OK;
 }
 
-int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
-                             uint8_t slot, t_eos_pattern *pattern) {
+static int _load_stream(const t_eos_storage *storage, void *ctx,
+                        const char *path, t_storage_read reader,
+                        void *scratch, size_t size, void *object) {
 
-    /* Parse into a scratch copy, so a bad file cannot replace the live
-     * pattern with defaults. The filesystem lock serialises loaders. */
-    static t_eos_pattern scratch;
     t_file_stream stream;
-    char path[EOS_STORAGE_PATH_LEN];
     int result;
 
     if ((storage == NULL) || (storage->open == NULL) ||
         (storage->read == NULL) || (storage->close == NULL) ||
-        (pattern == NULL) || (slot >= EOS_STORAGE_PATTERN_SLOTS)) {
+        (path == NULL) || (reader == NULL) || (scratch == NULL) ||
+        (object == NULL)) {
         return EOS_STORAGE_E_ARG;
     }
-
-    eos_storage_path(path, sizeof(path), slot);
 
     stream.storage = storage;
     stream.file = storage->open(ctx, path, false);
@@ -304,7 +343,7 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
         return EOS_STORAGE_E_OPEN;
     }
 
-    result = eos_patch_read(&scratch, _stream_read, &stream);
+    result = reader(scratch, _stream_read, &stream);
 
     if (storage->close(stream.file) != 0) {
         result = EOS_STORAGE_E_CLOSE;
@@ -318,9 +357,110 @@ int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
         return (result == EOS_PATCH_E_INVALID) ? EOS_STORAGE_E_FORMAT : result;
     }
 
-    *pattern = scratch;
+    memcpy(object, scratch, size);
 
     return EOS_STORAGE_OK;
+}
+
+int eos_storage_save_pattern(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, const t_eos_pattern *pattern) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    char temp[EOS_STORAGE_PATH_LEN];
+    char backup[EOS_STORAGE_PATH_LEN];
+
+    if ((pattern == NULL) || (slot >= EOS_STORAGE_PATTERN_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_path(path, sizeof(path), slot);
+    eos_storage_temp_path(temp, sizeof(temp), slot);
+    eos_storage_backup_path(backup, sizeof(backup), slot);
+
+    return _save_stream(storage, ctx, path, temp, backup, _write_pattern,
+                        pattern);
+}
+
+int eos_storage_load_pattern(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, t_eos_pattern *pattern) {
+
+    static t_eos_pattern scratch;
+    char path[EOS_STORAGE_PATH_LEN];
+
+    if ((pattern == NULL) || (slot >= EOS_STORAGE_PATTERN_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_path(path, sizeof(path), slot);
+
+    return _load_stream(storage, ctx, path, _read_pattern, &scratch,
+                        sizeof(scratch), pattern);
+}
+
+int eos_storage_save_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot, const t_eos_song *song) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    char temp[EOS_STORAGE_PATH_LEN];
+    char backup[EOS_STORAGE_PATH_LEN];
+
+    if ((song == NULL) || (slot >= EOS_STORAGE_SONG_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_song_path(path, sizeof(path), slot);
+    eos_storage_song_temp_path(temp, sizeof(temp), slot);
+    eos_storage_song_backup_path(backup, sizeof(backup), slot);
+
+    return _save_stream(storage, ctx, path, temp, backup, _write_song, song);
+}
+
+int eos_storage_load_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot, t_eos_song *song) {
+
+    static t_eos_song scratch;
+    char path[EOS_STORAGE_PATH_LEN];
+
+    if ((song == NULL) || (slot >= EOS_STORAGE_SONG_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_song_path(path, sizeof(path), slot);
+
+    return _load_stream(storage, ctx, path, _read_song, &scratch,
+                        sizeof(scratch), song);
+}
+
+bool eos_storage_has_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+
+    if ((storage == NULL) || (storage->exists == NULL) ||
+        (slot >= EOS_STORAGE_SONG_SLOTS)) {
+        return false;
+    }
+
+    eos_storage_song_path(path, sizeof(path), slot);
+
+    return storage->exists(ctx, path);
+}
+
+int eos_storage_song_map(const t_eos_storage *storage, void *ctx,
+                         uint8_t *map, size_t bytes) {
+
+    if ((storage == NULL) || (storage->list == NULL) || (map == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    if (bytes < ((EOS_STORAGE_SONG_SLOTS + 7u) / 8u)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    memset(map, 0, bytes);
+
+    return (storage->list(ctx, _song_map_visit, map) == 0) ? EOS_STORAGE_OK
+                                                           : EOS_STORAGE_E_IO;
 }
 
 bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,
@@ -513,47 +653,56 @@ static void _path(char *buffer, uint32_t size, uint8_t slot,
 }
 
 /**
- * @brief   Parse "PAT_007<suffix>" into 7, or -1.
+ * @brief   Parse "<prefix>007<suffix>" into 7, or -1.
  *
  * Only the exact shape the saver writes is accepted, so a stray
  * "PAT_07.eospat" cannot claim slot 7 by accident.
  */
-static int _slot_of_suffixed(const char *name, const char *suffix) {
+static int _slot_of_suffixed(const char *name, const char *prefix,
+                             const char *suffix) {
 
     size_t length;
     size_t tail;
+    size_t head;
 
-    if ((name == NULL) || (suffix == NULL)) {
+    if ((name == NULL) || (prefix == NULL) || (suffix == NULL)) {
         return -1;
     }
 
     length = strlen(name);
     tail = strlen(suffix);
+    head = strlen(prefix);
 
-    if (length != (7u + tail)) {
+    if (length != (head + 3u + tail)) {
         return -1;
     }
 
-    if (strncmp(name, "PAT_", 4) != 0) {
+    if (strncmp(name, prefix, head) != 0) {
         return -1;
     }
 
-    if ((name[4] < '0') || (name[4] > '9') ||
-        (name[5] < '0') || (name[5] > '9') ||
-        (name[6] < '0') || (name[6] > '9')) {
+    if ((name[head] < '0') || (name[head] > '9') ||
+        (name[head + 1u] < '0') || (name[head + 1u] > '9') ||
+        (name[head + 2u] < '0') || (name[head + 2u] > '9')) {
         return -1;
     }
 
-    if (strcmp(&name[7], suffix) != 0) {
+    if (strcmp(&name[head + 3u], suffix) != 0) {
         return -1;
     }
 
-    return ((name[4] - '0') * 100) + ((name[5] - '0') * 10) + (name[6] - '0');
+    return ((name[head] - '0') * 100) + ((name[head + 1u] - '0') * 10) +
+           (name[head + 2u] - '0');
 }
 
 static int _slot_of_name(const char *name) {
 
-    return _slot_of_suffixed(name, EOS_PATTERN_FILE_EXT);
+    return _slot_of_suffixed(name, "PAT_", EOS_PATTERN_FILE_EXT);
+}
+
+static int _song_slot_of_name(const char *name) {
+
+    return _slot_of_suffixed(name, "SONG_", EOS_SONG_FILE_EXT);
 }
 
 static void _map_visit(void *user, const char *name) {
@@ -566,6 +715,22 @@ static void _map_visit(void *user, const char *name) {
     }
 
     if (slot >= EOS_STORAGE_PATTERN_SLOTS) {
+        return;
+    }
+
+    map[slot >> 3] |= (uint8_t)(1u << (slot & 7u));
+}
+
+static void _song_map_visit(void *user, const char *name) {
+
+    uint8_t *map = (uint8_t *)user;
+    int slot = _song_slot_of_name(name);
+
+    if (slot < 0) {
+        return;
+    }
+
+    if (slot >= EOS_STORAGE_SONG_SLOTS) {
         return;
     }
 
@@ -587,7 +752,7 @@ static void _recover_visit(void *user, const char *name) {
         return;
     }
 
-    slot = _slot_of_suffixed(name, ".bak");
+    slot = _slot_of_suffixed(name, "PAT_", ".bak");
 
     if (slot >= 0) {
         if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&
@@ -597,7 +762,7 @@ static void _recover_visit(void *user, const char *name) {
         return;
     }
 
-    slot = _slot_of_suffixed(name, ".tmp");
+    slot = _slot_of_suffixed(name, "PAT_", ".tmp");
 
     if (slot >= 0) {
         if ((slot < EOS_STORAGE_PATTERN_SLOTS) &&

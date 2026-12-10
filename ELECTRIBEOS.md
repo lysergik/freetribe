@@ -261,8 +261,10 @@ A song file (`SONG_nnn.eosong`) uses the same `EOSP` header, version and
 CRC32, with one `EOS_TAG_SONG` section: entry count, loop flag, a 16 byte
 name, then five bytes per entry (pattern slot, repeats, transpose, scene and
 bars). The reader requires the song section, so a pattern file is not a song
-and a song file is not a pattern. The chain inside a pattern is the temporary
-arrangement; the song file is the saved one.
+and a song file is not a pattern. The chain belongs to the song, not the
+pattern. The card path writes `SONG_nnn.tmp`, moves the old song to
+`SONG_nnn.bak`, renames the temporary over the live name and removes the
+backup, the same order as a pattern save. Song recovery is not wired yet.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of

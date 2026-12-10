@@ -76,7 +76,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.1 | `done` | `P1` | Sample manager: list, waveform, start/end/loop, root, tune, import, assign, detail and audition | openhands | `electribeos` | `eos_screen.*`, `eos_ui.*`, `eos_panel_nav.c`, `eos_panel_actions.c`, `eos_app_panel.c`, `eos_app_sample.c`, `eos_sample_arena.*`, `test_screen.c`, `test_panel.c`, `test_actions.c`, `test_app_routes.c`, `test_sample.c`, docs | SHIFT + KEYBOARD opens the list; pads page and select; WRITE imports; SHIFT + ENTER assigns; ENTER opens the detail, draws PCM, edits start/end/loop/tune/root, assigns with SHIFT + ENTER and auditions while held | — | — |
 | P3.2 | `done` | `P2` | Pattern lifecycle: save as, temporary save, reload, clear, initialise, rename, copy and paste; dirty and recovery rules | Buffy | `electribeos` | `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `eos_panel_actions.*`, `eos_ui.*`, `eos_screen.c`, `test/test_storage.c`, `test/test_actions.c`, `test/test_app_routes.c`, `test/test_ui.c`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/ROADMAP.md` | A pattern can be saved under a new slot, renamed, copied, cleared and reloaded without losing the old file; a failed save keeps the old pattern; the stored file is checked, not the no-card path | — | — |
 | P3.3a | `done` | `P2` | Song model: entries with repeats, transpose, scene and bars; bar-clock playback; song file format | openhands | `electribeos` | `eos_song.*`, `eos_patch.*`, `test/test_song.c`, `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A song plays its entries with repeats and transpose; the song file round trips | — | — |
-| P3.3b1 | `claimed` | `P2` | Song card path: `SONG_nnn.eosong` paths, save, load, has and map with the pattern's atomic and error rules | openhands | `song/p3.3b-card` | `eos_storage.*`, `test/test_storage.c`, `docs/TASKS.md`, `docs/STATUS.md` | A song saves to and loads from the card atomically; a bad or missing file leaves the live song alone | The chain move from Buffy is in. | Add the song paths, save, load, has and map. |
+| P3.3b1 | `done` | `P2` | Song card path: `SONG_nnn.eosong` paths, save, load, has and map with the pattern's atomic and error rules | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A song saves to and loads from the card atomically; a bad or missing file leaves the live song alone | The chain move from Buffy is in. | — |
 | P3.3b2 | `ready` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card; song recovery | — | — | `eos_screen.c`, `eos_app_panel.c`, `eos_ui.*`, `eos_storage.*`, tests | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | Wire the song list and editor. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
@@ -720,6 +720,24 @@ Next action:
   two cannot be cross-loaded.
 - `make -C test clean test dsp`: 2138 logic, 64 queue and 217 render checks,
   all pass.
-- Host-only: no song has been saved to a card or played on target. The
-  LIBRARY songs editor, the `SONG_nnn` storage path and the chain move are
-  P3.3b.
+- Host-only: no song has been played on target. The chain move is in; the
+  card path is P3.3b1 and the LIBRARY editor is P3.3b2.
+
+## P3.3b1 evidence
+
+- Claim commit `7cb50c0`; this record follows on the same branch.
+- `eos_storage` has `SONG_nnn.eosong` paths and `save_song`, `load_song`,
+  `has_song` and `song_map`. Save and load share the pattern atomic order:
+  write `SONG_nnn.tmp`, move the old file to `SONG_nnn.bak`, rename the
+  temporary over the live name and remove the backup. A failed rename leaves
+  the old song and removes the temporary.
+- `test_song` uses a four-file RAM card. It covers the path names, a save and
+  load round trip, `has_song`, `song_map`, a corrupt file refused with the
+  live song unchanged, a missing slot, the slot bound, a rename failure that
+  keeps the old song, and a non-atomic backend.
+- `make -C test clean test dsp`: 2251 logic, 64 queue and 217 render checks,
+  all pass. `make -C test sanitize syntax kernel_syntax`: pass (2248 logic
+  under ASan).
+- Not verified: no real card. Song recovery is not wired, so an interrupted
+  song save can leave a `.bak` beside the slot; the LIBRARY list and editor
+  are P3.3b2.

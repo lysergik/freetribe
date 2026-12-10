@@ -27,14 +27,14 @@ reports implementation and target evidence separately.
 | UI shell and screens | 14% | 85% | 0% | ten screens, hashes, live wiring; no LCD |
 | Panel and controls | 10% | 90% | 0% | every route host-tested; no panel |
 | Boot and DSP handshake | 8% | 70% | 0% | host policy; no serial log or ready observation |
-| Songs, projects, system menu | 5% | 40% | 0% | song model, tick and file round trip; editor and project open |
+| Songs, projects, system menu | 5% | 55% | 0% | song model, tick, file and card save/load; editor and project open |
 | MIDI and USB | 3% | 5% | 0% | stubs only |
 | Docs and workflow | 2% | 90% | — | this pass |
-| **Weighted** | **100%** | **~84%** | **0%** | |
+| **Weighted** | **100%** | **~85%** | **0%** | |
 
 ## The chart
 
-    Host implementation   [#################---]  84%
+    Host implementation   [##################--]  85%
     Target verification   [--------------------]   0%
     Test-use readiness    [#########-----------]  45%
 

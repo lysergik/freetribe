@@ -130,6 +130,15 @@ void eos_storage_backup_path(char *buffer, uint32_t size, uint8_t slot);
 /** Path of a sample source WAV, e.g. "/EOS/SMP_007.wav". */
 void eos_storage_sample_path(char *buffer, uint32_t size, uint8_t slot);
 
+/** Path of a song, e.g. "/EOS/SONG_007.eosong". */
+void eos_storage_song_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** Temporary path a song save writes before renaming it into place. */
+void eos_storage_song_temp_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** Path the previous song is moved to while a new one takes its place. */
+void eos_storage_song_backup_path(char *buffer, uint32_t size, uint8_t slot);
+
 /** True when this backend can save atomically (it has a rename). */
 bool eos_storage_is_atomic(const t_eos_storage *storage);
 
@@ -163,6 +172,24 @@ int eos_storage_erase_pattern(const t_eos_storage *storage, void *ctx,
  */
 int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                             uint8_t *map, size_t bytes);
+
+int eos_storage_save_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot, const t_eos_song *song);
+int eos_storage_load_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot, t_eos_song *song);
+bool eos_storage_has_song(const t_eos_storage *storage, void *ctx,
+                          uint8_t slot);
+
+/**
+ * @brief   Mark which slots hold a song.
+ *
+ * `map` is EOS_SONG_MAX bits, least significant bit of byte 0 is slot 0.
+ * Files that do not parse as a song name are ignored. Returns
+ * EOS_STORAGE_OK, or EOS_STORAGE_E_ARG when the backend cannot list or the
+ * map is too small.
+ */
+int eos_storage_song_map(const t_eos_storage *storage, void *ctx,
+                         uint8_t *map, size_t bytes);
 
 /**
  * @brief   Finish or undo a save that a power cut interrupted.

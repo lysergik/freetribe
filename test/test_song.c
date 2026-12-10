@@ -267,9 +267,304 @@ static void _test_file(void) {
           "a song file is not a pattern", __LINE__);
 }
 
+#define CARD_FILES 4
+#define CARD_SIZE (64u * 1024u)
+
+typedef struct {
+    char path[32];
+    uint8_t data[CARD_SIZE];
+    uint32_t length;
+    uint32_t pos;
+    bool used;
+} t_card_file;
+
+typedef struct {
+    t_card_file file[CARD_FILES];
+    bool rename_fails;
+} t_card;
+
+struct t_eos_file {
+    t_card *card;
+    int index;
+};
+
+static t_card g_card;
+
+static int _card_find(t_card *card, const char *path) {
+
+    int i;
+
+    for (i = 0; i < CARD_FILES; i++) {
+        if (card->file[i].used && (strcmp(card->file[i].path, path) == 0)) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static t_eos_file *_card_open(void *ctx, const char *path, bool write) {
+
+    static t_eos_file file;
+    t_card *card = (t_card *)ctx;
+    int index = _card_find(card, path);
+    int i;
+
+    if (index < 0) {
+        if (!write) {
+            return NULL;
+        }
+        for (i = 0; i < CARD_FILES; i++) {
+            if (!card->file[i].used) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            return NULL;
+        }
+        card->file[index].used = true;
+        strncpy(card->file[index].path, path,
+                sizeof(card->file[index].path) - 1);
+        card->file[index].path[sizeof(card->file[index].path) - 1] = '\0';
+    }
+
+    if (write) {
+        card->file[index].length = 0u;
+    }
+
+    card->file[index].pos = 0u;
+    file.card = card;
+    file.index = index;
+
+    return &file;
+}
+
+static int _card_read(t_eos_file *file, uint8_t *data, uint32_t length) {
+
+    t_card_file *slot = &file->card->file[file->index];
+
+    if ((slot->pos + length) > slot->length) {
+        return -1;
+    }
+
+    memcpy(data, &slot->data[slot->pos], length);
+    slot->pos += length;
+
+    return 0;
+}
+
+static int _card_write(t_eos_file *file, const uint8_t *data, uint32_t length) {
+
+    t_card_file *slot = &file->card->file[file->index];
+
+    if ((slot->pos + length) > CARD_SIZE) {
+        return -1;
+    }
+
+    memcpy(&slot->data[slot->pos], data, length);
+    slot->pos += length;
+
+    if (slot->pos > slot->length) {
+        slot->length = slot->pos;
+    }
+
+    return 0;
+}
+
+static int _card_close(t_eos_file *file) {
+
+    (void)file;
+
+    return 0;
+}
+
+static bool _card_exists(void *ctx, const char *path) {
+
+    return _card_find((t_card *)ctx, path) >= 0;
+}
+
+static int _card_remove(void *ctx, const char *path) {
+
+    t_card *card = (t_card *)ctx;
+    int index = _card_find(card, path);
+
+    if (index >= 0) {
+        card->file[index].used = false;
+    }
+
+    return 0;
+}
+
+static int _card_rename(void *ctx, const char *from, const char *to) {
+
+    t_card *card = (t_card *)ctx;
+    int index;
+    int other;
+
+    if (card->rename_fails) {
+        return -1;
+    }
+
+    index = _card_find(card, from);
+
+    if (index < 0) {
+        return -1;
+    }
+
+    other = _card_find(card, to);
+
+    if (other >= 0) {
+        card->file[other].used = false;
+    }
+
+    strncpy(card->file[index].path, to, sizeof(card->file[index].path) - 1);
+    card->file[index].path[sizeof(card->file[index].path) - 1] = '\0';
+
+    return 0;
+}
+
+static int _card_free_space(void *ctx, uint64_t *bytes) {
+
+    (void)ctx;
+
+    if (bytes != NULL) {
+        *bytes = 1024u * 1024u;
+    }
+
+    return 0;
+}
+
+static int _card_list(void *ctx,
+                      void (*visit)(void *user, const char *name),
+                      void *user) {
+
+    t_card *card = (t_card *)ctx;
+    int i;
+
+    for (i = 0; i < CARD_FILES; i++) {
+        if (card->file[i].used) {
+            const char *name = strrchr(card->file[i].path, '/');
+            visit(user, (name != NULL) ? name + 1 : card->file[i].path);
+        }
+    }
+
+    return 0;
+}
+
+static const t_eos_storage g_card_storage = {
+    "card",
+    _card_open, _card_read, _card_write, _card_close,
+    _card_exists, _card_remove, _card_rename,
+    _card_free_space, _card_list, NULL, NULL,
+};
+
+static void _test_card(void) {
+
+    t_eos_song song;
+    t_eos_song loaded;
+    uint8_t map[8];
+    char path[32];
+
+    memset(&g_card, 0, sizeof(g_card));
+    eos_song_init(&song);
+    memcpy(song.name, "CARD SONG", 9);
+    song.entry[0].pattern = 2;
+    song.entry[0].repeats = 2;
+    song.entry[0].transpose = 3;
+    song.entry[0].scene = 1;
+    song.entry[0].bars = 2;
+    song.entry[1].pattern = 5;
+    song.entry[1].repeats = 1;
+    song.entry[1].transpose = -3;
+    song.entry[1].scene = 0;
+    song.entry[1].bars = 1;
+    song.length = 2;
+    song.loop = 1;
+    check(eos_song_valid(&song), "card song is valid", __LINE__);
+
+    eos_storage_song_path(path, sizeof(path), 3);
+    check(strcmp(path, "/EOS/SONG_003.eosong") == 0, "song path", __LINE__);
+    eos_storage_song_temp_path(path, sizeof(path), 3);
+    check(strcmp(path, "/EOS/SONG_003.tmp") == 0, "song temp path", __LINE__);
+    eos_storage_song_backup_path(path, sizeof(path), 3);
+    check(strcmp(path, "/EOS/SONG_003.bak") == 0, "song backup path", __LINE__);
+
+    check(eos_storage_save_song(&g_card_storage, &g_card, 3, &song) == 0,
+          "song saves", __LINE__);
+    check(eos_storage_has_song(&g_card_storage, &g_card, 3), "song exists",
+          __LINE__);
+    check(!eos_storage_has_song(&g_card_storage, &g_card, 4), "next slot empty",
+          __LINE__);
+
+    memset(&loaded, 0, sizeof(loaded));
+    check(eos_storage_load_song(&g_card_storage, &g_card, 3, &loaded) == 0,
+          "song loads", __LINE__);
+    check(memcmp(&loaded, &song, sizeof(song)) == 0, "song round trips",
+          __LINE__);
+
+    memset(map, 0, sizeof(map));
+    check(eos_storage_song_map(&g_card_storage, &g_card, map, sizeof(map)) == 0,
+          "song map", __LINE__);
+    check((map[3 >> 3] & (1u << (3 & 7))) != 0, "song map marks 3", __LINE__);
+    check((map[4 >> 3] & (1u << (4 & 7))) == 0, "song map leaves 4", __LINE__);
+    check(eos_storage_song_map(&g_card_storage, &g_card, map, 1) ==
+              EOS_STORAGE_E_ARG,
+          "short map refused", __LINE__);
+
+    {
+        t_eos_song before;
+        int index;
+
+        memcpy(&before, &loaded, sizeof(before));
+        eos_storage_song_path(path, sizeof(path), 3);
+        index = _card_find(&g_card, path);
+        check(index >= 0, "live song file is on the card", __LINE__);
+        g_card.file[index].data[20] ^= 0xff;
+        check(eos_storage_load_song(&g_card_storage, &g_card, 3, &loaded) != 0,
+              "corrupt song refused", __LINE__);
+        check(memcmp(&loaded, &before, sizeof(loaded)) == 0,
+              "corrupt song leaves the live copy", __LINE__);
+        g_card.file[index].data[20] ^= 0xff;
+    }
+
+    check(eos_storage_load_song(&g_card_storage, &g_card, 4, &loaded) ==
+              EOS_STORAGE_E_OPEN,
+          "missing song refused", __LINE__);
+    check(eos_storage_save_song(&g_card_storage, &g_card, EOS_SONG_MAX, &song) ==
+              EOS_STORAGE_E_ARG,
+          "song slot bound", __LINE__);
+    check(eos_storage_save_song(NULL, &g_card, 0, &song) < 0,
+          "no song backend", __LINE__);
+
+    {
+        t_eos_song newer = song;
+
+        newer.entry[0].pattern = 7;
+        g_card.rename_fails = true;
+        check(eos_storage_save_song(&g_card_storage, &g_card, 3, &newer) != 0,
+              "rename failure refused", __LINE__);
+        check(eos_storage_load_song(&g_card_storage, &g_card, 3, &loaded) == 0,
+              "old song survives", __LINE__);
+        check(loaded.entry[0].pattern == 2, "old entry survives", __LINE__);
+        g_card.rename_fails = false;
+    }
+
+    {
+        t_eos_storage plain = g_card_storage;
+
+        plain.rename = NULL;
+        check(eos_storage_save_song(&plain, &g_card, 5, &song) == 0,
+              "plain song saves", __LINE__);
+        check(eos_storage_has_song(&plain, &g_card, 5), "plain song exists",
+              __LINE__);
+    }
+}
+
 void run_song(void) {
 
     _test_model();
     _test_tick();
     _test_file();
+    _test_card();
 }
