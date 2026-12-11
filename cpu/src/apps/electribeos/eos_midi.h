@@ -1,0 +1,84 @@
+/*----------------------------------------------------------------------
+
+                     This file is part of ElectribeOS
+
+                    A clean-room Electribe 2 firmware.
+
+  ElectribeOS is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+                  (at your option) any later version.
+
+        ElectribeOS is distributed in the hope that it will be useful,
+       but WITHOUT ANY WARRANTY; without even the implied warranty of
+        MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+          See the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+ along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+----------------------------------------------------------------------*/
+
+/**
+ * @file    eos_midi.h
+ *
+ * @brief   Transport-independent MIDI CC and NRPN input.
+ *
+ * The router consumes a byte stream. It does not know whether the bytes come
+ * from TRS MIDI, USB or a test. A control change on the selected channel is
+ * resolved through the parameter registry and written to one part. NRPN uses
+ * CC 99 and 98 for the address, CC 6 and 38 for the value, and CC 101 and 100
+ * cancel the selection.
+ *
+ * The optional change callback runs after a mapped value is written. A
+ * transport uses it to mark the pattern dirty and request a publish.
+ */
+
+#ifndef EOS_MIDI_H
+#define EOS_MIDI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "eos_patch.h"
+
+/*----- Typedefs -----------------------------------------------------*/
+
+/** Called after a mapped parameter reaches the target part. */
+typedef void (*t_eos_midi_change)(void *ctx, uint16_t param, uint16_t value);
+
+typedef struct {
+    t_eos_part_patch *target;
+    t_eos_midi_change change;
+    void *change_ctx;
+    uint8_t channel;
+    uint8_t running_status;
+    uint8_t data[2];
+    uint8_t count;
+    uint8_t need;
+    uint8_t nrpn_msb;
+    uint8_t nrpn_lsb;
+    uint8_t nrpn_value_msb;
+    uint8_t nrpn_value_lsb;
+    bool nrpn_msb_seen;
+    bool nrpn_lsb_seen;
+    bool nrpn_ready;
+} t_eos_midi_input;
+
+/*----- Extern function prototypes -----------------------------------*/
+
+void eos_midi_init(t_eos_midi_input *input, t_eos_part_patch *target,
+                   uint8_t channel);
+void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
+                         void *ctx);
+
+/**
+ * @brief   Consume one MIDI byte.
+ *
+ * @return  true when this byte completed a mapped parameter change.
+ */
+bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte);
+
+/*----- End of file --------------------------------------------------*/
+
+#endif /* EOS_MIDI_H */
