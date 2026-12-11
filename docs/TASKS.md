@@ -88,7 +88,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3b2b | `done` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | openhands | `electribeos` | `eos_screen.*`, `eos_app_panel.c`, `eos_ui.*`, `test/test_ui.c`, docs | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | — |
 | P3.3c | `done` | `P2` | Song panel route test: drive the LIBRARY song list load, save and erase through the panel callbacks with the RAM card | Buffy | `test/p3.3c-song-routes-buffy` | `test/test_app_routes.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The panel callbacks load, save and erase a song through the fake card, and the suite passes | — | — |
 | P3.4 | `done` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | Buffy | `feat/p3.4-project` | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `test/test_project.c`, `test/test_eos.c`, `test/test_app_routes.c`, `test/Makefile`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | — |
-| P3.4a | `claimed` | `P3` | Project boot retry and SYSTEM PROJECT route: retry a card that mounts after attach; save, load and collect from the page | Buffy | `feat/p3.4a-project-route` | `eos_app_panel.c`, `eos_app.h`, `eos_screen.c`, `eos_screen.h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/UI.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A late card mount still boots the last project, and the page saves, loads and collects a project through the RAM card | — | Add the retry and the route. |
+| P3.4a | `done` | `P3` | Project boot retry and SYSTEM PROJECT route: retry a card that mounts after attach; save, load and collect from the page | Buffy | `feat/p3.4a-project-route` | `eos_app_panel.c`, `eos_app.h`, `eos_screen.c`, `eos_screen.h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/UI.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A late card mount still boots the last project, and the page saves, loads and collects a project through the RAM card | `995767c` | Late-mount retry and the RAM-card route tests pass on the host. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `done` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `electribeos` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | — |
 
@@ -134,6 +134,33 @@ at that commit. The current count is in `docs/STATUS.md`.
   The host count moves from 3121 to 3136.
 - Not verified: the card is an in-memory backend, and no panel or board ran
   this route. P3.3c stays host evidence, not target evidence.
+
+## P3.4a evidence
+
+- Claim and implementation on `feat/p3.4a-project-route`, based on the real
+  `electribeos` head `e26e12a`; commit `995767c`.
+- At attach the panel starts a pending boot load. The 30 Hz paint path calls
+  `_project_boot_try` until the card reports `EOS_STORAGE_MOUNT_OK`, the load
+  succeeds, there is no last project, or the file is bad; the cap is 300
+  paints (about ten seconds). A manual `eos_app_project_restore`, load or
+  save clears the pending flag.
+- A held `SHIFT` + `MASTER_FX` opens the six page SYSTEM list; `LEFT` and
+  `RIGHT` change page and `EXIT` backs out. The `PROJECT` page uses pads for
+  the slot, `ENTER` loads, `WRITE` saves and `SHIFT` + `WRITE` collects the
+  card's pattern map, song map and WAV names before it saves.
+- `test_screen` checks that slot 0 and slot 1 draw different frames on the
+  project page, and that the six pages still differ.
+- `test_app_routes` checks a late mount: attach with no card, save a project
+  after the card appears, then paint. The tempo, key and first pattern load,
+  the slot is selected, and a later paint does not load again. The route
+  tests open SYSTEM on the RAM card, collect pattern 4 and song 2, save,
+  save again with a new tempo, report `NO FILE` on an empty slot, load slot 1
+  and close with `EXIT`.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3168 logic,
+  64 queue and 217 render checks; sanitize 3165, 217 and 64; both syntax
+  passes are clean.
+- Not verified: no board, card or LCD. The retry timing and the route are
+  host-only, so P3.4a is `BUILT-HOST`, not `TARGET-VERIFIED`.
 
 ## P3.4 evidence
 
