@@ -99,6 +99,10 @@ void eos_fx_master_set(t_eos_master_fx *fx, uint8_t type, float mix, float a,
                        float b, float c);
 void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right);
 
+/** Process a send bus and leave only the wet master output. */
+void eos_fx_master_process_send(t_eos_master_fx *fx, float *left,
+                                float *right);
+
 void eos_fx_insert_init(t_eos_insert_fx *fx, uint32_t sample_rate);
 void eos_fx_insert_set(t_eos_insert_fx *fx, uint8_t type, float mix, float a,
                        float b, float c);

@@ -26,8 +26,8 @@ Last recorded host suite, on the merged `electribeos` tree:
 | --- | ---: | --- |
 | Host logic (`make -C test`) | 3456 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the transport-free MIDI input router and its task/app bridge, MIDI program-change pattern loading, MIDI clock input and output timing, the clock source and transport bridge, the live SONG and SYSTEM screens, the song model, the song file, the song card path, song recovery, the LIBRARY songs list, the project container, project recovery, and the first-run factory project on an empty card |
 | MIDI service (`test_svc_midi`) | 10 checks | The real `svc_midi_process` initialises once, reaches the run state and passes one queued byte to the FSM; stubs replace the FSM and UART |
-| DSP render (`make -C test dsp`) | 217 checks | The real DSP engine renders blocks on the host; the BF523 cross-build links |
-| Sanitizers | all host suites | ASan and UBSan pass: 3453 logic, 217 render, 64 queue, 10 MIDI |
+| DSP render (`make -C test dsp`) | 220 checks | The real DSP engine renders blocks on the host; the BF523 cross-build links |
+| Sanitizers | all host suites | ASan and UBSan pass: 3453 logic, 220 render, 64 queue, 10 MIDI |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
 Counts move as tests are added. Do not copy them into five documents. If a
@@ -37,10 +37,10 @@ count is needed, link here.
 
 | Area | What is proven | Evidence | Status | Next gate |
 | --- | --- | --- | --- | --- |
-| Build and link | ARM kernel and DSP images cross-link with the recorded toolchains; the DSP uses `-mcpu=bf523` | build log: `kernel.bin` 1,100,406 B; primary DSP `boot.ldr` 51,032 B; `attenuate.ldr` 19,764 B | `BUILT-HOST` | A clean build in CI from a fresh checkout |
+| Build and link | ARM kernel and DSP images cross-link with the recorded toolchains; the DSP uses `-mcpu=bf523` | build log: `kernel.bin` 1,100,618 B; primary DSP `boot.ldr` 51,244 B; `attenuate.ldr` 19,764 B | `BUILT-HOST` | A clean build in CI from a fresh checkout |
 | Boot and DSP handshake | The loader result, the ready deadline, the bounded retry, the protocol version check, the profile request and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy and version checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` and its version observed; the fault screen seen |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
-| DSP engine | Voices, oscillators, filters, envelopes, effects and sampler render on the host; the BF523 cross-build links | `make -C test dsp`, 217 checks; `dsp.elf` 176,373 B, `boot.ldr` 51,032 B | `BUILT-HOST` | BF523 cycle count at 48 kHz, no overrun |
+| DSP engine | Voices, oscillators, filters, envelopes, effects, the per-part master send and the sampler render on the host; the BF523 cross-build links | `make -C test dsp`, 220 checks; `dsp.elf` 176,633 B, `boot.ldr` 51,244 B | `BUILT-HOST` | BF523 cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
 | DSP boot fallback | The boot policy re-arms for a second `.ldr` after a loader, ready or version fault; the protocol-compatible `attenuate` image is the default, the stock BF523 image is second when a local copy exists; the parser resets on every attempt | `test_proto` fallback tests, `svc_dsp` syntax | `BUILT-HOST` | A board run with the primary and the `attenuate` fallback |
 | Runtime debug channel | The kernel queues boot, fallback, ready and failure lines; the MIDI task drains them over TRS as `F0 <text> F7` | `test_uevent` task table, `test_svc_midi`, `tools/verify_bringup_log.py` self-test, `svc_debug`, `svc_midi`, `main.c`, `svc_panel.c` and `svc_dsp.c` kernel syntax | `WIRED` | A MIDI monitor sees the boot lines on target |

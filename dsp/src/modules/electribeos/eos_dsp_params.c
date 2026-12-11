@@ -208,6 +208,8 @@ void eos_dsp_cache_part(uint8_t part) {
         (float)p->param[EOS_P_OSC3_PITCH] / (float)EOS_PARAM_MAX;
     p->c_level3 = (float)p->param[EOS_P_OSC3_LEVEL] / (float)EOS_PARAM_MAX;
     p->c_pan = (float)p->param[EOS_P_PAN] / (float)EOS_PARAM_MAX;
+    p->c_mfx_send =
+        (float)p->param[EOS_P_MFX_SEND] / (float)EOS_PARAM_MAX;
 }
 
 float eos_dsp_param_norm(uint8_t part, uint16_t index) {

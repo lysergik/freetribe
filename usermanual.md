@@ -1020,8 +1020,11 @@ The master effect has a mix, A, B and C. `MFX_SEND` cycles the type.
 
 The master effect page follows section 3.4; the graph shows the effect response.
 
-Every part has a master send. Today the send is stored but never read, so
-the master effect always receives the full mix. `M9`.
+Every part has a master send. Knob 9 on the sampler page sets it from 0 to
+100%. The part's dry signal stays at full; the send feeds the master effect,
+and the master mix sets how much of the effect return you hear. The default
+send is full, so a newly loaded part is heard by the master effect until you
+turn it down.
 
 The effect parameter labels and the DSP do not agree today: several B and C
 controls are ignored, some A controls are ignored, and the reverb damp

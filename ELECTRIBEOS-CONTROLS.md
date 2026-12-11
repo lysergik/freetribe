@@ -98,6 +98,7 @@ function of the control under your finger.
 | `PART_MUTE` + pad | Toggle that part's mute in the current scene |
 | `PART_MUTE` alone | Arm the `SCENE` overlay: pads show part mute state, blue = audible |
 | `MASTER_FX`, `MFX_SEND` | Master FX type / send level |
+| Knob 9 on the sampler page (`MFX SEND`) | Per-part master-effect send, 0..100%; the dry signal stays at full and the send feeds the master effect |
 | `CHORD` | Latch played notes: a pad keeps sounding until pressed again |
 | `GATE_ARP` | Held pads retrigger on every beat while it is lit |
 | `SHIFT` (held) | Arms the fill steps |

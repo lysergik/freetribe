@@ -19,7 +19,7 @@ reports implementation and target evidence separately.
 
 | Area | Weight | Host implementation | Target evidence | Basis |
 | --- | ---: | ---: | ---: | --- |
-| DSP engine and audio | 16% | 90% | 0% | 217 render checks; BF523 cross-build; no target run |
+| DSP engine and audio | 16% | 91% | 0% | 220 render checks, including the per-part master send; BF523 cross-build; no target run |
 | Sequencing and playhead | 12% | 95% | 0% | 128 steps, locks, chains; publisher/playhead test |
 | Pattern and file formats | 10% | 95% | 0% | CRC, round trip, semantic validation |
 | Storage and recovery | 8% | 90% | 0% | mount dialogs, backups, atomic order; no card |

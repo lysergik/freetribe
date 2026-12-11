@@ -701,9 +701,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M10 Effect split, labels and parameters.** The insert path silently
   passes time based effects (`eos_fx_engine.c:365-370`); several A, B and C
-  labels do not match the DSP; `MFX SEND` is never read. Done when inserts
+  labels do not match the DSP; `MFX SEND` is now read as a per-part aux send,
+  but the insert split, labels and delay sync remain. Done when inserts
   offer only the six shaping effects, every label in section 9.2 has an
-  effect, the per part send works, and delay times sync to tempo.
+  effect, and delay times sync to tempo.
 
 - [ ] **M11 Sample manager.** Import is hidden on `SHIFT` + `WRITE`, only
   OSC1 can play a sample, the registry update stops every sample voice, and

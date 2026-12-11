@@ -194,9 +194,9 @@ even though they cannot be built.
 The stock DSP is an ADSP-BF523. It boots from the ARM over SPI1 with a
 271,008-byte loader; the reset, HWAIT and chip-select sequence is in
 `docs/DSP.md`. The local DSP is built with `-mcpu=bf523` and
-`__ADSPBF523__`; both the primary (51,032-byte `boot.ldr`) and the `attenuate`
+`__ADSPBF523__`; both the primary (51,244-byte `boot.ldr`) and the `attenuate`
 fallback (19,764 bytes) cross-build, and the kernel cross-build produces
-`kernel.bin` at 1,100,406 bytes. The primary `.sbss`/`.bss` is in runtime
+`kernel.bin` at 1,100,618 bytes. The primary `.sbss`/`.bss` is in runtime
 SDRAM; the host cost proxy is unchanged and the target cost is not measured.
 `svc_dsp` can embed a second `.ldr` with `EOS_DSP_FALLBACK_LDR` and tries it
 once after a loader, ready or version fault, logging both reasons.
@@ -340,13 +340,13 @@ and every size and offset in the shared block pinned
 against `EOS_SHARED_VERSION`. The current counts live in `docs/STATUS.md`;
 they are not repeated here.
 
-Another 217 checks build the real DSP engine for the host, map the shared
+Another 220 checks build the real DSP engine for the host, map the shared
 block at the address it uses on target, publish a pattern the way the CPU
 does and measure what comes out: silence until the transport starts, C4 at
 261 Hz, twice the zero crossings an octave up, silence for a muted part,
 silence after the release, a mod wheel on pitch lifting the note, an insert
-effect rewriting the waveform, a fully wet master delay staying silent until
-its first echo and still sounding after the voice has gone, every filter
+effect rewriting the waveform, a fully wet master delay still sounding after
+the voice has gone, a per-part send muting and restoring that echo, every filter
 model behaving like its name and staying put at full resonance, the cutoff
 knob closing from thirty hertz to wide open over its whole range, a
 negative filter envelope amount closing the filter evenly in octaves across
@@ -391,6 +391,10 @@ by single stepping it:
 | 0 | 330,588 | 281,514 | 281,552 | 284,691 | 2,224 |
 | 8 | 1,088,380 | 817,967 | 768,583 | 739,461 | 5,777 |
 | 32 | 3,100,621 | 2,166,717 | 1,935,410 | 1,809,838 | 14,139 |
+
+The per-part master send (S12) adds one multiply per part per frame and a
+wet-only master return. A 32-voice CPU-time comparison against `e3b0a84`
+stayed inside the run-to-run spread; no instruction count is claimed.
 
 The table is the series of measurements that got here, each taken on the build
 that made it rather than on today's. The default patch measured about

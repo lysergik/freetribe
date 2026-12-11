@@ -323,8 +323,8 @@ int main(void) {
         CHECK(bounded(0, g_written));
     }
 
-    /* The master bus: a hundred percent wet delay holds the note back by its
-     * time, then keeps echoing after the voice has gone. */
+    /* The master bus is a send/return: the dry part always reaches the
+     * output, and a fully wet delay keeps echoing after the voice is gone. */
     {
         setup(0xffffu, 60);
         module_set_param(EOS_DSP_MFX_TYPE_PARAM, EOS_FX_DELAY);
@@ -335,15 +335,61 @@ int main(void) {
         start_transport();
         render(12000);
 
-        /* 118 ms of delay, fully wet: the line is empty to begin with, so
-         * the onset is silent and arrives with the first echo. */
-        CHECK(peak_of(0, 3000) < 0.005f);
+        /* The onset is the dry note; 118 ms later the first echo arrives. */
+        CHECK(peak_of(0, 3000) > 0.02f);
         CHECK(peak_of(6000, 12000) > 0.02f);
         CHECK(bounded(0, g_written));
 
         module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
         render(30000);
         CHECK(peak_of(g_written - 5000u, g_written) > 0.005f);
+    }
+
+    /* MFX SEND is per part: with the send at zero the master delay never
+     * hears the note and leaves no tail; at full it does. */
+    {
+        setup(0x0001u, 60);
+        module_set_param(EOS_DSP_MFX_TYPE_PARAM, EOS_FX_DELAY);
+        module_set_param(EOS_DSP_MFX_MIX_PARAM, EOS_PARAM_MAX);
+        module_set_param(EOS_DSP_MFX_A_PARAM, 200);
+        module_set_param(EOS_DSP_MFX_B_PARAM, 700);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_MFX_SEND), 0);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
+        render(30000);
+        CHECK(peak_of(g_written - 5000u, g_written) < 0.001f);
+
+        setup(0x0001u, 60);
+        module_set_param(EOS_DSP_MFX_TYPE_PARAM, EOS_FX_DELAY);
+        module_set_param(EOS_DSP_MFX_MIX_PARAM, EOS_PARAM_MAX);
+        module_set_param(EOS_DSP_MFX_A_PARAM, 200);
+        module_set_param(EOS_DSP_MFX_B_PARAM, 700);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_MFX_SEND),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
+        render(30000);
+        CHECK(peak_of(g_written - 5000u, g_written) > 0.005f);
+
+        /* The master mix is the return level, so a zero mix removes the
+         * effect even when the part sends at full. */
+        setup(0x0001u, 60);
+        module_set_param(EOS_DSP_MFX_TYPE_PARAM, EOS_FX_DELAY);
+        module_set_param(EOS_DSP_MFX_MIX_PARAM, 0);
+        module_set_param(EOS_DSP_MFX_A_PARAM, 200);
+        module_set_param(EOS_DSP_MFX_B_PARAM, 700);
+        module_set_param((uint16_t)((0u << 8) | EOS_P_MFX_SEND),
+                         EOS_PARAM_MAX);
+        g_written = 0;
+        start_transport();
+        render(12000);
+        module_set_param(EOS_DSP_TRANSPORT_PARAM, 0);
+        render(30000);
+        CHECK(peak_of(g_written - 5000u, g_written) < 0.001f);
     }
 
     /* A slide step glides from the previous note. At 20 BPM a step is three

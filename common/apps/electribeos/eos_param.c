@@ -163,7 +163,7 @@ static const t_eos_param_info g_params[EOS_PART_PARAM_COUNT] = {
 
     /* Performance. */
     CONT("AMP VELOCITY", 600, EOS_PARAM_PAGE_MOD, 1, NO_CC),
-    CONT("MFX SEND", 0, EOS_PARAM_PAGE_SAMPLER, 8, NO_CC),
+    CONT("MFX SEND", EOS_PARAM_MAX, EOS_PARAM_PAGE_SAMPLER, 8, NO_CC),
 };
 
 /*----- Extern function implementations ------------------------------*/

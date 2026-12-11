@@ -277,6 +277,32 @@ void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right) {
     *right = (dry_r * (EOS_FX_DRY - fx->mix)) + (wet_r * fx->mix);
 }
 
+void eos_fx_master_process_send(t_eos_master_fx *fx, float *left,
+                                float *right) {
+
+    float mix;
+
+    if ((fx == 0) || (left == 0) || (right == 0)) {
+        return;
+    }
+
+    if (fx->type == EOS_FX_NONE) {
+        *left = 0.0f;
+        *right = 0.0f;
+        return;
+    }
+
+    /* The render path is single threaded. Asking the normal processor for a
+     * fully wet result keeps one algorithm implementation and leaves the
+     * part dry mix outside it. The saved mix is the return level. */
+    mix = fx->mix;
+    fx->mix = 1.0f;
+    eos_fx_master_process(fx, left, right);
+    fx->mix = mix;
+    *left *= mix;
+    *right *= mix;
+}
+
 void eos_fx_insert_init(t_eos_insert_fx *fx, uint32_t sample_rate) {
 
     if (fx == 0) {

@@ -152,6 +152,7 @@ typedef struct {
     float c_pitch3;
     float c_level3;
     float c_pan;
+    float c_mfx_send; ///< 0..1 master-effect send.
 } t_part;
 
 /*----- Extern variable definitions ----------------------------------*/

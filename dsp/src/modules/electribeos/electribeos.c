@@ -221,6 +221,8 @@ static void _render(float *left, float *right) {
     uint8_t part;
     float sum_l = 0.0f;
     float sum_r = 0.0f;
+    float send_l = 0.0f;
+    float send_r = 0.0f;
     float fgain;
     float pitch_scale = 1.0f;
 
@@ -439,12 +441,18 @@ eos_env_voice_done:
 
         float pan = g_part[part].c_pan;
         float gain = g_part[part].amp * g_volume;
+        float left = bus[part] * gain * (1.0f - pan);
+        float right = bus[part] * gain * pan;
 
-        sum_l += bus[part] * gain * (1.0f - pan);
-        sum_r += bus[part] * gain * pan;
+        sum_l += left;
+        sum_r += right;
+        send_l += left * g_part[part].c_mfx_send;
+        send_r += right * g_part[part].c_mfx_send;
     }
 
-    eos_fx_master_process(&g_master_fx, &sum_l, &sum_r);
+    eos_fx_master_process_send(&g_master_fx, &send_l, &send_r);
+    sum_l += send_l;
+    sum_r += send_r;
 
     /* Sixteen parts summing at once must not clip the codec. */
     *left = sum_l * 0.25f;

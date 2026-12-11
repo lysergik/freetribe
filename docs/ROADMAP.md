@@ -39,7 +39,8 @@ registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
 slice of P5.1, S7, the MIDI program-change host slice of P4.2, S8, the
 first-run factory-project host slice of P5.4, S9, the MIDI clock input host
 slice of P4.2, S10, the MIDI clock output host slice of P4.2, and S11, the
-clock source and live transport host slice of P4.2, are also done; P5.1, P5.4
+clock source and live transport host slice of P4.2, and S12, the per-part
+master-send host slice of P4.3, are also done; P5.1, P5.4
 and the rest of P4.2 (a screen setting, clock send and target verification)
 remain blocked on hardware. The next target work is the hardware gates in
 Phase 1; host-only slices may continue ahead of them.
@@ -152,7 +153,8 @@ power cycle, and a controller can change a parameter and load a pattern.
 
 1. USB MIDI and mass storage mode.
 2. MIDI clock, program change and learn.
-3. Effect routing and per-part sends.
+3. Effect routing and per-part sends. The per-part send is done on the host;
+   the insert split, parameter labels and tempo sync remain.
 4. Oscillator, filter, LFO and matrix completeness.
 5. Voice modes and the measured voice cap.
 6. Diagnostics: boot log, panic screen, watchdog, self test.

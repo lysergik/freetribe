@@ -104,8 +104,8 @@ stays silent.
    that sends `SYSTEM_READY` and passes audio is enough to prove the fallback
    path.
 
-The primary `electribeos` DSP image builds at 51,032 bytes. The kernel
-cross-build embeds both and produces `kernel.bin` at 1,100,406 bytes. The
+The primary `electribeos` DSP image builds at 51,244 bytes. The kernel
+cross-build embeds both and produces `kernel.bin` at 1,100,618 bytes. The
 primary image keeps `.sbss`/`.bss` in runtime SDRAM so the large engine state
 fits; the host cost proxy is unchanged and the target cost is not measured.
 
