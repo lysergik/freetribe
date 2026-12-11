@@ -79,9 +79,9 @@ static uint32_t g_user_event_drops;
  * audio deadline: the Blackfin owns the clock.
  */
 static const t_knl_task g_tasks[] = {
-    {svc_display_task, "display", 512, KNL_PRIO_DISPLAY},
+    {svc_display_task, "display", 1024, KNL_PRIO_DISPLAY},
     {svc_panel_task, "panel", 4096, KNL_PRIO_PANEL},
-    {svc_dsp_task, "dsp", 1024, KNL_PRIO_DSP},
+    {svc_dsp_task, "dsp", 2048, KNL_PRIO_DSP},
     {svc_midi_task, "midi", 1024, KNL_PRIO_MIDI},
 };
 
@@ -104,7 +104,9 @@ bool knl_tasks_start(void) {
 
     if (g_user_events == NULL) {
         DLOG("kernel start failed: user event queue");
+#ifndef FREETRIBE_EMULATOR
         knl_boot_log_stage(KNL_BOOT_TASKS, false, "queue");
+#endif
         return false;
     }
 
@@ -113,7 +115,9 @@ bool knl_tasks_start(void) {
 
         if (g_fs_mutex == NULL) {
             DLOG("kernel start failed: filesystem lock");
+#ifndef FREETRIBE_EMULATOR
             knl_boot_log_stage(KNL_BOOT_TASKS, false, "mutex");
+#endif
             return false;
         }
     }
@@ -126,8 +130,10 @@ bool knl_tasks_start(void) {
 
         /* The name is in the log because the FreeRTOS assert names the
          * line, not the task that could not be created. */
+#ifndef FREETRIBE_EMULATOR
         knl_boot_log_stage(KNL_BOOT_TASKS, result == pdPASS,
                            g_tasks[i].name);
+#endif
         if (result != pdPASS) {
             DLOG("kernel start failed: task %s", g_tasks[i].name);
             return false;

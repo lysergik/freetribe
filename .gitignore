@@ -11,6 +11,11 @@ test/icount
 
 # Firmware build
 build/
+build-emulator/
 test/test_svc_midi
 test/test_svc_midi_san
 dsp/firmware/HACKTRIBE_BF523.ldr
+
+# Python tool caches
+__pycache__/
+*.pyc

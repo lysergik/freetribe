@@ -41,10 +41,31 @@ extern "C" {
 #include <stdarg.h>
 #include <stdint.h>
 
+#ifdef FREETRIBE_EMULATOR
+#include "svc_sysex.h"
+#endif
+
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_DEBUG_LINE 96u
-#define EOS_DEBUG_LINES 8u
+#define EOS_DEBUG_LINES 32u
+
+#ifdef FREETRIBE_EMULATOR
+/* Host debug commands: F0 7D 01 <type> ... F7. These are compiled only for
+ * the emulator; the target keeps the read-only log ring. */
+#define EOS_SYSEX_MANUFACTURER 0x7d
+#define EOS_SYSEX_DEVICE       0x01
+#define EOS_SYSEX_LOG          0x01
+#define EOS_SYSEX_COMMAND      0x02
+#define EOS_SYSEX_READ         0x03
+#define EOS_SYSEX_WRITE_ACK    0x04
+#define EOS_SYSEX_PONG         0x05
+
+#define EOS_DEBUG_CMD_SET_LEVEL 0x01
+#define EOS_DEBUG_CMD_READ      0x02
+#define EOS_DEBUG_CMD_WRITE     0x03
+#define EOS_DEBUG_CMD_PING      0x04
+#endif
 
 /*----- Extern function prototypes -----------------------------------*/
 
@@ -61,6 +82,14 @@ void svc_debug_log(const char *fmt, ...);
  * @return          Number of lines sent.
  */
 uint32_t svc_debug_process(void (*send)(const char *text));
+
+#ifdef FREETRIBE_EMULATOR
+/** Log a line from an emulator device shim. */
+void eos_debug_log(const char *format, ...);
+
+/** Handle a host debug SysEx command in the emulator build. */
+e_sysex_parse_result svc_debug_sysex(uint8_t *msg, uint32_t length);
+#endif
 
 #ifdef __cplusplus
 }

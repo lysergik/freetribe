@@ -55,7 +55,9 @@ extern "C" {
 /*----- Extern function prototypes -----------------------------------*/
 
 void dev_trs_init(void);
+bool dev_trs_ready(void);
 void dev_trs_tx_enqueue(u8 *byte);
+void dev_trs_tx_bytes(const u8 *data, u32 length);
 bool dev_trs_rx_dequeue(u8 *byte);
 void dev_trs_register_rx_callback(void (*callback)(void));
 

@@ -81,13 +81,22 @@ static void _create_user_task(void);
 */
 int main(void)
 {
+#ifndef FREETRIBE_EMULATOR
 	knl_boot_log_reset();
+#endif
 
 	dev_board_init();
+#ifndef FREETRIBE_EMULATOR
 	knl_boot_log_stage(KNL_BOOT_BOARD, true, "devices");
+#endif
 	dev_lcd_set_backlight(true, true, true);
 	dev_dsp_ipc_init();
-	
+
+#ifdef FREETRIBE_EMULATOR
+	svc_debug_init();
+	svc_debug_log("eos boot");
+#endif
+
 	_create_startup_task();
 	
 	DLOG("starting scheduler");
@@ -102,11 +111,15 @@ static void _startup_task(void *params)
 {
 	(void)params;
 
+#ifndef FREETRIBE_EMULATOR
     svc_debug_init();
     svc_debug_log("eos boot");
+#endif
 
     DLOG("startup task running");
+#ifndef FREETRIBE_EMULATOR
     knl_boot_log_stage(KNL_BOOT_STARTUP, true, "scheduler");
+#endif
 	
 	// @TODO: wait for MCU to be ready
 	
@@ -123,7 +136,9 @@ static void _startup_task(void *params)
     {
             bool tasks_ok = knl_tasks_start();
 
+#ifndef FREETRIBE_EMULATOR
             knl_boot_log_stage(KNL_BOOT_TASKS, tasks_ok, "services");
+#endif
 
             if (!tasks_ok) {
                     /* knl_tasks_start logged which queue, lock or task
@@ -138,6 +153,7 @@ static void _startup_task(void *params)
 
 	// svc_system_print("Starting user task...");
 
+#ifndef FREETRIBE_EMULATOR
 	/* The serial dump is not written yet; the debugger log shows the same
 	 * entries until a console exists. */
 	{
@@ -150,6 +166,7 @@ static void _startup_task(void *params)
 			svc_debug_log("boot %s", line);
 		}
 	}
+#endif
 
 	/* Setup is done; the scheduler must not come back into a task that has
 	 * returned. */

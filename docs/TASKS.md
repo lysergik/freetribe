@@ -10,15 +10,17 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-11)
 
 Integration branch: `electribeos`; the code head before this record was
-`1625507`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
+`18185e9`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
 the `attenuate` fallback and the local-only stock image, the sysex debug channel and the
 DSP parser reset are integrated from the `dsp/bf523-fallback` line. No task
 is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
-P3.4a to P3.4d) and P3.6 are done. The next work is the hardware gates in
-`docs/ROADMAP.md` and the blocked tasks on this board. The authoritative host
+P3.4a to P3.4d) and P3.6 are done. The Unicorn ARM emulator from
+`platform/emulator` is integrated; `docs/EMULATOR.md` owns its build, run and
+limits. It is host-only and does not move a target gate. The next work is the
+hardware gates in `docs/ROADMAP.md` and the blocked tasks on this board. The authoritative host
 counts are in `docs/STATUS.md`. The nine blocked tasks share the board procedure and evidence table in `docs/BRINGUP.md`; a task moves only when that evidence exists.
 
 ## Rules

@@ -47,6 +47,7 @@ the same change; do not leave the contradiction for the next agent.
 | Blackfin boot, DSP images and fallback | `docs/DSP.md` | `dsp/firmware/README.md`, `ELECTRIBEOS.md` |
 | Sysex debug channel and TRS monitor | `docs/DEBUG.md` | `tools/sysex_monitor.py`, `docs/DSP.md` |
 | Hardware bring-up and target evidence capture | `docs/BRINGUP.md` | `docs/STATUS.md`, `docs/TASKS.md` |
+| ARM kernel emulator | `docs/EMULATOR.md` | `tools/emulator/README.md`, `docs/STATUS.md` |
 | Every physical control and what it does in each workspace | `ELECTRIBEOS-CONTROLS.md` | manual chapter 17, UI control rails |
 | System architecture, memory map, task plane, DSP channel, file formats, cost model | `ELECTRIBEOS.md` | README diagram, architecture summaries |
 | What has been proven, how, and what remains unverified | `docs/STATUS.md` | README status, manual status, TODO prose |

@@ -207,6 +207,14 @@ void svc_dsp_task(void *param)
 	knl_boot_log_stage(KNL_BOOT_DSP, true, "task");
 	svc_debug_log("boot dsp: ok");
 
+#ifdef FREETRIBE_EMULATOR
+	/* The emulator has no Blackfin image. Pretend the boot handshake
+	 * completed and keep the task off the IPC path. */
+	g_dsp_ready = true;
+	while (true) {
+		vTaskDelay(pdMS_TO_TICKS(100));
+	}
+#else
 	while (true) {
 
 		/* Callbacks the Host DMA interrupt queued, run here in task context
@@ -217,6 +225,7 @@ void svc_dsp_task(void *param)
 
 		vTaskDelay(pdMS_TO_TICKS(5));
 	}
+#endif
 }
 
 void svc_dsp_process(void)

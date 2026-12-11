@@ -5,7 +5,8 @@ Owner: integrator
 Last reviewed: 2026-12-11
 
 This is the single board session that can close the nine blocked tasks in
-`docs/TASKS.md`. It is not a completion claim. The status words stay
+`docs/TASKS.md`. The ARM emulator in `docs/EMULATOR.md` is a host aid; it does
+not replace this session. It is not a completion claim. The status words stay
 `blocked` until the evidence named here exists, and no host test is allowed
 to substitute for a board observation.
 

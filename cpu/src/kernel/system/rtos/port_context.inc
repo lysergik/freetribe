@@ -82,20 +82,24 @@
         @ Push the adjusted return address onto the task stack.
         STMDB    r0!, {lr}
 
-        @ Use exception-mode LR as the frame pointer and recover R0.
+        @ Keep the task SP in the exception-mode LR; the return address is
+        @ already on the task stack, so the user LR is free to be saved below.
         MOV      lr, r0
         LDMIA    sp!, {r0}
 
-        @ Save User/System registers, including the task's SP and LR.
-        STMDB    lr, {r0-r14}^
-        @ R0 is now saved; this unbanked load supplies the required gap.
-        LDR      r0, =ulCriticalNesting
+        @ Frame layout matches portRESTORE_CONTEXT:
+        @   +0 critical nesting, +4 CPSR, +8..+64 user R0..R14, +68 return.
+        @ STMIB writes R1..R14 at +12..+64; R0 goes in separately.
         SUB      lr, lr, #60
+        STMIB    lr, {r1-r14}^
+        STR      r0, [lr]
+        SUB      lr, lr, #8
 
-        @ Push nesting count first in memory, then saved task status.
         MRS      r1, SPSR
+        LDR      r0, =ulCriticalNesting
         LDR      r0, [r0]
-        STMDB    lr!, {r0, r1}
+        STR      r0, [lr]
+        STR      r1, [lr, #4]
 
         @ Record the completed frame in the task's TCB.
         LDR      r0, =pxCurrentTCB

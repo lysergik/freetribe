@@ -62,11 +62,17 @@ option(BOOT_DEBUG_DELAY "Enable the early boot debug delay" OFF)
 option(KERNEL_DDR_CACHEABLE "Deprecated: default for KERNEL_DDR_TEXT_CACHEABLE" ON)
 option(KERNEL_DDR_TEXT_CACHEABLE "Map kernel text/rodata DDR section as cacheable when D-cache is enabled" ${KERNEL_DDR_CACHEABLE})
 option(GENERATE_ASM "Generate per-source assembly listings (.S files)" OFF)
+option(EMULATOR "Build the ARM kernel for the host emulator" OFF)
 
 find_program(ARM_GCC arm-none-eabi-gcc REQUIRED)
 find_program(ARM_OBJCOPY arm-none-eabi-objcopy REQUIRED)
-find_program(BFIN_GCC bfin-elf-gcc REQUIRED)
-find_program(BFIN_LDR bfin-elf-ldr REQUIRED)
+if(EMULATOR)
+  set(BFIN_GCC /bin/true)
+  set(BFIN_LDR /bin/true)
+else()
+  find_program(BFIN_GCC bfin-elf-gcc REQUIRED)
+  find_program(BFIN_LDR bfin-elf-ldr REQUIRED)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/firmware.cmake")
 
@@ -290,6 +296,12 @@ set(bootloader_source_deps
   #"${CPU_SRC_ROOT}/kernel/system/fatal_error.c|${mascot_bmp_header}"
 )
 
+if(MODULE AND EMULATOR)
+  # The emulator has no Blackfin target. Give svc_dsp.c an empty image.
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/dsp")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dsp/boot.ldr" "")
+endif()
+
 if(MODULE)
   set(dsp_ldr_header "${cpu_generated_resource_dir}/bfin_ldr.h")
 
@@ -449,6 +461,11 @@ set(kernel_asm_flags
   -ggdb
   -DFREETRIBE_FREERTOS
 )
+
+if(EMULATOR)
+  list(APPEND kernel_c_flags -DFREETRIBE_EMULATOR -DFREETRIBE_LOG_SYSEX)
+  list(APPEND kernel_asm_flags -DFREETRIBE_EMULATOR)
+endif()
 
 set(bootloader_c_flags
   -mcpu=arm926ej-s
@@ -624,6 +641,7 @@ add_firmware_target(
   LINK_DIRS ${cpu_link_dirs}
 )
 
+if(NOT EMULATOR)
 add_firmware_target(
   NAME dsp
   COMPILER "${BFIN_GCC}"
@@ -637,14 +655,21 @@ add_firmware_target(
   LDR_TOOL "${BFIN_LDR}"
   LDR_FLAGS ${dsp_ldr_flags}
 )
+endif()
 
 # Make a bare `cmake --build build` behave like Ctrl+Shift+B.
-add_custom_target(build_all ALL
-  DEPENDS bootloader
-  DEPENDS kernel
-  DEPENDS ddr_bringup
-  DEPENDS dsp
-)
+if(EMULATOR)
+  add_custom_target(build_all ALL
+    DEPENDS kernel
+  )
+else()
+  add_custom_target(build_all ALL
+    DEPENDS bootloader
+    DEPENDS kernel
+    DEPENDS ddr_bringup
+    DEPENDS dsp
+  )
+endif()
 
 # The firmware targets use custom compiler commands, so firmware.cmake emits
 # their compilation database explicitly instead of relying on CMake's native

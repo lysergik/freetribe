@@ -3,6 +3,15 @@
 
 #ifndef BLACKFIN
 
+#ifdef FREETRIBE_LOG_SYSEX
+
+void eos_debug_log(const char *format, ...);
+
+#define LOG(...)                eos_debug_log(__VA_ARGS__)
+#define print_semihosting(...)  eos_debug_log(__VA_ARGS__)
+
+#else
+
 extern void (print_semihosting)(const char *format, ...);
 
 // One argument is literal text; additional arguments enable formatting.
@@ -13,6 +22,8 @@ extern void (print_semihosting)(const char *format, ...);
 
 /* Keep existing direct calls using the same argument handling as LOG. */
 #define print_semihosting(...) LOG(__VA_ARGS__)
+
+#endif /* FREETRIBE_LOG_SYSEX */
 
 #ifdef DEBUG
   #define DLOG(...)             LOG(__VA_ARGS__)
