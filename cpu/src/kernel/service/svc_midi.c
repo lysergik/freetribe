@@ -75,7 +75,6 @@ void svc_midi_task(void *param)
 {
 	(void)param;
 
-	svc_debug_init();
 	g_midi_task_handle = xTaskGetCurrentTaskHandle();
 	dev_trs_register_rx_callback(_midi_rx_notify_from_isr);
 

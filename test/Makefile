@@ -83,6 +83,7 @@ all: test dsp
 
 docs:
 	python3 check_docs.py
+	python3 ../tools/verify_bringup_log.py --self-test
 
 test: test_eos test_uevent test_svc_midi
 	./test_eos

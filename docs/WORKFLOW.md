@@ -205,6 +205,9 @@ status words from `docs/README.md`.
 - `TARGET-VERIFIED` needs a hardware observation, a date and the method.
 - An assumption is labelled “assumption”; it is not a measurement.
 - A percentage is not evidence. Delete it or replace it with a status row.
+- For the nine blocked P1 tasks, use the capture procedure and evidence table
+  in `docs/BRINGUP.md`; a log alone is not `TARGET-VERIFIED` until the
+  observation is recorded in `docs/STATUS.md`.
 
 When a number changes, update the one table that owns it. Do not update five
 documents with five slightly different counts.

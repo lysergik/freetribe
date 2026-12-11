@@ -49,6 +49,8 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "system/fatal_error.h"
 
+#include "svc_debug.h"
+
 #include "knl_bootlog.h"
 #include "knl_tasks.h"
 
@@ -100,6 +102,9 @@ static void _startup_task(void *params)
 {
 	(void)params;
 
+    svc_debug_init();
+    svc_debug_log("eos boot");
+
     DLOG("startup task running");
     knl_boot_log_stage(KNL_BOOT_STARTUP, true, "scheduler");
 	
@@ -142,6 +147,7 @@ static void _startup_task(void *params)
 		for (i = 0; i < knl_boot_log_count(); i++) {
 			(void)knl_boot_log_format(i, line, sizeof(line));
 			DLOG("%s", line);
+			svc_debug_log("boot %s", line);
 		}
 	}
 

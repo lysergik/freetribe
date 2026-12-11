@@ -42,10 +42,12 @@ once P4.1 lands.
 
 - P1.6 and P1.7 (SD save/load/power cycle, WAV import) are P1 test-use tasks
   and are blocked on hardware. The host storage and sample code is done.
-- The stock fallback `.ldr` is embedded, so the first boot does not need SD.
+- The protocol-compatible `attenuate` fallback is embedded, so the first boot
+  does not need SD.
 - USB is P4.1/P4.2, after test use. It is not a first-boot dependency.
 - The sysex debug channel (P1.0a) is the first hardware prerequisite; P1.1
-  and P1.2 depend on seeing its lines.
+  and P1.2 depend on seeing its lines. The boot-log ring is forwarded to the
+  same channel; `docs/BRINGUP.md` has the capture procedure.
 
 ## What is not verified
 

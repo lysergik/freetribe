@@ -54,6 +54,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "dev_delay.h"
 #include "svc_debug.h"
 #include "svc_dsp.h"
+#include "knl_bootlog.h"
 
 #include "knl_tasks.h"
 #include "bfin_ldr.h"
@@ -203,6 +204,8 @@ void svc_dsp_task(void *param)
 	(void)param;
 
 	DLOG("dsp task running");
+	knl_boot_log_stage(KNL_BOOT_DSP, true, "task");
+	svc_debug_log("boot dsp: ok");
 
 	while (true) {
 
@@ -799,6 +802,8 @@ static bool _handle_system_profile(u8 *payload, u8 length)
 
 	DLOG("dsp profile period=%u cycles=%u",
 	     (unsigned)event.period, (unsigned)event.cycles);
+	svc_debug_log("eos dsp profile period=%u cycles=%u",
+	              (unsigned)event.period, (unsigned)event.cycles);
 
 	if (p_system_profile_callback != NULL) {
 		(void)knl_post_user_event(_dispatch_system_profile,
@@ -864,15 +869,21 @@ static u32 _now_ms(void)
 static void _dsp_signal_ready(void)
 {
 	TaskHandle_t ready_wait_task = NULL;
+	bool became_ready = false;
 
 	/* The boot policy has already checked the protocol version in
 	 * _handle_system_ready; a wrong one never reaches this point. */
 	taskENTER_CRITICAL();
 	if (!g_dsp_ready) {
 		g_dsp_ready = true;
+		became_ready = true;
 		ready_wait_task = g_dsp_ready_wait_task;
 	}
 	taskEXIT_CRITICAL();
+
+	if (became_ready) {
+		svc_debug_log("eos dsp ready");
+	}
 
 	if (ready_wait_task != NULL) {
 		xTaskNotifyGive(ready_wait_task);

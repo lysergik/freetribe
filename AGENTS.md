@@ -18,6 +18,7 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 - `docs/UI.md` the screen-first interaction design
 - `docs/DSP.md` the Blackfin boot path, the local-only stock BF523 loader and the fallback image
 - `docs/DEBUG.md` the sysex debug channel and why USB is not the first path
+- `docs/BRINGUP.md` the single board session that closes the blocked P1 tasks
 - `ELECTRIBEOS.md` how it works, and what a block costs
 - `ELECTRIBEOS-CONTROLS.md` every control on the panel and what it does
 - `usermanual.md` the player-facing target manual

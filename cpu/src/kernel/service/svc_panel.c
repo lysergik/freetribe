@@ -45,6 +45,9 @@ under the terms of the GNU Affero General Public License as published by
 #include "FreeRTOS.h"
 #include "task.h"
 
+#include "knl_bootlog.h"
+#include "svc_debug.h"
+
 #ifdef FREETRIBE_FREERTOS
 #include "knl_tasks.h"
 #endif
@@ -119,6 +122,8 @@ void svc_panel_task(void *param)
 	(void)param;
 
 	DLOG("panel task running");
+	knl_boot_log_stage(KNL_BOOT_PANEL, true, "task");
+	svc_debug_log("boot panel: ok");
 
 	/* dev_mcu has no receive callback yet, so the loop below polls. When it
 	 * does, this task can wait on a notification from it instead. */
