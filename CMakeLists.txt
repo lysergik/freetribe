@@ -36,6 +36,8 @@ endif()
 
 set(APP "electribeos" CACHE STRING "CPU app directory under cpu/src/apps to link into the kernel")
 set(MODULE "electribeos" CACHE STRING "DSP module directory under dsp/src/modules to embed in the kernel")
+set(EOS_DSP_FALLBACK_LDR "" CACHE PATH
+  "Optional second DSP .ldr image tried after the primary image faults")
 
 option(BOOT_DEBUG_DELAY "Enable the early boot debug delay" OFF)
 option(KERNEL_DDR_CACHEABLE "Deprecated: default for KERNEL_DDR_TEXT_CACHEABLE" ON)
@@ -284,11 +286,39 @@ if(MODULE)
   )
 endif()
 
+set(dsp_fallback_header "${cpu_generated_resource_dir}/bfin_ldr_fallback.h")
+
+if(EOS_DSP_FALLBACK_LDR)
+  if(NOT EXISTS "${EOS_DSP_FALLBACK_LDR}")
+    message(FATAL_ERROR
+      "EOS_DSP_FALLBACK_LDR does not exist: ${EOS_DSP_FALLBACK_LDR}")
+  endif()
+
+  add_custom_command(
+    OUTPUT "${dsp_fallback_header}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${cpu_generated_resource_dir}"
+    COMMAND "${CMAKE_COMMAND}"
+            "-DINPUT=${EOS_DSP_FALLBACK_LDR}"
+             "-DOUTPUT=${dsp_fallback_header}"
+             "-DSYMBOL=bfin_ldr_fallback"
+             -DCONST=ON
+             -P "${bin2c_script}"
+    DEPENDS "${EOS_DSP_FALLBACK_LDR}" "${bin2c_script}"
+    VERBATIM
+  )
+else()
+  file(MAKE_DIRECTORY "${cpu_generated_resource_dir}")
+  file(WRITE "${dsp_fallback_header}"
+    "static const unsigned char bfin_ldr_fallback[] = {0};\n"
+    "static const unsigned int bfin_ldr_fallback_len = 0;\n")
+endif()
+
 set(kernel_source_deps "")
 if(MODULE)
   list(APPEND kernel_source_deps
     "${CPU_SRC_ROOT}/kernel/system/fatal_error.c|${mascot_bmp_header}"
     "${CPU_SRC_ROOT}/kernel/service/svc_dsp.c|${dsp_ldr_header}"
+    "${CPU_SRC_ROOT}/kernel/service/svc_dsp.c|${dsp_fallback_header}"
   )
 endif()
 

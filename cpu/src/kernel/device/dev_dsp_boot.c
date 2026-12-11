@@ -48,6 +48,28 @@ void dev_dsp_boot_init(t_dsp_boot *boot, uint8_t attempts,
     boot->seen_version = 0;
     boot->fault = DSP_FAULT_NONE;
     boot->waiting = false;
+    boot->fallback = false;
+}
+
+void dev_dsp_boot_fallback(t_dsp_boot *boot, uint32_t timeout_ms) {
+
+    if (boot == NULL) {
+        return;
+    }
+
+    boot->started_ms = 0;
+    boot->timeout_ms = timeout_ms;
+    boot->attempts = 0;
+    boot->max_attempts = 1;
+    boot->seen_version = 0;
+    boot->fault = DSP_FAULT_NONE;
+    boot->waiting = false;
+    boot->fallback = true;
+}
+
+bool dev_dsp_boot_is_fallback(const t_dsp_boot *boot) {
+
+    return (boot != NULL) && boot->fallback;
 }
 
 t_dsp_boot_result dev_dsp_boot_attempt(t_dsp_boot *boot, bool loaded,

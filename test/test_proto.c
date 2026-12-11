@@ -736,6 +736,7 @@ static void test_dsp_boot(void) {
     check(boot.fault == DSP_FAULT_NONE, "a fresh boot has no fault",
           __LINE__);
     check(boot.attempts == 0, "a fresh boot has no attempt", __LINE__);
+    check(!boot.fallback, "a fresh boot is not the fallback", __LINE__);
     check(dev_dsp_boot_poll(&boot, 0) == DSP_BOOT_WAIT,
           "a boot that has not loaded just waits", __LINE__);
 
@@ -814,6 +815,31 @@ static void test_dsp_boot(void) {
     CHECK(boot.max_attempts == 1);
     CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
     CHECK(dev_dsp_boot_poll(&boot, 11) == DSP_BOOT_FAULT);
+
+    /* The fallback re-arms after a fault with one attempt. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, false, 0) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_LOADER);
+    check(!dev_dsp_boot_is_fallback(&boot),
+          "the primary is not the fallback", __LINE__);
+    dev_dsp_boot_fallback(&boot, 500);
+    check(boot.fault == DSP_FAULT_NONE, "fallback clears the fault", __LINE__);
+    check(boot.attempts == 0, "fallback resets the attempts", __LINE__);
+    check(boot.max_attempts == 1, "fallback has one attempt", __LINE__);
+    check(dev_dsp_boot_is_fallback(&boot), "fallback is marked", __LINE__);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_version(&boot, DSP_PROTOCOL_VERSION) == DSP_BOOT_READY);
+    check(dev_dsp_boot_is_fallback(&boot),
+          "fallback stays marked after ready", __LINE__);
+
+    /* A silent fallback faults once: no retry loop. */
+    dev_dsp_boot_init(&boot, 3, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, false, 0) == DSP_BOOT_FAULT);
+    dev_dsp_boot_fallback(&boot, 500);
+    CHECK(dev_dsp_boot_attempt(&boot, true, 0) == DSP_BOOT_WAIT);
+    CHECK(dev_dsp_boot_poll(&boot, 501) == DSP_BOOT_FAULT);
+    CHECK(boot.fault == DSP_FAULT_READY);
+    CHECK(boot.attempts == 1);
 
     /* The millisecond counter wraps after 49 days; the deadline must not
      * fire early because of it. */

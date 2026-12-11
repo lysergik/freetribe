@@ -189,6 +189,16 @@ layer makes. It is 0 now. This is the kind of mistake that only shows up when
 the image is linked, which is why the kernel targets are parsed in the suite
 even though they cannot be built.
 
+### Blackfin model and the fallback image
+
+The stock DSP is an ADSP-BF523. It boots from the ARM over SPI1 with a
+271,008-byte loader; the reset, HWAIT and chip-select sequence is in
+`docs/DSP.md`. The local DSP is built with `-mcpu=bf527` and
+`__ADSPBF523__`; the BF527/BF523 difference is unresolved until a target run.
+`svc_dsp` can embed a second `.ldr` with `EOS_DSP_FALLBACK_LDR` and tries it
+once after a loader, ready or version fault, logging both reasons.
+`docs/DSP.md` owns the detail.
+
 ### The DSP channel
 
 `dev_dsp_ipc.c` moves 32 bit words over EMIFA CS2 with a header that carries

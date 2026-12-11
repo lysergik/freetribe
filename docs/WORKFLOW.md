@@ -25,7 +25,9 @@ The rules below exist to make parallel work boring.
 
 The integration branch is `electribeos`; the code head before this
 documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. No task is claimed. Three ready tasks have disjoint primary files:
+head. P1.2a (the Blackfin fallback) is claimed on the local
+`dsp/bf523-fallback` branch and is not pushed. Three ready tasks remain and
+have disjoint primary files:
 
 | Task | Branch | Primary files | Done when |
 | --- | --- | --- | --- |

@@ -10,9 +10,9 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-10)
 
 Integration branch: `electribeos`; the code head before this documentation
-pass was `ca6c9bf`. Fetch `origin/electribeos` for the current head. No
-active claims.
-Ready and parallel-safe: P3.4 (project container), P3.6 (registry and MIDI
+pass was `ca6c9bf`. Fetch `origin/electribeos` for the current head. P1.2a
+(the Blackfin fallback) is claimed on the local `dsp/bf523-fallback` branch
+and is not pushed. Ready and parallel-safe: P3.4 (project container), P3.6 (registry and MIDI
 map) and P3.3c (song panel route test). Their primary files do not overlap;
 `docs/WORKFLOW.md` has the branch names and the merge loop.
 
@@ -67,6 +67,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
 | P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
+| P1.2a | `claimed` | `P0` | Blackfin BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `dsp/bf523-fallback` (local) | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel tries a second `.ldr` after a loader, ready or version fault, logs both reasons, and the host policy tests pass | No BF523 fallback image built and no board | Build an `attenuate` or `system23` `.ldr`, pass it as `EOS_DSP_FALLBACK_LDR`, and capture the serial log. |
 | D0.2 | `done` | `P2` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | D0.3 | `done` | `P2` | Documentation truth pass, priority key, test-use milestone and progress chart | openhands | `electribeos` | `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/README.md`, `docs/STATUS.md`, `docs/WORKFLOW.md`, `README.md`, `AGENTS.md`, `SKILLS.md`, `TODO.md` | Every authoritative document names the same branch, count, screen count and test-use order; the priority key and progress chart exist | — | — |
 | P1.3 | `blocked` | `P0` | Measure the real DSP clock and block cost | openhands | `electribeos` | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | Run the profile line on a board; the request path is in. |
@@ -786,3 +787,19 @@ Next action:
 - Not verified: no card and no LCD. The new app branches are compiled and the
   screen is drawn, but no host route test drives load/save/erase through the
   panel; the storage and UI pieces are tested separately.
+
+## P1.2a evidence
+
+- `EOS_DSP_FALLBACK_LDR` embeds a second `.ldr` as `bfin_ldr_fallback`; the
+  default header is empty and the kernel logs `no fallback image`.
+- `svc_dsp` selects the image, retries once after a loader, ready or version
+  fault, logs both reasons and shows both on the fatal screen.
+- `test_proto` covers the fallback re-arm, one attempt, ready and silent
+  fallback. `make -C test clean test dsp`: 2320 logic, 64 queue and 217
+  render checks; sanitize 2317/217/64; syntax and kernel syntax pass.
+- Research: the stock DSP is a BF523 booted over SPI1 with a 271,008-byte
+  loader; monome/aleph uses the same `.ldr`-over-SPI model; upstream
+  freetribe selects the DSP app with `MODULE`. See `docs/DSP.md`.
+- Not verified: no fallback image has been built on this machine (`cmake` and
+  the Blackfin toolchain are missing), and no board has run either image.
+  The BF527/BF523 `-mcpu` question is still open.

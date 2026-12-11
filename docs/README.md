@@ -25,7 +25,9 @@ the documents and files it names.
 
 The integration branch is `electribeos`; the code head before this
 documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. No task is claimed. Three ready tasks have disjoint primary files:
+head. P1.2a (the Blackfin fallback) is claimed on the local
+`dsp/bf523-fallback` branch and is not pushed. Three ready tasks remain and
+have disjoint primary files:
 
 - P3.4 project container: `eos_project.*`, `eos_storage.*`,
   `eos_app_panel.c`, `test/test_project.c`.
@@ -48,6 +50,7 @@ the same change; do not leave the contradiction for the next agent.
 | Screen layout, interaction model, focus, feedback and UI acceptance | `docs/UI.md` | manual chapter 3, control map |
 | Every physical control and what it does in each workspace | `ELECTRIBEOS-CONTROLS.md` | manual chapter 17, UI control rails |
 | System architecture, memory map, task plane, DSP channel, file formats, cost model | `ELECTRIBEOS.md` | README diagram, architecture summaries |
+| DSP boot, Blackfin model, fallback image | `docs/DSP.md` | `ELECTRIBEOS.md` DSP section, README |
 | What has been proven, how, and what remains unverified | `docs/STATUS.md` | README status, manual status, TODO prose |
 | Order of work and release gates | `docs/ROADMAP.md` | TODO order, manual first-fix order |
 | Active task claims and file ownership | `docs/TASKS.md` | GitHub issues, chat messages |
