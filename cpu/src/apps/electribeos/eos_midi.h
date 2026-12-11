@@ -33,7 +33,9 @@
  * The optional change callback runs after a mapped value is written. A
  * transport uses it to mark the pattern dirty and request a publish. The
  * optional program callback reports the selected channel, the program and
- * the bank so the app can load a pattern slot.
+ * the bank so the app can load a pattern slot. The optional realtime
+ * callback reports clock, start, continue and stop bytes; other realtime
+ * bytes are consumed without disturbing the message in progress.
  */
 
 #ifndef EOS_MIDI_H
@@ -53,12 +55,17 @@ typedef void (*t_eos_midi_change)(void *ctx, uint16_t param, uint16_t value);
 typedef void (*t_eos_midi_program)(void *ctx, uint8_t channel,
                                    uint8_t program, uint8_t bank);
 
+/** Called for clock, start, continue and stop realtime bytes. */
+typedef void (*t_eos_midi_realtime)(void *ctx, uint8_t status);
+
 typedef struct {
     t_eos_part_patch *target;
     t_eos_midi_change change;
     void *change_ctx;
     t_eos_midi_program program;
     void *program_ctx;
+    t_eos_midi_realtime realtime;
+    void *realtime_ctx;
     uint8_t channel;
     uint8_t bank;
     uint8_t running_status;
@@ -82,6 +89,8 @@ void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
                          void *ctx);
 void eos_midi_set_program(t_eos_midi_input *input, t_eos_midi_program program,
                           void *ctx);
+void eos_midi_set_realtime(t_eos_midi_input *input,
+                           t_eos_midi_realtime realtime, void *ctx);
 void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel);
 
 /**

@@ -30,6 +30,7 @@ SOURCES := test_eos.c \
            test_project.c \
            test_param.c \
            test_midi.c \
+           test_midi_clock.c \
            test_storage.c \
            test_ui.c \
            test_screen.c \
@@ -63,6 +64,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_chain.c \
            $(APP_DIR)/eos_patch.c \
            $(APP_DIR)/eos_midi.c \
+           $(APP_DIR)/eos_midi_clock.c \
            $(SHARED_DIR)/eos_param.c \
            $(SHARED_DIR)/eos_fx.c \
            $(SHARED_DIR)/eos_mod.c \

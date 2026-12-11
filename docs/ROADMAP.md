@@ -36,10 +36,11 @@ erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
 P3.4 (project container), P3.5 (performance controls), P3.6 (parameter
 registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
 (project page slot match) are done on the host. S6, the project-recovery host
-slice of P5.1, S7, the MIDI program-change host slice of P4.2, and S8, the
-first-run factory-project host slice of P5.4, are also done; P5.1, P5.4 and
-the rest of P4.2 remain blocked on hardware. No host task is ready; the next
-work is the hardware gates in Phase 1.
+slice of P5.1, S7, the MIDI program-change host slice of P4.2, S8, the
+first-run factory-project host slice of P5.4, and S9, the MIDI clock input
+host slice of P4.2, are also done; P5.1, P5.4 and the rest of P4.2 (clock
+source, live transport and clock send) remain blocked on hardware. No host
+task is ready; the next work is the hardware gates in Phase 1.
 
 ## Phase 0 — Truth and control
 

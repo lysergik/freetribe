@@ -45,6 +45,8 @@ static uint8_t g_program_count;
 static uint8_t g_program_channel;
 static uint8_t g_program_value;
 static uint8_t g_program_bank;
+static uint8_t g_realtime_count;
+static uint8_t g_realtime_last;
 
 /*----- Static function implementations ------------------------------*/
 
@@ -66,6 +68,14 @@ static void _record_program(void *ctx, uint8_t channel, uint8_t program,
     g_program_channel = channel;
     g_program_value = program;
     g_program_bank = bank;
+}
+
+static void _record_realtime(void *ctx, uint8_t status) {
+
+    (void)ctx;
+
+    g_realtime_count++;
+    g_realtime_last = status;
 }
 
 static uint8_t _feed(t_eos_midi_input *input, const uint8_t *bytes,
@@ -103,6 +113,7 @@ void run_midi(void) {
     eos_midi_init(&input, &pattern.part[0], 0u);
     eos_midi_set_change(&input, _record_change, NULL);
     eos_midi_set_program(&input, _record_program, NULL);
+    eos_midi_set_realtime(&input, _record_realtime, NULL);
 
     info = eos_param_info(cutoff);
 
@@ -176,6 +187,31 @@ void run_midi(void) {
               __LINE__);
         check(eos_patch_get(&pattern.part[0], cutoff) == info->min,
               "the realtime byte keeps the CC data", __LINE__);
+        check((g_realtime_count == 1u) && (g_realtime_last == 0xf8u),
+              "the clock byte reaches the realtime callback", __LINE__);
+    }
+
+    /* Clock, start, continue and stop are reported; active sensing is not. */
+    {
+        const uint8_t bytes[] = {0xf8u, 0xfau, 0xfbu, 0xfcu, 0xfeu};
+
+        g_realtime_count = 0u;
+        applied = _feed(&input, bytes, (uint8_t)sizeof(bytes));
+        check(applied == 0u, "realtime bytes are not parameter changes",
+              __LINE__);
+        check((g_realtime_count == 4u) && (g_realtime_last == 0xfcu),
+              "the transport bytes reach the realtime callback", __LINE__);
+    }
+
+    /* Reset clears the stream but is not a clock or transport event. */
+    {
+        const uint8_t bytes[] = {0xffu};
+
+        g_realtime_count = 0u;
+        applied = _feed(&input, bytes, (uint8_t)sizeof(bytes));
+        check(applied == 0u, "reset is not a parameter change", __LINE__);
+        check(g_realtime_count == 0u,
+              "reset is not a realtime callback", __LINE__);
     }
 
     /* A system common message clears running status, so bare data is lost. */

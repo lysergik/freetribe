@@ -22,7 +22,7 @@
 /**
  * @file    eos_midi.c
  *
- * @brief   Transport-independent MIDI CC and NRPN input.
+ * @brief   Transport-independent MIDI CC, NRPN, program and realtime input.
  */
 
 /*----- Includes -----------------------------------------------------*/
@@ -40,6 +40,10 @@
 #define STATUS_PROGRAM_CHANGE 0xc0u
 #define STATUS_SYSTEM 0xf0u
 #define STATUS_REALTIME 0xf8u
+#define STATUS_CLOCK 0xf8u
+#define STATUS_START 0xfau
+#define STATUS_CONTINUE 0xfbu
+#define STATUS_STOP 0xfcu
 #define STATUS_RESET 0xffu
 
 #define CC_BANK_SELECT 0u
@@ -100,6 +104,17 @@ void eos_midi_set_program(t_eos_midi_input *input, t_eos_midi_program program,
     input->program_ctx = ctx;
 }
 
+void eos_midi_set_realtime(t_eos_midi_input *input,
+                           t_eos_midi_realtime realtime, void *ctx) {
+
+    if (input == NULL) {
+        return;
+    }
+
+    input->realtime = realtime;
+    input->realtime_ctx = ctx;
+}
+
 void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel) {
 
     if (input == NULL) {
@@ -128,6 +143,11 @@ bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte) {
     }
 
     if (byte >= STATUS_REALTIME) {
+        if ((input->realtime != NULL) &&
+            ((byte == STATUS_CLOCK) || (byte == STATUS_START) ||
+             (byte == STATUS_CONTINUE) || (byte == STATUS_STOP))) {
+            input->realtime(input->realtime_ctx, byte);
+        }
         return false;
     }
 
