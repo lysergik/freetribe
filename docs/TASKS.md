@@ -89,7 +89,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3b2b | `done` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | openhands | `electribeos` | `eos_screen.*`, `eos_app_panel.c`, `eos_ui.*`, `test/test_ui.c`, docs | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | — |
 | P3.3c | `done` | `P2` | Song panel route test: drive the LIBRARY song list load, save and erase through the panel callbacks with the RAM card | Buffy | `test/p3.3c-song-routes-buffy` | `test/test_app_routes.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The panel callbacks load, save and erase a song through the fake card, and the suite passes | — | — |
 | P3.4 | `done` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | Buffy | `feat/p3.4-project` | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `test/test_project.c`, `test/test_eos.c`, `test/test_app_routes.c`, `test/Makefile`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | — |
-| P3.4c | `claimed` | `P3` | Boot-retry bad CRC case: host test for a project with a valid header and a bad CRC | Buffy | `test/p3.4a-boot-crc` | `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | The paint path stops on the bad CRC and leaves the live pattern alone | — | — |
+| P3.4c | `done` | `P3` | Boot-retry bad CRC case: host test for a project with a valid header and a bad CRC | Buffy | `test/p3.4a-boot-crc` | `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | The paint path stops on the bad CRC and leaves the live pattern alone | `723706c` | The bad-CRC stop case passes on the host. |
 | P3.4b | `done` | `P3` | Boot-retry stop cases: host tests for a card with no `PRJ.LAST` and a corrupt project file | Buffy | `test/p3.4a-boot-stops` | `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | The paint path stops after either stop case and leaves the live pattern alone | `f4e1970` | Both stop cases pass on the host. |
 | P3.4a | `done` | `P3` | Project boot retry and SYSTEM PROJECT route: retry a card that mounts after attach; save, load and collect from the page | Buffy | `feat/p3.4a-project-route` | `eos_app_panel.c`, `eos_app.h`, `eos_screen.c`, `eos_screen.h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/UI.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A late card mount still boots the last project, and the page saves, loads and collects a project through the RAM card | `995767c` | Late-mount retry and the RAM-card route tests pass on the host. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
@@ -163,6 +163,21 @@ at that commit. The current count is in `docs/STATUS.md`.
   The host count moves from 3121 to 3136.
 - Not verified: the card is an in-memory backend, and no panel or board ran
   this route. P3.3c stays host evidence, not target evidence.
+
+## P3.4c evidence
+
+- Test-only follow-up on `test/p3.4a-boot-crc`, based on `953ef32`;
+  commit `723706c`.
+- Attach with no card, then mount a card. Save a pattern and project slot 6.
+  Flip the last byte of `PRJ_006.eosproj`, which is the stored CRC; the
+  header and payload stay valid. The file no longer loads.
+- The next paint stops the retry. Tempo, key and name stay live. A good
+  project saved after that paint is not loaded.
+- `test_app_routes` covers the case. The host count moves from 3215 to 3225.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3225 logic,
+  64 queue and 217 render checks; sanitize 3222, 217 and 64; both syntax
+  passes are clean.
+- Host only; no board, card or LCD. The case is `BUILT-HOST`.
 
 ## P3.4b evidence
 
