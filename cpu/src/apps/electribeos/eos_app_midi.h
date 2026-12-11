@@ -33,10 +33,22 @@
 #ifndef EOS_APP_MIDI_H
 #define EOS_APP_MIDI_H
 
+/*----- Typedefs -----------------------------------------------------*/
+
+typedef enum {
+    EOS_MIDI_CLOCK_SOURCE_INTERNAL = 0,
+    EOS_MIDI_CLOCK_SOURCE_EXTERNAL = 1,
+} t_eos_midi_clock_source;
+
 /*----- Extern function prototypes -----------------------------------*/
 
 /** Register the control change callback and reset the router state. */
 void eos_app_midi_attach(void);
+
+/** Select whether the live tempo and transport follow incoming MIDI clock.
+ *  The default is internal; the setting has no screen yet. */
+void eos_app_midi_set_clock_source(t_eos_midi_clock_source source);
+t_eos_midi_clock_source eos_app_midi_clock_source(void);
 
 /*----- End of file --------------------------------------------------*/
 

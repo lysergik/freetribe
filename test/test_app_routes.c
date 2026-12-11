@@ -86,6 +86,11 @@ static void (*g_knob_callback)(uint8_t, uint8_t);
 static void (*g_encoder_callback)(uint8_t, uint8_t);
 static t_midi_event_callback g_midi_callback;
 static t_midi_event_callback g_program_callback;
+static t_midi_event_callback g_clock_callback;
+static t_midi_event_callback g_start_callback;
+static t_midi_event_callback g_continue_callback;
+static t_midi_event_callback g_stop_callback;
+static u32 g_clock_raw;
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
@@ -433,6 +438,14 @@ void ft_register_midi_callback(event_type event,
         g_midi_callback = callback;
     } else if (event == EVT_CHAN_PROGRAM_CHANGE) {
         g_program_callback = callback;
+    } else if (event == EVT_SYS_REALTIME_TIMING_CLOCK) {
+        g_clock_callback = callback;
+    } else if (event == EVT_SYS_REALTIME_SEQ_START) {
+        g_start_callback = callback;
+    } else if (event == EVT_SYS_REALTIME_SEQ_CONTINUE) {
+        g_continue_callback = callback;
+    } else if (event == EVT_SYS_REALTIME_SEQ_STOP) {
+        g_stop_callback = callback;
     }
 }
 
@@ -456,7 +469,7 @@ void ft_printf(const char *format, ...) {
 
 u32 clock_get(void) {
 
-    return 0;
+    return g_clock_raw;
 }
 
 void svc_display_put_pixel(u16 pos_x, u16 pos_y, bool state) {
@@ -514,6 +527,58 @@ void run_app_routes(void) {
           "the app registers its MIDI CC callback", __LINE__);
     check(g_program_callback != NULL,
           "the app registers its MIDI program callback", __LINE__);
+    check((g_clock_callback != NULL) && (g_start_callback != NULL) &&
+              (g_continue_callback != NULL) && (g_stop_callback != NULL),
+          "the app registers its MIDI clock callbacks", __LINE__);
+
+    /* External clock owns the live tempo and transport, but not the dirty
+     * mark: following a clock is not a pattern edit. */
+    if ((g_clock_callback != NULL) && (g_start_callback != NULL) &&
+        (g_continue_callback != NULL) && (g_stop_callback != NULL)) {
+        uint32_t now = 0u;
+        uint8_t i;
+
+        eos_app_midi_set_clock_source(EOS_MIDI_CLOCK_SOURCE_EXTERNAL);
+        check(eos_app_midi_clock_source() == EOS_MIDI_CLOCK_SOURCE_EXTERNAL,
+              "the clock source changes", __LINE__);
+
+        g_clock_raw = 0u;
+        g_pattern.bpm = 100u;
+        g_playing = false;
+        g_dirty = 0u;
+        g_unsaved = 0u;
+
+        g_start_callback(0, 0, 0);
+        check(g_playing, "external start runs the transport", __LINE__);
+
+        g_clock_callback(0, 0, 0);
+        for (i = 0u; i < 24u; i++) {
+            now += (i < 16u) ? 42u : 41u;
+            g_clock_raw = now * 2u;
+            g_clock_callback(0, 0, 0);
+        }
+
+        check(g_pattern.bpm == 120u,
+              "external clock sets the live tempo", __LINE__);
+        check((g_dirty == 0u) && (g_unsaved == 0u),
+              "external clock does not dirty the pattern", __LINE__);
+
+        g_stop_callback(0, 0, 0);
+        check(!g_playing, "external stop stops the transport", __LINE__);
+
+        g_continue_callback(0, 0, 0);
+        check(g_playing, "external continue runs the transport", __LINE__);
+        g_stop_callback(0, 0, 0);
+
+        eos_app_midi_set_clock_source(EOS_MIDI_CLOCK_SOURCE_INTERNAL);
+        g_playing = false;
+        g_pattern.bpm = 120u;
+        g_start_callback(0, 0, 0);
+        check(!g_playing, "internal source ignores external start", __LINE__);
+        g_clock_callback(0, 0, 0);
+        check(g_pattern.bpm == 120u,
+              "internal source ignores external tempo", __LINE__);
+    }
 
     if (g_button_callback == NULL) {
         eos_display_init(NULL);

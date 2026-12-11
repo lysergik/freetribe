@@ -32,6 +32,7 @@
 #include "eos_app.h"
 #include "eos_app_midi.h"
 #include "eos_midi.h"
+#include "eos_midi_clock.h"
 #include "eos_param.h"
 #include "eos_publish.h"
 #include "eos_storage_fatfs.h"
@@ -39,6 +40,8 @@
 /*----- Static variable definitions ----------------------------------*/
 
 static t_eos_midi_input g_midi;
+static t_eos_midi_clock g_clock;
+static t_eos_midi_clock_source g_clock_source = EOS_MIDI_CLOCK_SOURCE_INTERNAL;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -46,6 +49,10 @@ static uint8_t _selected_part(void);
 static void _changed(void *ctx, uint16_t param, uint16_t value);
 static void _control_change(char chan, char data1, char data2);
 static void _program_change(char chan, char data1, char data2);
+static void _clock_tick(char chan, char data1, char data2);
+static void _clock_start(char chan, char data1, char data2);
+static void _clock_continue(char chan, char data1, char data2);
+static void _clock_stop(char chan, char data1, char data2);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -53,9 +60,28 @@ void eos_app_midi_attach(void) {
 
     eos_midi_init(&g_midi, NULL, 0u);
     eos_midi_set_change(&g_midi, _changed, NULL);
+    eos_midi_clock_init(&g_clock);
+    g_clock_source = EOS_MIDI_CLOCK_SOURCE_INTERNAL;
 
     ft_register_midi_callback(EVT_CHAN_CONTROL_CHANGE, _control_change);
     ft_register_midi_callback(EVT_CHAN_PROGRAM_CHANGE, _program_change);
+    ft_register_midi_callback(EVT_SYS_REALTIME_TIMING_CLOCK, _clock_tick);
+    ft_register_midi_callback(EVT_SYS_REALTIME_SEQ_START, _clock_start);
+    ft_register_midi_callback(EVT_SYS_REALTIME_SEQ_CONTINUE, _clock_continue);
+    ft_register_midi_callback(EVT_SYS_REALTIME_SEQ_STOP, _clock_stop);
+}
+
+void eos_app_midi_set_clock_source(t_eos_midi_clock_source source) {
+
+    g_clock_source = (source == EOS_MIDI_CLOCK_SOURCE_EXTERNAL)
+                         ? EOS_MIDI_CLOCK_SOURCE_EXTERNAL
+                         : EOS_MIDI_CLOCK_SOURCE_INTERNAL;
+    eos_midi_clock_init(&g_clock);
+}
+
+t_eos_midi_clock_source eos_app_midi_clock_source(void) {
+
+    return g_clock_source;
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -93,6 +119,72 @@ static void _control_change(char chan, char data1, char data2) {
 
     (void)eos_midi_receive_cc(&g_midi, (uint8_t)chan, (uint8_t)data1,
                               (uint8_t)data2);
+}
+
+/**
+ * External clock owns the live tempo and transport. The pattern is not
+ * marked dirty: following a clock is a performance state, not an edit.
+ */
+static void _clock_tick(char chan, char data1, char data2) {
+
+    uint16_t bpm;
+
+    (void)chan;
+    (void)data1;
+    (void)data2;
+
+    if (g_clock_source != EOS_MIDI_CLOCK_SOURCE_EXTERNAL) {
+        return;
+    }
+
+    eos_midi_clock_tick(&g_clock, clock_get() / 2u);
+    bpm = eos_midi_clock_bpm(&g_clock);
+
+    if (bpm != 0u) {
+        g_pattern.bpm = bpm;
+    }
+}
+
+static void _clock_start(char chan, char data1, char data2) {
+
+    (void)chan;
+    (void)data1;
+    (void)data2;
+
+    if (g_clock_source != EOS_MIDI_CLOCK_SOURCE_EXTERNAL) {
+        return;
+    }
+
+    eos_midi_clock_start(&g_clock);
+    g_playing = true;
+}
+
+static void _clock_continue(char chan, char data1, char data2) {
+
+    (void)chan;
+    (void)data1;
+    (void)data2;
+
+    if (g_clock_source != EOS_MIDI_CLOCK_SOURCE_EXTERNAL) {
+        return;
+    }
+
+    eos_midi_clock_continue(&g_clock);
+    g_playing = true;
+}
+
+static void _clock_stop(char chan, char data1, char data2) {
+
+    (void)chan;
+    (void)data1;
+    (void)data2;
+
+    if (g_clock_source != EOS_MIDI_CLOCK_SOURCE_EXTERNAL) {
+        return;
+    }
+
+    eos_midi_clock_stop(&g_clock);
+    g_playing = false;
 }
 
 /**

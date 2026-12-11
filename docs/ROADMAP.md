@@ -38,9 +38,10 @@ registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
 (project page slot match) are done on the host. S6, the project-recovery host
 slice of P5.1, S7, the MIDI program-change host slice of P4.2, S8, the
 first-run factory-project host slice of P5.4, S9, the MIDI clock input host
-slice of P4.2, and S10, the MIDI clock output host slice of P4.2, are also
-done; P5.1, P5.4 and the rest of P4.2 (clock source, live transport and clock
-send) remain blocked on hardware. No host task is ready; the next work is
+slice of P4.2, S10, the MIDI clock output host slice of P4.2, and S11, the
+clock source and live transport host slice of P4.2, are also done; P5.1, P5.4
+and the rest of P4.2 (a screen setting, clock send and target verification)
+remain blocked on hardware. No host task is ready; the next work is
 the hardware gates in Phase 1.
 
 ## Phase 0 — Truth and control
