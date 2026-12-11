@@ -113,6 +113,15 @@ static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
 static t_dsp_boot g_boot;
 
+/* The boot frame parser. File scope so every attempt can reset it: a frame
+ * cut short by a reset must not shift the next attempt's bytes. */
+static t_msg_parse_state g_parse_state = PARSE_START;
+static u8 g_parse_type;
+static u8 g_parse_id;
+static u8 g_parse_length;
+static u8 g_parse_payload[0xff];
+static u8 g_parse_count;
+
 /* The fallback is a second image and a second boot attempt. It runs once:
  * a fallback that also fails must not loop, and the fatal screen names both
  * reasons. */
@@ -157,6 +166,7 @@ static t_system_profile_callback p_system_profile_callback;
 
 static bool _dsp_boot(void);
 static void _dsp_receive(u8 byte);
+static void _dsp_parser_reset(void);
 static void _dsp_check_ready(void);
 static bool _dsp_try_fallback(const char *reason);
 static void _dsp_poll_rx(void);
@@ -238,6 +248,7 @@ void svc_dsp_process(void)
 		/* A ready message from the previous attempt is stale once the DSP
 		 * goes back into reset; drop it with the receive ring. */
 		g_dsp_ready = false;
+		_dsp_parser_reset();
 		g_profile_requested = false;
 		g_dsp_fault = DSP_FAULT_NONE;
 		dev_dsp_init();
@@ -440,6 +451,11 @@ void svc_dsp_get_profile(void)
 	_transmit_message(msg_type, msg_id, NULL, 0);
 }
 
+bool svc_dsp_is_ready(void)
+{
+	return g_dsp_ready;
+}
+
 void svc_dsp_wait_ready(void)
 {
 	taskENTER_CRITICAL();
@@ -565,60 +581,57 @@ static bool _dsp_try_fallback(const char *reason)
 /// TODO: Move to protocol separate module.
 ///          Maybe this should be userspace?
 //
+static void _dsp_parser_reset(void)
+{
+	g_parse_state = PARSE_START;
+	g_parse_count = 0;
+}
+
 static void _dsp_receive(u8 byte)
 {
-	static t_msg_parse_state state = PARSE_START;
-
-	static u8 msg_type;
-	static u8 msg_id;
-	static u8 length;
-	static u8 payload[0xff];
-	static u8 count;
-
-	switch (state) {
+	switch (g_parse_state) {
 
 		/// TODO: Handshake.
 
 	case PARSE_START:
 		if (byte == MSG_START) {
-			count = 0;
-			state = PARSE_MSG_TYPE;
+			g_parse_count = 0;
+			g_parse_state = PARSE_MSG_TYPE;
 		}
 		break;
 
 	case PARSE_MSG_TYPE:
-		msg_type = byte;
-		state = PARSE_MSG_ID;
+		g_parse_type = byte;
+		g_parse_state = PARSE_MSG_ID;
 		break;
 
 	case PARSE_MSG_ID:
-		msg_id = byte;
-		state = PARSE_PAYLOAD_LENGTH;
+		g_parse_id = byte;
+		g_parse_state = PARSE_PAYLOAD_LENGTH;
 		break;
 
 	case PARSE_PAYLOAD_LENGTH:
-		length = byte;
-		if (length == 0) {
-			count = 0;
-			_handle_message(msg_type, msg_id, payload, length);
-			state = PARSE_START;
+		g_parse_length = byte;
+		if (g_parse_length == 0) {
+			g_parse_count = 0;
+			_handle_message(g_parse_type, g_parse_id, g_parse_payload,
+			                g_parse_length);
+			g_parse_state = PARSE_START;
 		} else {
-			state = PARSE_PAYLOAD;
+			g_parse_state = PARSE_PAYLOAD;
 		}
 		break;
 
 	case PARSE_PAYLOAD:
-		if (count < length) {
-			payload[count] = byte;
-			count++;
-		} // else {
-		// Handle message before returning,
-		// else it is not handled until first
-		// byte of next message is received.
-		if (count >= length) {
-			count = 0;
-			_handle_message(msg_type, msg_id, payload, length);
-			state = PARSE_START;
+		if (g_parse_count < g_parse_length) {
+			g_parse_payload[g_parse_count] = byte;
+			g_parse_count++;
+		}
+		if (g_parse_count >= g_parse_length) {
+			g_parse_count = 0;
+			_handle_message(g_parse_type, g_parse_id, g_parse_payload,
+			                g_parse_length);
+			g_parse_state = PARSE_START;
 		}
 		break;
 

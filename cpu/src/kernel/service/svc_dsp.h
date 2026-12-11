@@ -92,6 +92,7 @@ void svc_dsp_get_module_param(u16 module_id, u16 param_index);
 
 void svc_dsp_get_port_state(void);
 void svc_dsp_wait_ready(void);
+bool svc_dsp_is_ready(void);
 
 /**
  * @brief   Why the DSP is not running, or DSP_FAULT_NONE.

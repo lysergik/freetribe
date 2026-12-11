@@ -123,7 +123,7 @@ if(MODULE)
     if(MODULE STREQUAL "electribeos")
       # eos_song.c is CPU-only: it includes eos_patch.h, which is not on the
       # DSP include path. The other common app files are the shared engine.
-      list(FILTER dsp_module_common_sources EXCLUDE REGEX "/eos_song\\.c$")
+      list(FILTER dsp_module_common_sources EXCLUDE REGEX "/(eos_song|eos_project)\\.c$")
     endif()
     collect_dirs(dsp_module_common_dirs TRUE "${dsp_module_common_dir}")
   endif()

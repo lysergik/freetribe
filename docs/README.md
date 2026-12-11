@@ -26,8 +26,10 @@ the documents and files it names.
 The integration branch is `electribeos`. Fetch `origin/electribeos` for the
 current head. No task is claimed and no task is `ready`: P3.3c, P3.4 (with
 P3.4a and P3.4b), P3.6 and P4.2a (transport-free MIDI input) are done. The
-next work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
-`docs/TASKS.md`.
+BF523 DSP, the stock and `attenuate` fallback images, the sysex debug channel
+and the DSP parser reset are integrated from the `dsp/bf523-fallback` line;
+the remaining P1.1/P1.2 work is target observation. The next work is the
+hardware gates in `docs/ROADMAP.md` and the blocked tasks in `docs/TASKS.md`.
 
 Claim one task in `docs/TASKS.md` before the first edit. `docs/WORKFLOW.md`
 has the branch, test, rebase and merge commands. If a task needs a file owned
@@ -42,6 +44,8 @@ the same change; do not leave the contradiction for the next agent.
 | --- | --- | --- |
 | Why the instrument exists, who it is for, what it will not become | `docs/PRODUCT.md` | README, manual introduction |
 | Screen layout, interaction model, focus, feedback and UI acceptance | `docs/UI.md` | manual chapter 3, control map |
+| Blackfin boot, DSP images and fallback | `docs/DSP.md` | `dsp/firmware/README.md`, `ELECTRIBEOS.md` |
+| Sysex debug channel and TRS monitor | `docs/DEBUG.md` | `tools/sysex_monitor.py`, `docs/DSP.md` |
 | Every physical control and what it does in each workspace | `ELECTRIBEOS-CONTROLS.md` | manual chapter 17, UI control rails |
 | System architecture, memory map, task plane, DSP channel, file formats, cost model | `ELECTRIBEOS.md` | README diagram, architecture summaries |
 | What has been proven, how, and what remains unverified | `docs/STATUS.md` | README status, manual status, TODO prose |

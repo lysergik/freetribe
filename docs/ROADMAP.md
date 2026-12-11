@@ -28,7 +28,9 @@ owner's planning estimate is in `docs/PROGRESS.md`.
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
-has its profile request in but needs a target. P3.2 (pattern lifecycle), P3.3a
+has its profile request in but needs a target. The sysex debug channel
+(P1.0a), the BF523 primary DSP and the `attenuate` fallback are built, so
+P1.1 and P1.2 now wait only on the board. P3.2 (pattern lifecycle), P3.3a
 (song model and file), P3.3b1 (song card path), P3.3b2a (song recovery and
 erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
 P3.4 (project container), P3.5 (performance controls), P3.6 (parameter
@@ -60,14 +62,16 @@ note can be heard on the actual board.
 
 Order:
 
-Before P1.1, the sysex debug channel (P1.0a) must be on the board: the
-semihosting log only works under a debugger.
+Before P1.1, the sysex debug channel (P1.0a) is wired: the semihosting log
+only works under a debugger, so the first board run captures the TRS sysex
+lines.
 
-1. **P1.1 Boot log.** Serial output from the kernel, the startup task, the
-   panel task and the DSP task. Prove the scheduler starts and the startup
+1. **P1.1 Boot log.** Sysex log over TRS from the kernel, the startup task,
+   the panel task and the DSP task. Prove the scheduler starts and the startup
    task deletes itself.
 2. **P1.2 DSP handshake.** Loader result, ENA wait, `SYSTEM_READY`, version
    check and a bounded retry. A failure is a panel state, not a false ready.
+   The primary and `attenuate` images are built; only the board run remains.
 3. **P1.3 Audio clock.** The DSP produces a block at 48 kHz; measure the
    real clock and the real cycle cost. Replace the 400 MHz and one-IPC
    assumptions or mark them unresolved.
@@ -82,7 +86,7 @@ semihosting log only works under a debugger.
 
 Exit gate: a cold boot reaches a playable pattern, a pad sounds, a pattern
 survives a power cycle, and a WAV plays. Every failure is visible on the
-panel or the serial log.
+panel or the sysex log.
 
 ## Phase 2 — Playable core
 

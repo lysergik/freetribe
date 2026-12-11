@@ -13,7 +13,8 @@ hardware run needs a channel that survives the boot.
 - `svc_debug_log()` formats a short line and queues it in an eight-line ring.
 - `svc_midi_task` drains the ring every 10 ms and sends each line as
   `F0 <text> F7` on the TRS MIDI output.
-- The task is in the kernel task table at `KNL_PRIO_MIDI`.
+- The task is in the kernel task table at `KNL_PRIO_MIDI` (1024 words,
+  priority 4).
 - `tools/sysex_monitor.py` prints the text (`mido` and `python-rtmidi`).
 
 Lines currently emitted:
@@ -48,7 +49,7 @@ once P4.1 lands.
 
 ## What is not verified
 
-No board has run the MIDI task or the TRS UART; the 512-word stack and
-priority 2 match upstream but are unverified on target. The monitor script is
-untested against the device. The stock `.ldr` is Korg firmware and stays
-local; see `dsp/firmware/README.md`.
+No board has run the MIDI task or the TRS UART; the 1024-word stack and
+priority 4 are unverified on target. The monitor script is untested against
+the device. The stock `.ldr` is Korg firmware and stays local; see
+`dsp/firmware/README.md`.

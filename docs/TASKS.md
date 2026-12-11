@@ -10,13 +10,16 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-11)
 
 Integration branch: `electribeos`; the code head before this record was
-`03cae12`. Fetch `origin/electribeos` for the current head. No task is
-claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+`1625507`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
+the stock and `attenuate` fallback images, the sysex debug channel and the
+DSP parser reset are integrated from the `dsp/bf523-fallback` line. No task
+is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
 P3.4a to P3.4d) and P3.6 are done. The next work is the hardware gates in
-`docs/ROADMAP.md` and the blocked tasks on this board.
+`docs/ROADMAP.md` and the blocked tasks on this board. The authoritative host
+counts are in `docs/STATUS.md`.
 
 ## Rules
 
@@ -67,8 +70,10 @@ The first build that is useful to a player, not a demo. It is met when every
 | S3 | `done` | `P1` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
 | S4 | `done` | `P1` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
 | S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
-| P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
-| P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
+| P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `tools/sysex_monitor.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain and the four-service task table pass; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Run `tools/sysex_monitor.py` on target and capture the DSP lines. |
+| P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
+| P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A sysex log shows the scheduler and task creation; failures are named | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
+| P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `svc_debug.*`, `svc_midi.c/h`, `dsp/dsp.lds`, `dsp/firmware/*`, `dsp/src/modules/attenuate/*`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen; the BF523 primary and `attenuate` fallback images are built.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
 | D0.2 | `done` | `P2` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | D0.3 | `done` | `P2` | Documentation truth pass, priority key, test-use milestone and progress chart | openhands | `electribeos` | `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/README.md`, `docs/STATUS.md`, `docs/WORKFLOW.md`, `README.md`, `AGENTS.md`, `SKILLS.md`, `TODO.md` | Every authoritative document names the same branch, count, screen count and test-use order; the priority key and progress chart exist | — | — |
 | P1.3 | `blocked` | `P0` | Measure the real DSP clock and block cost | openhands | `electribeos` | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | Run the profile line on a board; the request path is in. |
@@ -378,8 +383,11 @@ at that commit. The current count is in `docs/STATUS.md`.
   `startup task create failed` and `user task create failed`. A failed
   service start calls `fatal_error_impl` after the log line, so the panel
   gets a trap with the file and line.
-- Check: `make -C test clean test` and `make -C test kernel_syntax` pass.
-- Not verified: no serial log exists. No board has run this code, so the
+- Check: `make -C test clean test dsp sanitize syntax kernel_syntax` passes;
+  `docs/STATUS.md` holds the current counts.
+- The same lines queue in `svc_debug` and drain over TRS as `F0 <text> F7`;
+  `tools/sysex_monitor.py` prints them.
+- Not verified: no sysex log exists. No board has run this code, so the
   order of the lines and the timing between them are unknown. Task P1.1 is
   `blocked` on a board, not done.
 
@@ -407,18 +415,20 @@ at that commit. The current count is in `docs/STATUS.md`.
   ready window has one implementation and one set of tests. The panic codes
   it added (`PANIC_DSP_BOOT`, `PANIC_DSP_READY`) are gone too; nothing used
   them.
-- Check: `make -C test clean test` (1628 logic and 64 queue checks),
-  `make -C test kernel_syntax`, `make -C test syntax` and `make -C test
-  sanitize` pass. The boot policy cases cover success, the limit boundary,
-  two retries, the timeout, a loader failure, a sticky fault, a late ready,
-  zero attempts, the millisecond wrap, a version match, a version mismatch,
-  version 0 (an old build), the maximum number and a null state.
-- Not verified: the DSP half of the change is in `dsp/src/kernel/service/
-  svc_cpu.c`, which no host check parses; the Blackfin toolchain is not on
-  this machine. No board has drawn the fatal screen either, so the visible
-  fault is `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in
-  reset, boot, and confirm the screen shows `DSP boot failed: no ready`.
-  Then boot a DSP image built against another protocol version and confirm
+- The boot frame parser is file scope and resets in `STATE_ASSERT_RESET`, so
+  a frame cut short by a reset cannot shift the next attempt's bytes.
+- Check: `make -C test clean test dsp sanitize syntax kernel_syntax` passes;
+  `docs/STATUS.md` holds the current counts. The boot policy cases cover
+  success, the limit boundary, two retries, the timeout, a loader failure, a
+  sticky fault, a late ready, zero attempts, the millisecond wrap, a version
+  match, a version mismatch, version 0 (an old build), the maximum number and
+  a null state.
+- The ADI Blackfin toolchain is installed; the BF523 primary `boot.ldr`
+  (51,032 bytes) and the `attenuate` fallback (19,764 bytes) cross-build.
+- Not verified: no board has drawn the fatal screen, so the visible fault is
+  `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in reset, boot,
+  and confirm the screen shows `DSP boot failed: no ready`. Then boot a DSP
+  image built against another protocol version and confirm
   `DSP boot failed: protocol 2, need 1`.
 
 ## P1.3 evidence
