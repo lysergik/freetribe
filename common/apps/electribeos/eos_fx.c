@@ -41,7 +41,7 @@ static const t_eos_fx_info g_fx[EOS_FX_COUNT] = {
     [EOS_FX_BITCRUSH] = {"Bitcrush", {"Bits", "Rate", "Level"}, 0},
     [EOS_FX_DECIMATOR] = {"Decimator", {"Rate", "Jitter", "Level"}, 0},
     [EOS_FX_RING_MOD] = {"Ring Mod", {"Freq", "Depth", "Level"}, 0},
-    [EOS_FX_CHORUS] = {"Chorus", {"Rate", "Depth", "Mix"}, 1},
+    [EOS_FX_CHORUS] = {"Chorus", {"Rate", "Depth", "Feedback"}, 1},
     [EOS_FX_FLANGER] = {"Flanger", {"Rate", "Depth", "Feedback"}, 1},
     [EOS_FX_PHASER] = {"Phaser", {"Rate", "Depth", "Feedback"}, 1},
     [EOS_FX_TREMOLO] = {"Tremolo", {"Rate", "Depth", "Shape"}, 1},
@@ -50,7 +50,7 @@ static const t_eos_fx_info g_fx[EOS_FX_COUNT] = {
     [EOS_FX_TAPE_ECHO] = {"Tape Echo", {"Time", "Feedback", "Wow"}, 1},
     [EOS_FX_PLATE] = {"Plate", {"Size", "Damp", "Predelay"}, 1},
     [EOS_FX_HALL] = {"Hall", {"Size", "Damp", "Predelay"}, 1},
-    [EOS_FX_SPRING] = {"Spring", {"Size", "Damp", "Drive"}, 1},
+    [EOS_FX_SPRING] = {"Spring", {"Size", "Damp", "Predelay"}, 1},
     [EOS_FX_COMPRESSOR] = {"Compressor", {"Thresh", "Ratio", "Makeup"}, 0},
 };
 

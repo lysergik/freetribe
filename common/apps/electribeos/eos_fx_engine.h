@@ -73,6 +73,12 @@ typedef struct {
     float lfo_inc;
     float phaser[EOS_FX_PHASER_STAGES];
     float phaser_r[EOS_FX_PHASER_STAGES];
+    float phaser_fb_l;
+    float phaser_fb_r;
+
+    /* Reverb damping. */
+    float rev_damp_l;
+    float rev_damp_r;
 
     /* Compressor follower. */
     float env;

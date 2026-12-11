@@ -17,7 +17,7 @@ DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
 an empty card), S9 (MIDI clock input timing), S10 (MIDI clock output timing)
 and S11 (MIDI clock source and live transport bridge) are done; S12 (per-part
 master-effect send), S13 (insert effect catalog) and S14 (insert B and C
-parameters) are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+parameters) and S15 (master effect controls) are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
@@ -85,6 +85,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S12 | `done` | `P3` | Per-part master-effect send (host slice of P4.3) | openhands | `feat/mfx-send` | `dsp/src/modules/electribeos/eos_dsp.h`, `eos_dsp_params.c`, `electribeos.c`, `eos_dsp_module.c`, `common/apps/electribeos/eos_fx_engine.*`, `eos_param.c`, `test/test_dsp.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | The render path forms a post-pan send bus scaled by a cached per-part `MFX SEND`, runs it through the master effect as a wet return, and keeps the dry part in the output; the default send is full, so a master effect still hears every part until the parameter is reduced; zero and full send are tested on the host | The remaining P4.3 split, labels and delay sync, and target verification | Run the DSP send test; leave the target gate blocked. |
 | S13 | `done` | `P3` | Restrict the insert menu to bypass and six shaping models (host slice of P4.3) | openhands | `feat/insert-catalog` | `common/apps/electribeos/eos_fx.h`, `eos_fx.c`, `eos_param.c`, `eos_fx_engine.c`, `test/test_host.h`, `test/test_engine.c`, `test/test_param.c`, `test/test_ui.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | The insert catalog exposes bypass plus Overdrive, Wavefold, Bitcrush, Decimator, Ring Mod and Compressor; the type knob and step reach only those; a time-based insert value clamps to bypass; the DSP insert setter refuses a time-based model; the host suite passes | The insert B/C parameters, master labels, delay sync and target verification remain in P4.3 | Run the insert catalog and parameter tests; leave the target gate blocked. |
 | S14 | `done` | `P3` | Wire insert B and C controls to the DSP (host slice of P4.3) | openhands | `feat/insert-params` | `common/apps/electribeos/eos_fx_engine.h`, `eos_fx_engine.c`, `dsp/src/modules/electribeos/eos_dsp_module.c`, `test/test_engine.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | Overdrive tone, Wavefold symmetry, Bitcrush rate, Decimator jitter, Ring Mod depth and Compressor ratio and makeup reach the audio; the DSP defaults match the registry; the host suite passes | The master effect labels and delay sync remain in P4.3 | Run the insert parameter tests; leave the target gate blocked. |
+| S15 | `done` | `P3` | Make the master effect A, B and C controls match their labels (host slice of P4.3) | openhands | `feat/master-controls` | `common/apps/electribeos/eos_fx.c`, `eos_fx_engine.c`, `eos_fx_engine.h`, `test/test_engine.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | Chorus, flanger and phaser use A rate, B depth and C feedback; tremolo uses A rate, B depth and C shape; pingpong C is width; tape echo C is wow; reverb B is damp and C is predelay; compressor B is ratio and C is makeup; the host suite passes | Tempo sync and target verification remain in P4.3 | Run the master control tests; leave the target gate blocked. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -445,7 +446,7 @@ at that commit. The current count is in `docs/STATUS.md`.
   match, a version mismatch, version 0 (an old build), the maximum number and
   a null state.
 - The ADI Blackfin toolchain is installed; the BF523 primary `boot.ldr`
-  (51,692 bytes) and the `attenuate` fallback (19,764 bytes) cross-build.
+  (52,488 bytes) and the `attenuate` fallback (19,764 bytes) cross-build.
 - Not verified: no board has drawn the fatal screen, so the visible fault is
   `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in reset, boot,
   and confirm the screen shows `DSP boot failed: no ready`. Then boot a DSP
@@ -1304,3 +1305,24 @@ Next action:
 - Firmware: `kernel.bin` 1,101,066 B, `dsp.elf` 177,081 B, `boot.ldr`
   51,692 B. Host only. The master labels, delay sync and target verification
   remain.
+
+## S15 evidence
+
+- `eos_fx_master_set()` now takes the LFO rate from A for chorus, flanger,
+  phaser and tremolo. The process path uses B as depth, C as feedback for the
+  chorus, flanger and phaser, and C as shape for the tremolo.
+- Pingpong uses C as the crossfeed width; tape echo uses C as a 2 ms wow
+  modulation of the tap; reverb B is a one-pole damping amount and C is a
+  predelay up to 50 ms; compressor B is the ratio and C is makeup.
+- The master effect labels in `eos_fx.c` and the manual table now match those
+  controls. Spring now says `Predelay`, not `Drive`; chorus says `Feedback`,
+  not `Mix`.
+- `test_engine` checks the four rate controls, tremolo depth and shape,
+  chorus, flanger and phaser feedback, pingpong width, tape wow, reverb damp
+  and predelay, and compressor ratio and makeup.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3527
+  logic, 64 queue, 10 MIDI and 220 render checks pass; sanitize is 3524
+  logic, 220 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Firmware: `kernel.bin` 1,101,862 B, `dsp.elf` 177,849 B, `boot.ldr`
+  52,488 B. Host only. Tempo sync and target verification remain.

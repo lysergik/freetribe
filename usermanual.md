@@ -1005,16 +1005,16 @@ The insert effect page follows section 3.4; the graph shows the effect response.
 
 | Effect | A | B | C | Tempo sync |
 | --- | --- | --- | --- | --- |
-| `CHORUS` | Rate | Depth | Mix | Yes |
-| `FLANGER` | Rate | Depth | Feedback | Yes |
-| `PHASER` | Rate | Depth | Feedback | Yes |
-| `TREMOLO` | Rate | Depth | Shape | Yes |
-| `DELAY` | Time | Feedback | Tone | Yes |
-| `PINGPONG` | Time | Feedback | Width | Yes |
-| `TAPE ECHO` | Time | Feedback | Wow | Yes |
+| `CHORUS` | Rate | Depth | Feedback | No |
+| `FLANGER` | Rate | Depth | Feedback | No |
+| `PHASER` | Rate | Depth | Feedback | No |
+| `TREMOLO` | Rate | Depth | Shape | No |
+| `DELAY` | Time | Feedback | Tone | No |
+| `PINGPONG` | Time | Feedback | Width | No |
+| `TAPE ECHO` | Time | Feedback | Wow | No |
 | `PLATE` | Size | Damp | Predelay | No |
 | `HALL` | Size | Damp | Predelay | No |
-| `SPRING` | Size | Damp | Drive | No |
+| `SPRING` | Size | Damp | Predelay | No |
 
 The master effect has a mix, A, B and C. `MFX_SEND` cycles the type.
 `MFX_HOLD` gives knobs 1 to 4 to mix, A, B and C. The screen shows:
@@ -1027,11 +1027,9 @@ and the master mix sets how much of the effect return you hear. The default
 send is full, so a newly loaded part is heard by the master effect until you
 turn it down.
 
-The effect parameter labels and the DSP do not agree today: several B and C
-controls are ignored, some A controls are ignored, and the reverb damp
-control acts as feedback. `M9`. This manual describes the intended
-behaviour. The engine must be fixed to match it before the labels are
-trusted.
+The effect parameter labels now match the DSP. Tempo sync is not
+implemented yet: the modulation rates and delay times are free-running.
+`M9` tracks the remaining work.
 
 ### 9.3 Effect workflows
 

@@ -194,9 +194,9 @@ even though they cannot be built.
 The stock DSP is an ADSP-BF523. It boots from the ARM over SPI1 with a
 271,008-byte loader; the reset, HWAIT and chip-select sequence is in
 `docs/DSP.md`. The local DSP is built with `-mcpu=bf523` and
-`__ADSPBF523__`; both the primary (51,692-byte `boot.ldr`) and the `attenuate`
+`__ADSPBF523__`; both the primary (52,488-byte `boot.ldr`) and the `attenuate`
 fallback (19,764 bytes) cross-build, and the kernel cross-build produces
-`kernel.bin` at 1,101,066 bytes. The primary `.sbss`/`.bss` is in runtime
+`kernel.bin` at 1,101,862 bytes. The primary `.sbss`/`.bss` is in runtime
 SDRAM; the host cost proxy is unchanged and the target cost is not measured.
 `svc_dsp` can embed a second `.ldr` with `EOS_DSP_FALLBACK_LDR` and tries it
 once after a loader, ready or version fault, logging both reasons.
@@ -672,6 +672,8 @@ Verified on host:
 * insert controls: the six shaper catalog, the A/B/C paths for tone,
   symmetry, rate, jitter, depth, ratio and makeup, and a time-based insert
   loading as bypass
+* master controls: the A/B/C paths for rate, depth, feedback, shape, width,
+  wow, damping, predelay, ratio and makeup
 * the workspace state machine: pages 1..8, step mapping, part select, scene
   and mute edits, panel LED model
 * patch to engine sync: part packing, every-part sweep, master effect

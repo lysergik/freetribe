@@ -119,6 +119,294 @@ static void test_fx(void) {
     check(early > 1.0e-5f, "reverb has a tail", __LINE__);
     check(peak < early, "reverb tail decays", __LINE__);
 
+    /* Master controls: A rate, B depth, C feedback or shape. */
+    {
+        float sine;
+        float square;
+        float sum0;
+        float sum1;
+        float early0;
+        float early1;
+        float comp0;
+        float comp1;
+        float comp2;
+        float slow;
+        float fast;
+        uint32_t first0;
+        uint32_t first1;
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_TREMOLO, 1.0f, 0.0f, 0.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        check((l == 1.0f) && (r == 1.0f), "tremolo depth zero is dry",
+              __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_TREMOLO, 1.0f, 0.0f, 1.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sine = l;
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_TREMOLO, 1.0f, 0.0f, 1.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        square = l;
+        check(square < sine, "tremolo shape reaches square", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 0.0f, 0.0f, 0.0f);
+        slow = master.lfo_inc;
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 1.0f, 0.0f, 0.0f);
+        fast = master.lfo_inc;
+        check(fast > slow, "chorus rate follows A", __LINE__);
+        eos_fx_master_set(&master, EOS_FX_FLANGER, 1.0f, 0.0f, 0.0f, 0.0f);
+        slow = master.lfo_inc;
+        eos_fx_master_set(&master, EOS_FX_FLANGER, 1.0f, 1.0f, 0.0f, 0.0f);
+        fast = master.lfo_inc;
+        check(fast > slow, "flanger rate follows A", __LINE__);
+        eos_fx_master_set(&master, EOS_FX_PHASER, 1.0f, 0.0f, 0.0f, 0.0f);
+        slow = master.lfo_inc;
+        eos_fx_master_set(&master, EOS_FX_PHASER, 1.0f, 1.0f, 0.0f, 0.0f);
+        fast = master.lfo_inc;
+        check(fast > slow, "phaser rate follows A", __LINE__);
+        eos_fx_master_set(&master, EOS_FX_TREMOLO, 1.0f, 0.0f, 0.0f, 0.0f);
+        slow = master.lfo_inc;
+        eos_fx_master_set(&master, EOS_FX_TREMOLO, 1.0f, 1.0f, 0.0f, 0.0f);
+        fast = master.lfo_inc;
+        check(fast > slow, "tremolo rate follows A", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 0.0f, 1.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum0 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum0 += fabsf(l);
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 0.0f, 1.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum1 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum1 += fabsf(l);
+        }
+        check(sum1 > sum0, "chorus feedback repeats", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_FLANGER, 1.0f, 0.0f, 1.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum0 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum0 += fabsf(l);
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_FLANGER, 1.0f, 0.0f, 1.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum1 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum1 += fabsf(l);
+        }
+        check(sum1 > sum0, "flanger feedback repeats", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_PHASER, 1.0f, 0.0f, 1.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum0 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum0 += fabsf(l);
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_PHASER, 1.0f, 0.0f, 1.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        sum1 = 0.0f;
+        for (i = 0; i < 4000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            sum1 += fabsf(l);
+        }
+        check(sum1 > sum0, "phaser feedback repeats", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_TAPE_ECHO, 1.0f, 0.0f, 0.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        first0 = 0u;
+        for (i = 0; i < 3000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if ((first0 == 0u) && (fabsf(l) > 0.01f)) {
+                first0 = i;
+            }
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_TAPE_ECHO, 1.0f, 0.0f, 0.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        first1 = 0u;
+        for (i = 0; i < 3000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if ((first1 == 0u) && (fabsf(l) > 0.01f)) {
+                first1 = i;
+            }
+        }
+        check(first0 != first1, "tape wow moves the tap", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_PINGPONG, 1.0f, 0.0f, 0.5f, 0.0f);
+        l = 1.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        peak = 0.0f;
+        for (i = 0; i < 8000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(r) > peak) {
+                peak = fabsf(r);
+            }
+        }
+        check(peak < 1.0e-6f, "pingpong width zero stays dry", __LINE__);
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_PINGPONG, 1.0f, 0.0f, 0.5f, 1.0f);
+        l = 1.0f;
+        r = 0.0f;
+        eos_fx_master_process(&master, &l, &r);
+        peak = 0.0f;
+        for (i = 0; i < 8000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(r) > peak) {
+                peak = fabsf(r);
+            }
+        }
+        check(peak > 0.05f, "pingpong width crosses", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.0f, 0.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        peak = 0.0f;
+        for (i = 0; i < 2000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(l) > peak) {
+                peak = fabsf(l);
+            }
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.0f, 1.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        early0 = 0.0f;
+        for (i = 0; i < 2000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(l) > early0) {
+                early0 = fabsf(l);
+            }
+        }
+        check(early0 < peak, "reverb damp darkens", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.0f, 0.0f, 0.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        early0 = 0.0f;
+        for (i = 0; i < 1500u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(l) > early0) {
+                early0 = fabsf(l);
+            }
+        }
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_HALL, 1.0f, 0.0f, 0.0f, 1.0f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        early1 = 0.0f;
+        for (i = 0; i < 1500u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if (fabsf(l) > early1) {
+                early1 = fabsf(l);
+            }
+        }
+        check(early1 < 1.0e-6f, "reverb predelay holds", __LINE__);
+        check(early0 > early1, "reverb predelay arrives later", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 0.0f, 0.5f);
+        for (i = 0; i < 500u; i++) {
+            l = 1.0f;
+            r = 1.0f;
+            eos_fx_master_process(&master, &l, &r);
+        }
+        comp0 = l;
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 1.0f, 0.5f);
+        for (i = 0; i < 500u; i++) {
+            l = 1.0f;
+            r = 1.0f;
+            eos_fx_master_process(&master, &l, &r);
+        }
+        comp1 = l;
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set(&master, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 1.0f, 1.0f);
+        for (i = 0; i < 500u; i++) {
+            l = 1.0f;
+            r = 1.0f;
+            eos_fx_master_process(&master, &l, &r);
+        }
+        comp2 = l;
+        check(comp1 < comp0, "compressor ratio compresses", __LINE__);
+        check(comp2 > comp1, "compressor makeup lifts", __LINE__);
+    }
+
     /* Inserts stay bounded and actually change the signal. */
     eos_fx_insert_init(&insert, 48000);
     eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 0.5f, 0.5f);
