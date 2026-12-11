@@ -70,10 +70,12 @@ The current emulator run:
 python3 tools/emulator/eos_emu.py build-emulator/kernel/kernel.elf
 ```
 
-reaches the startup, display, panel, DSP and user tasks, then stops at
-`0xc012ea40` with `UC_ERR_INSN_INVALID` while restoring the idle task. That is
-consistent with the context-frame problem below. It is **not** evidence that
-the kernel boots on an Electribe 2.
+reaches the startup, display, panel, DSP and user tasks, prints `user init ok`
+and runs to its instruction limit without a fault. A 100,000,000-instruction
+run also paints the LCD. The earlier idle-restore fault was an emulator bug:
+the emulator jumped to `vPortYield` without switching to SVC mode, so
+`portSAVE_CONTEXT` saved a frame on the System stack. It is **not** evidence
+that the kernel boots on an Electribe 2.
 
 The emulator source now lives in `tools/emulator/`, with a README and a
 requirements file. `build-emulator/` is ignored build output. Keep emulator
@@ -120,8 +122,9 @@ emulator experiments.
 With preemption enabled, a tick that should switch to a higher-priority task
 returns to the old task. The scheduler's ready lists change, but execution
 does not. Timers, delays, notifications and the panel/DSP tasks can all appear
-alive while the wrong task runs. The current emulator fault in the idle
-restore is consistent with a bad frame, not with an emulator-only bug.
+alive while the wrong task runs. The emulator now runs past this point because
+it bypasses the tick switch and switches only on explicit yields, so it does
+not exercise the target preemption path.
 
 **Suggested change**
 
@@ -140,8 +143,9 @@ Preferred implementation:
 4. Provide `vPortYieldFromISR()` that requests the same IRQ-exit switch. Do
    not implement it as `SWI` from IRQ mode.
 5. Re-check `port_context.inc` against the standard FreeRTOS ARM926 port. The
-   current save/restore comments and the modified frame are suspicious; the
-   emulator already reaches an invalid instruction during an idle restore.
+   current save/restore comments and the modified frame are suspicious. The
+   emulator now survives explicit yields, but it does not test an IRQ-driven
+   switch.
 
 Bring-up alternative, if a board is not available yet:
 
@@ -370,15 +374,15 @@ instrument in a way that looks like a firmware bug.
 - `svc_dsp.c` and `svc_panel.c` have `#ifdef FREETRIBE_EMULATOR` branches that
   pretend the DSP is ready and skip panel polling.
 - `startup.c` copies the vector table to address 0 under the emulator.
-- The emulator now lives in `tools/emulator/`, but the current run still
-  faults.
+- The emulator now lives in `tools/emulator/` and reaches `user init ok`, but
+  it still bypasses the tick switch and switches only on explicit yields.
 
 **Why it matters**
 
 The emulator is a useful development tool, but every bypass is a place where
-the emulator can pass while the target fails. The current emulator already
-faults in the idle restore, which is exactly the area the real port needs to
-get right.
+the emulator can pass while the target fails. The emulator no longer faults on
+an idle restore, but cooperative scheduling still leaves the target's
+IRQ-driven switch untested.
 
 **Suggested change**
 
@@ -387,7 +391,7 @@ get right.
 - Keep the emulator-only guards in a small, named compatibility layer rather
   than scattered through production services.
 - Add an emulator smoke test to CI: build the emulator kernel, boot it for a
-  fixed number of ticks, require the task log and no fault.
+  fixed instruction budget, require the task log and no fault.
 - Remove the cooperative-scheduling workaround as soon as the real IRQ switch
   is tested. If it stays, label it `EMULATOR ONLY` in the source and in the
   status ledger.
@@ -398,7 +402,8 @@ get right.
 
 - `./build.sh host` and the emulator smoke test run in CI.
 - A target build contains no emulator branches.
-- The emulator reaches a stable idle task and survives repeated ticks.
+- The emulator reaches `user init ok` and survives repeated tick interrupts;
+  the target tick switch remains unverified.
 - The status ledger lists the emulator as `BUILT-HOST` evidence only.
 
 ## P1 — correctness and playability
@@ -682,7 +687,7 @@ and, once the emulator is committed:
   run: |
     cmake --preset electribeos-emulator
     cmake --build --preset electribeos-emulator
-    python3 tools/emulator/eos_emu.py --max-instructions 1000000 build-emulator/kernel/kernel.elf
+    python3 tools/emulator/eos_emu.py --max-instructions 20000000 build-emulator/kernel/kernel.elf
 ```
 
 Also add a bootloader build to the firmware job; today the Docker job builds

@@ -17,6 +17,7 @@ import os
 import struct
 import sys
 from dataclasses import dataclass, field
+from typing import Callable
 
 try:
     from unicorn import (
@@ -290,6 +291,8 @@ class ElectribeEmulator:
         self.exited = False
         self.exit_code = 0
         self.pc = 0
+        self._code_handlers: dict[int, Callable[[int], None]] = {}
+        self._tick_switch: int | None = None
 
         self._map_memory()
         self._load_elf()
@@ -372,7 +375,51 @@ class ElectribeEmulator:
             begin=AINTC_BASE,
             end=AINTC_BASE + AINTC_SIZE - 1,
         )
+        self._install_port_handlers()
         self.uc.hook_add(UC_HOOK_CODE, self._hook_code)
+
+    def _find_insns(self, start: int, end: int, opcode: int) -> list[int]:
+        found = []
+        for address in range(start, end, 4):
+            try:
+                insn = int.from_bytes(self.uc.mem_read(address, 4), "little")
+            except UcError:
+                break
+            if insn == opcode:
+                found.append(address)
+        return found
+
+    def _find_tick_switch(self, start: int, target: int) -> int | None:
+        for address in range(start, start + 0x40, 4):
+            try:
+                insn = int.from_bytes(self.uc.mem_read(address, 4), "little")
+            except UcError:
+                break
+            if (insn & 0x0F000000) != 0x0B000000:
+                continue
+            offset = insn & 0xFFFFFF
+            if offset & 0x800000:
+                offset -= 0x1000000
+            if address + 8 + (offset << 2) == target:
+                return address
+        return None
+
+    def _install_port_handlers(self) -> None:
+        start = self.symbols.get("xPortStartScheduler")
+        end = self.symbols.get("vPortPauseTick")
+        if start is None or end is None:
+            return
+        for opcode, handler in (
+            (0xE8DE7FFF, self._emulate_restore_context),
+            (0xE9CE7FFE, self._emulate_save_context),
+            (0xE94D2000, self._emulate_store_user_sp),
+        ):
+            for address in self._find_insns(start, end, opcode):
+                self._code_handlers[address] = handler
+        tick = self.symbols.get("vPortTickISR")
+        target = self.symbols.get("vTaskSwitchContext")
+        if tick is not None and target is not None:
+            self._tick_switch = self._find_tick_switch(tick, target)
 
     # ------------------------------------------------------------------
     # CPU helpers
@@ -386,22 +433,14 @@ class ElectribeEmulator:
     def _hook_code(self, uc, address, size, user_data) -> None:
         if self.trace and address == self.symbols.get("main"):
             print(f"[emu] reached main at 0x{address:08x}", file=sys.stderr)
-        try:
-            insn = int.from_bytes(uc.mem_read(address, 4), "little")
-        except UcError:
+        handler = self._code_handlers.get(address)
+        if handler is not None:
+            handler(address)
             return
-        tick_switch = self.symbols.get("vPortTickISR")
-        if tick_switch is not None and address == tick_switch + 0x0C:
+        if self._tick_switch is not None and address == self._tick_switch:
             # The port's tick ISR updates pxCurrentTCB but does not restore the
             # new task's stack. Let the idle task's yield perform the switch.
             self.write_reg(arm.UC_ARM_REG_PC, address + 4)
-            return
-        if insn == 0xE8DE7FFF:  # LDMIA lr, {r0-r14}^ in portRESTORE_CONTEXT
-            self._emulate_restore_context(address)
-        elif insn == 0xE9CE7FFE:  # STMIB lr, {r1-r14}^ in vPortYield
-            self._emulate_save_context(address)
-        elif insn == 0xE94D2000:  # STMDB sp, {sp}^ reads the user stack pointer
-            self._emulate_store_user_sp(address)
 
     def _emulate_restore_context(self, address: int) -> None:
         base = self.read_reg(arm.UC_ARM_REG_LR)
@@ -473,9 +512,15 @@ class ElectribeEmulator:
                 self.exit_code = 0
             self.write_reg(arm.UC_ARM_REG_PC, return_pc)
             return
-        # FreeRTOS taskYIELD: enter vPortYield with the SWI return address in LR.
+        # FreeRTOS taskYIELD is a real SWI: the CPU enters SVC mode, saves the
+        # caller's CPSR in SPSR and puts the return address in LR_svc.  Do the
+        # same here; jumping to vPortYield in System mode corrupts the task
+        # frame because portSAVE_CONTEXT expects a banked SVC stack.
         yield_addr = self.symbols.get("vPortYield")
         if yield_addr:
+            cpsr = self.read_reg(arm.UC_ARM_REG_CPSR)
+            self.write_reg(arm.UC_ARM_REG_CPSR, (cpsr & ~0x1F) | 0x13 | 0x80)
+            self.write_reg(arm.UC_ARM_REG_SPSR, cpsr)
             self.write_reg(arm.UC_ARM_REG_LR, return_pc)
             self.write_reg(arm.UC_ARM_REG_PC, yield_addr)
         else:
@@ -663,7 +708,8 @@ class ElectribeEmulator:
             byte = value & 0xFF
             self.spi_buf = byte
             self.spi_flg = 0x200
-            command = not bool(self.gpio_out[4] & (1 << 2))
+            # LCD command/data is pin 130: GPIO register 4, bit 1.
+            command = not bool(self.gpio_out[4] & (1 << 1))
             self.lcd.set_command_mode(command)
             self.lcd.write(byte)
 

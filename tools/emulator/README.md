@@ -44,10 +44,23 @@ python3 tools/emulator/eos_emu.py --panel-hex 8000000000
 
 `--sysex-raw FILE` writes the raw debug SysEx log to a file.
 
+The default 20,000,000-instruction run reaches `user init ok`. The display
+state machine waits on real millisecond delays, so a painted LCD needs a
+longer run:
+
+```sh
+python3 tools/emulator/eos_emu.py \
+    --max-instructions 100000000 \
+    --lcd-out /tmp/electribe.pbm
+```
+
+That takes about two and a half minutes on this machine and writes a PBM.
+
 ## Limits
 
 - No Blackfin, codec, SD card, USB or real panel MCU.
-- The emulator currently uses cooperative scheduling because the ARM tick
-  context switch is still being repaired.
+- The tick ISR still bypasses `vTaskSwitchContext`; tasks switch when they
+  yield, so the emulator is cooperative. The target preemptive tick switch is
+  a separate, still-open bug.
 - An emulator boot is host evidence only. It is not target verification; see
   `docs/STATUS.md`.
