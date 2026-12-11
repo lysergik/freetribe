@@ -69,21 +69,24 @@ that is the known-working size for the Hacktribe first-stage loader.
 
 ## Build and run
 
-The host loader needs `mido` and a MIDI backend:
+The host loader is a C++ program that uses RtMidi:
 
 ```sh
-pip install mido python-rtmidi
+sudo apt-get install -y librtmidi-dev
 ./build.sh --install
 ./build.sh firmware
-python3 tools/sysex_boot.py \
+make -C tools
+./tools/sysex_boot \
     build/sysex_boot/sysex_boot.bin \
     build/kernel/kernel.raw.bin
 ```
 
-`tools/sysex_boot.py` also accepts `build/kernel/kernel.bin`. It removes and
+`tools/sysex_boot` also accepts `build/kernel/kernel.bin`. It removes and
 verifies the 64-byte `FTKERNL1` trailer before transfer, so the bootloader
 receives the same flat image the kernel linker produced. The checked-in
 `bin/sysex_boot.bin` is the same image for the first-stage loader.
+
+Run `make -C tools test` for the codec and kernel-trailer self-test.
 
 The loader uses the first-stage protocol from Hacktribe:
 

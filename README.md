@@ -146,6 +146,13 @@ make -C test docs       # Markdown links and merge markers
 make -C test bench      # time a 128 frame block at a chosen load
 ```
 
+The C++ SysEx bootloader host loader is separate and needs `librtmidi-dev`:
+
+```sh
+make -C tools           # build tools/sysex_boot
+make -C tools test      # codec and kernel-trailer self-test
+```
+
 `BENCH_VOICES=8 make -C test bench` runs the engine with eight voices, every
 oscillator slot on, an insert effect on each part and a hall on the master
 bus. `test/icount.c` single steps one block and counts its instructions,

@@ -18,6 +18,12 @@ jobs:
       - name: Build and run the host tests
         run: make -C test clean test
 
+      - name: Build and test the C++ SysEx loader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librtmidi-dev
+          make -C tools test
+
       - name: Render the DSP engine on the host
         run: make -C test dsp
 

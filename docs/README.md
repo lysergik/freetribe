@@ -46,7 +46,7 @@ the same change; do not leave the contradiction for the next agent.
 | Screen layout, interaction model, focus, feedback and UI acceptance | `docs/UI.md` | manual chapter 3, control map |
 | Blackfin boot, DSP images and fallback | `docs/DSP.md` | `dsp/firmware/README.md`, `ELECTRIBEOS.md` |
 | Sysex debug channel and TRS monitor | `docs/DEBUG.md` | `tools/sysex_monitor.py`, `docs/DSP.md` |
-| SysEx bootloader, load window and host loader protocol | `docs/BOOTLOADER.md` | `tools/sysex_boot.py`, `cpu/src/sysex_boot/` |
+| SysEx bootloader, load window and host loader protocol | `docs/BOOTLOADER.md` | `tools/sysex_boot.cpp`, `tools/Makefile`, `cpu/src/sysex_boot/` |
 | Hardware bring-up and target evidence capture | `docs/BRINGUP.md` | `docs/STATUS.md`, `docs/TASKS.md` |
 | ARM kernel emulator | `docs/EMULATOR.md` | `tools/emulator/README.md`, `docs/STATUS.md` |
 | Every physical control and what it does in each workspace | `ELECTRIBEOS-CONTROLS.md` | manual chapter 17, UI control rails |

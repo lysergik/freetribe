@@ -24,6 +24,8 @@ RUN apt-get update && \
         libnewlib-dev \
         cmake \
         ninja-build \
+        pkg-config \
+        librtmidi-dev \
         gdb-multiarch \
         openocd \
         git \

@@ -85,10 +85,15 @@ anything:
     make -C test kernel_syntax  # kernel sources against stubs built from the real config
     make -C test docs       # Markdown links and merge markers
 
-`./build.sh host` runs the first of those. On a machine with both toolchains,
-`./build.sh firmware` configures with `cmake --preset electribeos-debug` and
-builds the `electribeos-kernel` preset (targets `kernel`, `dsp` and
-`sysex_boot`).
+`./build.sh host` runs the first of those. The C++ SysEx loader is separate
+and needs `librtmidi-dev`:
+
+    make -C tools
+    make -C tools test
+
+On a machine with both toolchains, `./build.sh firmware` configures with
+`cmake --preset electribeos-debug` and builds the `electribeos-kernel` preset
+(targets `kernel`, `dsp` and `sysex_boot`).
 
 The ARM kernel also builds for the Unicorn emulator in `tools/emulator/`:
 

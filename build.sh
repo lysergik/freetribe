@@ -33,6 +33,8 @@ APT_PACKAGES="
     cmake
     ninja-build
     openocd
+    pkg-config
+    librtmidi-dev
     python3
     git
     wget
@@ -181,8 +183,9 @@ cmd_doctor() {
 
     export_toolchain
 
-    for t in git cc make cmake ninja arm-none-eabi-gcc arm-none-eabi-objcopy \
-             bfin-elf-gcc bfin-elf-ldr gdb-multiarch openocd; do
+    for t in git cc g++ make cmake ninja pkg-config arm-none-eabi-gcc \
+             arm-none-eabi-objcopy bfin-elf-gcc bfin-elf-ldr gdb-multiarch \
+             openocd; do
 
         if have "$t"; then
             printf '  %-24s ok\n' "$t"
@@ -190,6 +193,12 @@ cmd_doctor() {
             printf '  %-24s MISSING\n' "$t"
         fi
     done
+
+    if have pkg-config && pkg-config --exists rtmidi 2>/dev/null; then
+        printf '  %-24s ok\n' rtmidi
+    else
+        printf '  %-24s MISSING\n' rtmidi
+    fi
 
     printf '  %-24s %s\n' LIB_GCC "${LIB_GCC:-unset}"
     printf '  %-24s %s\n' LIB_C "${LIB_C:-unset}"
