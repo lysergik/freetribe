@@ -43,6 +43,7 @@ count is needed, link here.
 | Parameter locks | Lock scheduling and host routes | Host suite | `BUILT-HOST` | Locks land on the frame of the step on target |
 | CPU app and panel | The app panel and sample sources link on the host; the NULL-storage routes, the 30 Hz paint throttle, real screen timers and the LED message cache are host-tested | `make -C test`, `test_app_routes`, `test_panel_led`, `test_actions` | `WIRED` | Panel packets, LEDs and display on hardware |
 | Screen shell | Nine screen kinds and overlays render to a 128 by 64 host buffer | `test_screen`, `test_panel` | `BUILT-HOST` | Real LCD, no stale frame, frame budget on ARM |
+| ARM emulator | The ARM kernel boots under Unicorn to `user init ok`, runs 100,000,000 instructions without a fault, and paints a 128 by 64 PBM; the SWI yield and LCD GPIO path are modelled | `tools/emulator/README.md`, `python3 tools/emulator/eos_emu.py --max-instructions 100000000 --lcd-out /tmp/electribe.pbm` | `BUILT-HOST` | A CI smoke run; the emulator still has no Blackfin, codec, SD card or panel MCU |
 | UI data wiring | Several screens still show placeholders; no live pattern/sample data in all views | `TODO.md` item 21, manual tags | `WIRED` | `docs/UI.md` workspaces with live data and no placeholders |
 | Storage | Save/load/recovery over a stream backend; mount status mapping, more than eight backups, a failed repair, the card dialogs and the NULL-storage save, load and sample routes are host-tested; atomic order modelled | `test_storage`, `test_actions`, `test_app_routes` | `BUILT-HOST` | SD card mount, save, load and power cycle |
 | Pattern files | Tagged EOSP sections, CRC32, round trip, truncation and bad magic rejection, semantic validation of part, step, master and chain fields, a lock-count guard, and scene bits masked | `test_proto`, `test_storage` | `BUILT-HOST` | Save, load and power cycle on a card |
@@ -57,6 +58,8 @@ count is needed, link here.
 These are the claims that must not be made yet:
 
 - That the kernel boots, or that the DSP completes its handshake.
+- That an emulator boot, or an LCD painted by the emulator, means the target
+  display and panel paths work.
 - That a pattern plays at 48 kHz without dropout.
 - That the 400 MHz clock and one-instruction-per-cycle model are right.
 - That 32 voices fit; the working target is about 14, not 32.
