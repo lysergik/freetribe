@@ -2,7 +2,7 @@
 
 Status: active operating rules
 Owner: integrator
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 ElectribeOS is a clean-room replacement OS for the Korg Electribe 2, in two
 halves that ship as one image: an ARM AM1802 runs the kernel, the UI and the
@@ -23,25 +23,19 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 
 This file is for whoever, or whatever, is changing the code.
 
-## Current integration state (2026-12-10)
+## Current integration state (2026-12-11)
 
-`electribeos` is the integration branch; the code head before this
-documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head and branch from it, not from a stale local branch. There are no active claims. Three tasks are `ready` and
-their primary files do not overlap:
+`electribeos` is the integration branch; the head before this documentation
+pass was `2c45bec`. Fetch `origin/electribeos` for the current head and branch
+from it, not from a stale local branch. There are no active claims and no
+`ready` task: P3.3c, P3.4 and P3.6 are done. The next work is the hardware
+gates in `docs/ROADMAP.md` and the blocked tasks in `docs/TASKS.md`.
 
-| Task | Primary files | Do not touch in the same branch |
-| --- | --- | --- |
-| P3.4 project container | `common/apps/electribeos/eos_project.*` (new), `cpu/src/apps/electribeos/eos_storage.*`, `eos_app_panel.c`, `test/test_project.c` (new) | `eos_param.*`, `eos_ui.*`, `test/test_app_routes.c` |
-| P3.6 registry and MIDI map | `common/apps/electribeos/eos_param.*`, `cpu/src/apps/electribeos/eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c` (new) | `eos_storage.*`, `eos_app_panel.c`, `test/test_app_routes.c` |
-| P3.3c song panel route test | `test/test_app_routes.c`, `test/Makefile` | production files |
+The authoritative host and sanitizer counts are in `docs/STATUS.md`; do not
+copy them here. Target verification is still 0.
 
-The current host suite is 2304 logic, 64 queue and 217 render checks; the
-sanitizer run is 2301 / 217 / 64. The authoritative count is in
-`docs/STATUS.md`; do not copy it elsewhere. Target verification is still 0.
-
-If your task needs a file in another row, split the interface into a small
-separate task first. Two agents must not edit the same file.
+If a new task needs a file owned by another task, split the interface into a
+small separate task first. Two agents must not edit the same file.
 
 ## Before you start
 

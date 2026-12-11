@@ -2,7 +2,7 @@
 
 Status: active
 Owner: integrator
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 This repository is developed by several agents at once. The failure mode is
 not “an agent cannot write code”. It is two agents writing plausible changes
@@ -21,20 +21,17 @@ The rules below exist to make parallel work boring.
 6. Record evidence in `docs/STATUS.md`; do not claim more than the evidence.
 7. Fetch, rebase, review, merge. Do not force-push a shared branch.
 
-## Parallel start (2026-12-10)
+## Current state (2026-12-11)
 
-The integration branch is `electribeos`; the code head before this
-documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. No task is claimed. Three ready tasks have disjoint primary files:
+The integration branch is `electribeos`; the head before this documentation
+pass was `2c45bec`. Fetch `origin/electribeos` for the current head. No task
+is claimed and no task is `ready`: P3.3c, P3.4 and P3.6 are done. The next
+work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
+`docs/TASKS.md`.
 
-| Task | Branch | Primary files | Done when |
-| --- | --- | --- | --- |
-| P3.4 project container | `feat/p3.4-project` | `eos_project.*` (new), `eos_storage.*`, `eos_app_panel.c`, `test/test_project.c` | A project of patterns, scenes, songs and samples survives a power cycle and boots into the last project |
-| P3.6 registry and MIDI map | `feat/p3.6-registry` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c` | Every parameter has one record; pages, locks and CC/NRPN are generated from it |
-| P3.3c song panel route test | `test/p3.3c-song-routes` | `test/test_app_routes.c`, `test/Makefile` | The panel callbacks load, save and erase a song through the RAM card |
-
-Claim one row in `docs/TASKS.md` before the first edit. If a row needs a file
-from another row, stop and split the interface; do not edit across rows.
+Claim one task in `docs/TASKS.md` before the first edit. If a task needs a
+file owned by another task, stop and split the interface; do not edit across
+rows.
 
 ### The merge loop
 
