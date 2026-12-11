@@ -291,6 +291,27 @@ static void _ram_clear(void) {
     memset(g_ram_files, 0, sizeof(g_ram_files));
 }
 
+/** Replace a project file with a few bytes that cannot load. */
+static bool _corrupt_project(uint8_t slot) {
+
+    static const uint8_t junk[4] = {'B', 'A', 'D', '!'};
+    char path[EOS_STORAGE_PATH_LEN];
+    t_eos_file *file;
+    bool written;
+
+    eos_storage_project_path(path, sizeof(path), slot);
+    file = _ram_open(NULL, path, true);
+
+    if (file == NULL) {
+        return false;
+    }
+
+    written = _ram_write(file, junk, sizeof(junk)) == 0;
+    (void)_ram_close(file);
+
+    return written;
+}
+
 static const t_eos_storage g_ram_storage = {
     "test-ram",
     _ram_open,
@@ -1318,6 +1339,93 @@ void run_app_routes(void) {
         eos_app_panel_paint(1001000u);
         check(g_pattern.bpm == 99u,
               "the boot retry stops after the load", __LINE__);
+    }
+
+    /* A mounted card with no PRJ.LAST stops the retry without a load. */
+    {
+        t_eos_project project;
+
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        eos_app_panel_attach();
+
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        g_pattern.bpm = 88u;
+        g_pattern.root = 1u;
+        g_pattern.scale = 2u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "KEEP");
+
+        eos_app_panel_paint(2000000u);
+        check(g_pattern.bpm == 88u,
+              "no last project keeps the live tempo", __LINE__);
+        check((g_pattern.root == 1u) && (g_pattern.scale == 2u) &&
+                  (strcmp(g_pattern.name, "KEEP") == 0),
+              "no last project keeps the live pattern", __LINE__);
+
+        /* A project saved after the stop must not load on a later paint. */
+        eos_project_init(&project);
+        project.bpm = 123u;
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 4u,
+                                       &project) == EOS_STORAGE_OK,
+              "the later project is saved", __LINE__);
+        eos_app_panel_paint(2001000u);
+        check(g_pattern.bpm == 88u,
+              "the stopped retry does not load a later project", __LINE__);
+    }
+
+    /* A corrupt last project stops the retry and keeps the live pattern. */
+    {
+        t_eos_project project;
+
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        eos_app_panel_attach();
+
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        g_pattern.bpm = 130u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "BADPAT");
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 7u,
+                                       &g_pattern) == EOS_STORAGE_OK,
+              "the corrupt-case pattern is saved", __LINE__);
+        eos_project_init(&project);
+        project.bpm = 131u;
+        check(eos_project_add_pattern(&project, 7u),
+              "the corrupt-case project has a pattern", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 3u,
+                                       &project) == EOS_STORAGE_OK,
+              "the corrupt-case project is saved", __LINE__);
+        check(_corrupt_project(3u), "the project file is damaged", __LINE__);
+        check(eos_storage_load_project(eos_storage_fatfs(), 0, 3u, &project) !=
+                  EOS_STORAGE_OK,
+              "the damaged project does not load", __LINE__);
+
+        g_pattern.bpm = 66u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "LIVE2");
+
+        eos_app_panel_paint(3000000u);
+        check(g_pattern.bpm == 66u,
+              "a corrupt last project keeps the live tempo", __LINE__);
+        check(strcmp(g_pattern.name, "LIVE2") == 0,
+              "a corrupt last project keeps the live pattern", __LINE__);
+
+        /* A good project saved after the stop must not load either. */
+        eos_project_init(&project);
+        project.bpm = 140u;
+        check(eos_project_add_pattern(&project, 7u),
+              "the later project has a pattern", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 5u,
+                                       &project) == EOS_STORAGE_OK,
+              "the later project is saved after the damage", __LINE__);
+        eos_app_panel_paint(3001000u);
+        check(g_pattern.bpm == 66u,
+              "the stopped retry does not load after a corrupt file",
+              __LINE__);
     }
 
     g_ram_present = false;
