@@ -286,6 +286,11 @@ static int _ram_list(void *ctx, void (*visit)(void *user, const char *name),
     return 0;
 }
 
+static void _ram_clear(void) {
+
+    memset(g_ram_files, 0, sizeof(g_ram_files));
+}
+
 static const t_eos_storage g_ram_storage = {
     "test-ram",
     _ram_open,
@@ -1032,6 +1037,88 @@ void run_app_routes(void) {
           __LINE__);
     g_button_callback(EOS_BTN_GATE_ARP, false);
     g_ui.shift = false;
+
+    /* The LIBRARY song list saves, loads and erases through the callbacks. */
+    _ram_clear();
+    g_ram_present = true;
+    g_mount_status = EOS_STORAGE_MOUNT_OK;
+    _reset_panel_state();
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_screen.kind = EOS_SCREEN_PATTERN;
+
+    g_ui.shift = true;
+    g_button_callback(EOS_BTN_PATTERN_SET, true);
+    g_button_callback(EOS_BTN_PATTERN_SET, false);
+    check(g_ui.browse_songs, "SHIFT + PATTERN_SET opens the song list",
+          __LINE__);
+    g_ui.shift = false;
+
+    eos_song_init(&g_chain_song);
+    (void)strncpy(g_chain_song.name, "ROUTE SET",
+                  EOS_PATTERN_NAME_LEN - 1u);
+    g_chain_song.length = 2u;
+    g_chain_song.entry[0].pattern = 2u;
+    g_chain_song.entry[0].repeats = 2u;
+    g_chain_song.entry[0].bars = 1u;
+    g_chain_song.entry[1].pattern = 5u;
+    g_chain_song.entry[1].repeats = 1u;
+    g_chain_song.entry[1].bars = 2u;
+    g_chain_song.loop = 1u;
+    check(eos_song_valid(&g_chain_song), "the route song is valid",
+          __LINE__);
+    g_ui.browse_page = 0u;
+    g_ui.browse_slot = 3u;
+
+    g_button_callback(EOS_BTN_WRITE, true);
+    g_button_callback(EOS_BTN_WRITE, false);
+    check(strcmp(g_screen.toast_text, "SONG SAVED") == 0,
+          "WRITE saves the song", __LINE__);
+    check(eos_storage_has_song(eos_storage_fatfs(), 0, 3u),
+          "the saved song file exists", __LINE__);
+    {
+        t_eos_song loaded;
+
+        eos_song_init(&loaded);
+        check(eos_storage_load_song(eos_storage_fatfs(), 0, 3u, &loaded) == 0,
+              "the saved song reads back", __LINE__);
+        check(strcmp(loaded.name, "ROUTE SET") == 0,
+              "the saved song keeps its name", __LINE__);
+        check((loaded.length == 2u) && (loaded.entry[1].pattern == 5u) &&
+                  (loaded.entry[1].bars == 2u),
+              "the saved song keeps its entries", __LINE__);
+    }
+
+    eos_song_init(&g_chain_song);
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+    check(g_screen.kind == EOS_SCREEN_SONG,
+          "ENTER loads the song into the editor", __LINE__);
+    check(g_screen.song == 3u, "the editor shows the loaded slot", __LINE__);
+    check(strcmp(g_screen.toast_text, "SONG LOADED") == 0,
+          "the load says the song loaded", __LINE__);
+    check((g_chain_song.length == 2u) &&
+              (strcmp(g_chain_song.name, "ROUTE SET") == 0),
+          "ENTER loads the saved song", __LINE__);
+
+    g_button_callback(EOS_BTN_EXIT, true);
+    g_button_callback(EOS_BTN_EXIT, false);
+    check(g_screen.kind == EOS_SCREEN_PATTERN,
+          "EXIT returns to the song list", __LINE__);
+    g_ui.browse_slot = 3u;
+
+    g_button_callback(EOS_BTN_PART_ERASE, true);
+    g_button_callback(EOS_BTN_PART_ERASE, false);
+    check(strcmp(g_screen.toast_text, "SONG ERASED") == 0,
+          "PART_ERASE erases the song", __LINE__);
+    check(!eos_storage_has_song(eos_storage_fatfs(), 0, 3u),
+          "the erased song file is gone", __LINE__);
+    {
+        t_eos_song missing;
+
+        eos_song_init(&missing);
+        check(eos_storage_load_song(eos_storage_fatfs(), 0, 3u, &missing) != 0,
+              "the erased song does not load", __LINE__);
+    }
 
     /* A saved project boots into its tempo, key and first pattern. */
     {
