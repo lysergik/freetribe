@@ -79,9 +79,10 @@ SOURCES := test_eos.c \
 
 all: test dsp
 
-test: test_eos test_uevent
+test: test_eos test_uevent test_svc_midi
 	./test_eos
 	./test_uevent
+	./test_svc_midi
 
 # The DSP engine, run on the host against the shared block mapped at the
 # address it uses on target. It makes sound, so the checks are about samples.
@@ -175,6 +176,7 @@ KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/device/dev_dsp_boot.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
                   ../cpu/src/kernel/service/svc_dsp.c \
+                  ../cpu/src/kernel/service/svc_midi.c \
                   ../cpu/src/kernel/service/svc_panel.c \
                   ../cpu/src/kernel/service/svc_panel_led.c \
                   ../cpu/src/user/usr_main.c \
@@ -218,10 +220,17 @@ test_dsp_san: LDFLAGS += -fsanitize=address,undefined
 test_dsp_san: test_dsp.c $(DSP_MODULE) $(DSP_LIBS)
 	$(CC) $(CFLAGS) $(DSP_INCLUDES) -o $@ test_dsp.c $(DSP_MODULE) $(DSP_LIBS) -lm $(LDFLAGS)
 
-sanitize: test_eos_san test_dsp_san test_uevent_san
+test_svc_midi_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_svc_midi_san: LDFLAGS += -fsanitize=address,undefined
+test_svc_midi_san: test_svc_midi.c ../cpu/src/kernel/service/svc_midi.c
+	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ test_svc_midi.c \
+	    ../cpu/src/kernel/service/svc_midi.c $(LDFLAGS)
+
+sanitize: test_eos_san test_dsp_san test_uevent_san test_svc_midi_san
 	./test_eos_san
 	./test_dsp_san
 	./test_uevent_san
+	./test_svc_midi_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
@@ -232,9 +241,15 @@ test_uevent: test_uevent.c ../cpu/src/kernel/knl_tasks.c
 	$(CC) $(CFLAGS) -DDEBUG $(KERNEL_INCLUDES) -o $@ test_uevent.c \
 	    ../cpu/src/kernel/knl_tasks.c
 
+# The MIDI service state machine, with the FSM and UART replaced by stubs.
+test_svc_midi: test_svc_midi.c ../cpu/src/kernel/service/svc_midi.c
+	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ test_svc_midi.c \
+	    ../cpu/src/kernel/service/svc_midi.c
+
 clean:
 	rm -f test_eos test_eos_san test_dsp test_dsp_san test_uevent \
-	      test_uevent_san bench_dsp bench_pcs icount
+	      test_uevent_san test_svc_midi test_svc_midi_san \
+	      bench_dsp bench_pcs icount
 
 # What the engine costs. The benchmark times a 128 frame block at a chosen
 # load; icount single steps one block and counts instructions, because this

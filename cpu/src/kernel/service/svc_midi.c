@@ -65,6 +65,7 @@ static TaskHandle_t g_midi_task_handle = NULL;
 static bool _midi_init(void);
 static void _midi_out(u8 midi_byte);
 static void _midi_rx_notify_from_isr(void);
+static void _sysex_callback(char *msg, unsigned long length);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -168,24 +169,20 @@ void svc_midi_send_byte(u8 byte)
 
 static bool _midi_init(void)
 {
-	if (!midi_init_fsm()) {
+	if (midi_init_fsm() != MIDI_FSM_OK) {
 		return false;
 	}
 	dev_trs_init();
-	midi_register_sysex_handler((t_midi_sysex_callback)sysex_parse);
+	midi_register_sysex_handler(_sysex_callback);
 	
 	// Do any other initialisation.
 
 	return true;
 }
 
-static void _midi_tx_buffer(u8 *data, u32 length)
+static void _sysex_callback(char *msg, unsigned long length)
 {
-
-	while (length--) {
-
-		dev_trs_tx_enqueue(data++);
-	}
+	(void)sysex_parse((u8 *)msg, (u32)length);
 }
 
 static void _midi_out(u8 midi_byte)
