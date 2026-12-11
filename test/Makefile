@@ -40,6 +40,8 @@ SOURCES := test_eos.c \
            test_record.c \
            test_step.c \
            test_proto.c \
+           test_bootlog.c \
+           ../cpu/src/kernel/knl_bootlog.c \
            $(SHARED_DIR)/eos_playhead.c \
            $(SHARED_DIR)/eos_fx_engine.c \
            $(SHARED_DIR)/eos_live.c \
@@ -172,6 +174,7 @@ KERNEL_INCLUDES := -Istubs \
                    -I../cpu/src/bootloader
 
 KERNEL_SOURCES := ../cpu/src/kernel/main.c \
+                  ../cpu/src/kernel/knl_bootlog.c \
                   ../cpu/src/kernel/knl_tasks.c \
                   ../cpu/src/kernel/device/dev_dsp_boot.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
@@ -211,9 +214,11 @@ test_eos_san: $(SOURCES)
 
 test_uevent_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 test_uevent_san: LDFLAGS += -fsanitize=address,undefined
-test_uevent_san: test_uevent.c ../cpu/src/kernel/knl_tasks.c
+test_uevent_san: test_uevent.c ../cpu/src/kernel/knl_tasks.c \
+                 ../cpu/src/kernel/knl_bootlog.c
 	$(CC) $(CFLAGS) -DDEBUG $(KERNEL_INCLUDES) -o $@ test_uevent.c \
-	    ../cpu/src/kernel/knl_tasks.c $(LDFLAGS)
+	    ../cpu/src/kernel/knl_tasks.c ../cpu/src/kernel/knl_bootlog.c \
+	    $(LDFLAGS)
 
 test_dsp_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 test_dsp_san: LDFLAGS += -fsanitize=address,undefined
@@ -237,9 +242,10 @@ test_eos: $(SOURCES)
 
 # The kernel's user event queue, with the FreeRTOS calls replaced by a small
 # fake. It proves the drop count and the pump limit, not the scheduler.
-test_uevent: test_uevent.c ../cpu/src/kernel/knl_tasks.c
+test_uevent: test_uevent.c ../cpu/src/kernel/knl_tasks.c \
+             ../cpu/src/kernel/knl_bootlog.c
 	$(CC) $(CFLAGS) -DDEBUG $(KERNEL_INCLUDES) -o $@ test_uevent.c \
-	    ../cpu/src/kernel/knl_tasks.c
+	    ../cpu/src/kernel/knl_tasks.c ../cpu/src/kernel/knl_bootlog.c
 
 # The MIDI service state machine, with the FSM and UART replaced by stubs.
 test_svc_midi: test_svc_midi.c ../cpu/src/kernel/service/svc_midi.c

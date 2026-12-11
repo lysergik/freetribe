@@ -41,6 +41,7 @@
 #include "svc_midi.h"
 #include "svc_panel.h"
 
+#include "knl_bootlog.h"
 #include "knl_tasks.h"
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -103,6 +104,7 @@ bool knl_tasks_start(void) {
 
     if (g_user_events == NULL) {
         DLOG("kernel start failed: user event queue");
+        knl_boot_log_stage(KNL_BOOT_TASKS, false, "queue");
         return false;
     }
 
@@ -111,6 +113,7 @@ bool knl_tasks_start(void) {
 
         if (g_fs_mutex == NULL) {
             DLOG("kernel start failed: filesystem lock");
+            knl_boot_log_stage(KNL_BOOT_TASKS, false, "mutex");
             return false;
         }
     }
@@ -123,6 +126,8 @@ bool knl_tasks_start(void) {
 
         /* The name is in the log because the FreeRTOS assert names the
          * line, not the task that could not be created. */
+        knl_boot_log_stage(KNL_BOOT_TASKS, result == pdPASS,
+                           g_tasks[i].name);
         if (result != pdPASS) {
             DLOG("kernel start failed: task %s", g_tasks[i].name);
             return false;

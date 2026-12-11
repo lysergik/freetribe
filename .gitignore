@@ -11,3 +11,5 @@ test/icount
 
 # Firmware build
 build/
+test/test_svc_midi
+test/test_svc_midi_san

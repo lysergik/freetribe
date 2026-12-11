@@ -49,6 +49,7 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "system/fatal_error.h"
 
+#include "knl_bootlog.h"
 #include "knl_tasks.h"
 
 #include "usr_main.h"
@@ -78,7 +79,10 @@ static void _create_user_task(void);
 */
 int main(void)
 {
+	knl_boot_log_reset();
+
 	dev_board_init();
+	knl_boot_log_stage(KNL_BOOT_BOARD, true, "devices");
 	dev_lcd_set_backlight(true, true, true);
 	dev_dsp_ipc_init();
 	
@@ -96,7 +100,8 @@ static void _startup_task(void *params)
 {
 	(void)params;
 
-	DLOG("startup task running");
+    DLOG("startup task running");
+    knl_boot_log_stage(KNL_BOOT_STARTUP, true, "scheduler");
 	
 	// @TODO: wait for MCU to be ready
 	
@@ -107,19 +112,38 @@ static void _startup_task(void *params)
 	
 	_create_user_task();
 
-	/* Panel, display, DSP and MIDI each get their own FreeRTOS task. They
-	 * used to be written as tasks and never created, which left the whole
-	 * firmware running on one thread. */
-	if (!knl_tasks_start()) {
-		/* knl_tasks_start logged which queue, lock or task failed. The
-		 * trap below halts with that message and the register frame. */
-		DLOG("kernel service tasks did not start");
-		fatal_error_impl("kernel service task did not start");
-	}
+    /* Panel, display, DSP and MIDI each get their own FreeRTOS task. They
+     * used to be written as tasks and never created, which left the whole
+     * firmware running on one thread. */
+    {
+            bool tasks_ok = knl_tasks_start();
 
-	DLOG("kernel service tasks running");
+            knl_boot_log_stage(KNL_BOOT_TASKS, tasks_ok, "services");
+
+            if (!tasks_ok) {
+                    /* knl_tasks_start logged which queue, lock or task
+                     * failed. The trap halts with that message and the
+                     * register frame. */
+                    DLOG("kernel service tasks did not start");
+                    fatal_error_impl("kernel service task did not start");
+            }
+    }
+
+    DLOG("kernel service tasks running");
 
 	// svc_system_print("Starting user task...");
+
+	/* The serial dump is not written yet; the debugger log shows the same
+	 * entries until a console exists. */
+	{
+		char line[64];
+		uint32_t i;
+
+		for (i = 0; i < knl_boot_log_count(); i++) {
+			(void)knl_boot_log_format(i, line, sizeof(line));
+			DLOG("%s", line);
+		}
+	}
 
 	/* Setup is done; the scheduler must not come back into a task that has
 	 * returned. */

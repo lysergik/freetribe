@@ -61,6 +61,7 @@ void run_song(void);
 void run_project(void);
 void run_param(void);
 void run_midi(void);
+void run_bootlog(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -84,6 +85,7 @@ int main(void) {
     run_project();
     run_param();
     run_midi();
+    run_bootlog();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
 
