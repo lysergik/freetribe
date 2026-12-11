@@ -209,6 +209,9 @@ BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t mutex) {
 
 eSchedState xTaskGetSchedulerState(void) { return taskSCHEDULER_RUNNING; }
 
+/* The kernel task table names the MIDI task; this host test does not run it. */
+void svc_midi_task(void *param) { (void)param; }
+
 int main(void) {
 
     uint8_t payload[KNL_USER_EVENT_PAYLOAD_SIZE];
@@ -223,16 +226,16 @@ int main(void) {
     check(knl_user_event_drops() == 0, "start up is not a queue drop", __LINE__);
 
     check(knl_tasks_start(), "the tasks start", __LINE__);
-    check(g_tasks_created == 3, "three service tasks", __LINE__);
+    check(g_tasks_created == 4, "four service tasks", __LINE__);
     check(g_queue.length == KNL_USER_EVENT_QUEUE_LENGTH,
           "the queue is the declared depth", __LINE__);
 
     /* Start up writes the boot log: one line before the tasks, then one per
      * task. The drop checks below count logs, so they start from here. */
-    check(g_logs == 4, "the boot log opens and names three tasks", __LINE__);
+    check(g_logs == 5, "the boot log opens and names four tasks", __LINE__);
     check(strstr(g_first_log, "kernel tasks starting") != NULL,
           "the boot log opens with the kernel", __LINE__);
-    check(strstr(g_last_log, "task dsp started") != NULL,
+    check(strstr(g_last_log, "task midi started") != NULL,
           "the last task is named in the log", __LINE__);
     g_logs = 0;
     g_first_log[0] = '\0';

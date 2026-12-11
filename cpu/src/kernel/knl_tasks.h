@@ -57,6 +57,7 @@
  * be inserted without renumbering everything.
  */
 typedef enum {
+    KNL_PRIO_MIDI = 1,    ///< TRS MIDI and the sysex debug drain.
     KNL_PRIO_DISPLAY = 2, ///< 60 Hz framebuffer flush, never late for audio.
     KNL_PRIO_USER = 3,    ///< Sequencer, voices, UI: the product loop.
     KNL_PRIO_PANEL = 4,   ///< UART from the panel MCU, 5 byte packets.

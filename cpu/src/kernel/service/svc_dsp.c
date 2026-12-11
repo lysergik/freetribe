@@ -52,6 +52,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "fatal_error.h"
 
 #include "dev_delay.h"
+#include "svc_debug.h"
 #include "svc_dsp.h"
 
 #include "knl_tasks.h"
@@ -229,6 +230,7 @@ void svc_dsp_process(void)
 		g_fallback_used = false;
 		g_fallback_active = false;
 		g_primary_fault = DSP_FAULT_NONE;
+		svc_debug_log("eos dsp boot");
 		state = STATE_ASSERT_RESET;
 		break;
 
@@ -336,6 +338,9 @@ void svc_dsp_process(void)
 			DLOG("dsp fault: protocol %u, need %u",
 			     (unsigned)g_boot.seen_version,
 			     (unsigned)g_boot.expected_version);
+			svc_debug_log("eos dsp protocol %u need %u",
+			              (unsigned)g_boot.seen_version,
+			              (unsigned)g_boot.expected_version);
 		}
 
 		_dsp_signal_fault(g_boot.fault);
@@ -344,12 +349,17 @@ void svc_dsp_process(void)
 			DLOG("dsp boot failed: primary %s; fallback %s",
 			     dev_dsp_fault_name(g_primary_fault),
 			     dev_dsp_fault_name(g_boot.fault));
+			svc_debug_log("eos dsp failed: primary %s; fallback %s",
+			              dev_dsp_fault_name(g_primary_fault),
+			              dev_dsp_fault_name(g_boot.fault));
 			fatal_error_impl("DSP boot failed: %s; fallback %s",
 			                 dev_dsp_fault_name(g_primary_fault),
 			                 dev_dsp_fault_name(g_boot.fault));
 		} else {
 			DLOG("dsp boot failed: %s (no fallback image)",
 			     dev_dsp_fault_name(g_boot.fault));
+			svc_debug_log("eos dsp failed: %s (no fallback)",
+			              dev_dsp_fault_name(g_boot.fault));
 			fatal_error_impl("DSP boot failed: %s",
 			                 dev_dsp_fault_name(g_boot.fault));
 		}
@@ -535,6 +545,7 @@ static bool _dsp_try_fallback(const char *reason)
 
 	if (g_fallback_used || (bfin_ldr_fallback_len == 0u)) {
 		DLOG("dsp fallback: none (%s)", reason);
+		svc_debug_log("eos dsp fallback: none (%s)", reason);
 		return false;
 	}
 
@@ -545,6 +556,8 @@ static bool _dsp_try_fallback(const char *reason)
 
 	DLOG("dsp fallback: %s, trying %u bytes", reason,
 	     (unsigned)bfin_ldr_fallback_len);
+	svc_debug_log("eos dsp fallback: %s (%u bytes)", reason,
+	              (unsigned)bfin_ldr_fallback_len);
 
 	return true;
 }
@@ -727,6 +740,7 @@ static bool _handle_system_ready(u8 *payload, u8 length)
 
 	if (dev_dsp_boot_is_fallback(&g_boot)) {
 		DLOG("dsp fallback ready");
+		svc_debug_log("eos dsp fallback ready");
 	}
 
 	_dsp_signal_ready();

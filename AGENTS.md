@@ -18,6 +18,7 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 - `docs/UI.md` the screen-first interaction design
 - `ELECTRIBEOS.md` how it works, and what a block costs
 - `docs/DSP.md` the Blackfin boot path, the stock BF523 loader and the fallback image
+- `docs/DEBUG.md` the sysex debug channel and why USB is not the first path
 - `ELECTRIBEOS-CONTROLS.md` every control on the panel and what it does
 - `usermanual.md` the player-facing target manual
 - `TODO.md` the detailed historical engineering ledger
@@ -28,8 +29,9 @@ This file is for whoever, or whatever, is changing the code.
 
 `electribeos` is the integration branch; the code head before this
 documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head and branch from it, not from a stale local branch. P1.2a (the Blackfin fallback) is claimed on the local
-`dsp/bf523-fallback` branch and is not pushed. Three tasks remain `ready` and
+head and branch from it, not from a stale local branch. P1.0a (sysex debug) and P1.2a (the Blackfin fallback)
+are claimed on the local `dsp/bf523-fallback` branch and are not pushed.
+Three tasks remain `ready` and
 their primary files do not overlap:
 
 | Task | Primary files | Do not touch in the same branch |

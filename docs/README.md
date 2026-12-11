@@ -25,8 +25,9 @@ the documents and files it names.
 
 The integration branch is `electribeos`; the code head before this
 documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. P1.2a (the Blackfin fallback) is claimed on the local
-`dsp/bf523-fallback` branch and is not pushed. Three ready tasks remain and
+head. P1.0a (sysex debug) and P1.2a (the Blackfin fallback) are claimed on
+the local `dsp/bf523-fallback` branch and are not pushed. Three ready tasks
+remain and
 have disjoint primary files:
 
 - P3.4 project container: `eos_project.*`, `eos_storage.*`,
@@ -51,6 +52,7 @@ the same change; do not leave the contradiction for the next agent.
 | Every physical control and what it does in each workspace | `ELECTRIBEOS-CONTROLS.md` | manual chapter 17, UI control rails |
 | System architecture, memory map, task plane, DSP channel, file formats, cost model | `ELECTRIBEOS.md` | README diagram, architecture summaries |
 | DSP boot, Blackfin model, fallback image | `docs/DSP.md` | `ELECTRIBEOS.md` DSP section, README |
+| Runtime debug channel, sysex log | `docs/DEBUG.md` | `tools/sysex_monitor.py`, `docs/DSP.md` |
 | What has been proven, how, and what remains unverified | `docs/STATUS.md` | README status, manual status, TODO prose |
 | Order of work and release gates | `docs/ROADMAP.md` | TODO order, manual first-fix order |
 | Active task claims and file ownership | `docs/TASKS.md` | GitHub issues, chat messages |

@@ -45,6 +45,7 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "dev_trs.h"
 
+#include "svc_debug.h"
 #include "svc_midi.h"
 
 
@@ -57,6 +58,7 @@ typedef enum { STATE_INIT, STATE_RUN, STATE_ERROR } t_midi_task_state;
 /*----- Static variable definitions ----------------------------------*/
 
 static TaskHandle_t g_midi_task_handle = NULL;
+static bool g_midi_ready;
 
 /*----- Extern variable definitions ----------------------------------*/
 
@@ -72,12 +74,16 @@ void svc_midi_task(void *param)
 {
 	(void)param;
 
+	svc_debug_init();
 	g_midi_task_handle = xTaskGetCurrentTaskHandle();
 	dev_trs_register_rx_callback(_midi_rx_notify_from_isr);
 
 	while (true) {
 		svc_midi_process();
-		ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+		if (g_midi_ready) {
+			(void)svc_debug_process(svc_midi_send_string);
+		}
+		(void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
 	}
 }
 
@@ -138,7 +144,7 @@ void svc_midi_send_cc(u8 chan, u8 idx, u8 val)
 	_midi_out(val);
 }
 
-void svc_midi_send_string(char *text)
+void svc_midi_send_string(const char *text)
 {
 
 	_midi_out(0xf0);
@@ -173,6 +179,7 @@ static bool _midi_init(void)
 	}
 	dev_trs_init();
 	midi_register_sysex_handler((t_midi_sysex_callback)sysex_parse);
+	g_midi_ready = true;
 	
 	// Do any other initialisation.
 

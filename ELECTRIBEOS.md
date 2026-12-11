@@ -197,7 +197,8 @@ The stock DSP is an ADSP-BF523. It boots from the ARM over SPI1 with a
 `__ADSPBF523__`; the BF527/BF523 difference is unresolved until a target run.
 `svc_dsp` can embed a second `.ldr` with `EOS_DSP_FALLBACK_LDR` and tries it
 once after a loader, ready or version fault, logging both reasons.
-`docs/DSP.md` owns the detail.
+`docs/DSP.md` owns the detail. Runtime lines go out as MIDI sysex over TRS;
+`docs/DEBUG.md` owns that channel. USB is a stub until P4.1.
 
 ### The DSP channel
 

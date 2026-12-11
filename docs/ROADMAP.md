@@ -56,6 +56,9 @@ note can be heard on the actual board.
 
 Order:
 
+Before P1.1, the sysex debug channel (P1.0a) must be on the board: the
+semihosting log only works under a debugger.
+
 1. **P1.1 Boot log.** Serial output from the kernel, the startup task, the
    panel task and the DSP task. Prove the scheduler starts and the startup
    task deletes itself.

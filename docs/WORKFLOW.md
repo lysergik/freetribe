@@ -25,8 +25,9 @@ The rules below exist to make parallel work boring.
 
 The integration branch is `electribeos`; the code head before this
 documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. P1.2a (the Blackfin fallback) is claimed on the local
-`dsp/bf523-fallback` branch and is not pushed. Three ready tasks remain and
+head. P1.0a (sysex debug) and P1.2a (the Blackfin fallback) are claimed on
+the local `dsp/bf523-fallback` branch and are not pushed. Three ready tasks
+remain and
 have disjoint primary files:
 
 | Task | Branch | Primary files | Done when |

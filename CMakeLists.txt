@@ -39,6 +39,18 @@ set(MODULE "electribeos" CACHE STRING "DSP module directory under dsp/src/module
 set(EOS_DSP_FALLBACK_LDR "" CACHE PATH
   "Optional second DSP .ldr image tried after the primary image faults")
 
+# The stock BF523 loader is the default fallback when the local file exists.
+# It is Korg firmware: keep it local and do not redistribute it.
+if(NOT EOS_DSP_FALLBACK_LDR)
+  set(_eos_stock_fallback
+      "${CMAKE_CURRENT_SOURCE_DIR}/dsp/firmware/HACKTRIBE_BF523.ldr")
+  if(EXISTS "${_eos_stock_fallback}")
+    set(EOS_DSP_FALLBACK_LDR "${_eos_stock_fallback}" CACHE PATH
+      "Optional second DSP .ldr image tried after the primary image faults"
+      FORCE)
+  endif()
+endif()
+
 option(BOOT_DEBUG_DELAY "Enable the early boot debug delay" OFF)
 option(KERNEL_DDR_CACHEABLE "Deprecated: default for KERNEL_DDR_TEXT_CACHEABLE" ON)
 option(KERNEL_DDR_TEXT_CACHEABLE "Map kernel text/rodata DDR section as cacheable when D-cache is enabled" ${KERNEL_DDR_CACHEABLE})
