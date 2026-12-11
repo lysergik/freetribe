@@ -36,7 +36,9 @@
 
 #define EOS_STORAGE_PREFIX "/EOS/PAT_"
 #define EOS_STORAGE_SONG_PREFIX "/EOS/SONG_"
+#define EOS_STORAGE_PROJECT_PREFIX "/EOS/PRJ_"
 #define EOS_STORAGE_SAMPLE_PREFIX "/EOS/SMP_"
+#define EOS_STORAGE_LAST_PROJECT_PATH "/EOS/PRJ.LAST"
 #define EOS_STORAGE_SONG_SLOTS EOS_SONG_MAX
 
 /*----- Typedefs -----------------------------------------------------*/
@@ -67,6 +69,10 @@ typedef struct {
     bool song;
 } t_recover;
 
+typedef struct {
+    t_eos_project *project;
+} t_collect;
+
 /*----- Static function prototypes -----------------------------------*/
 
 static int _stream_write(void *ctx, const uint8_t *data, uint32_t length);
@@ -93,6 +99,10 @@ static int _write_pattern(const void *object, t_eos_write_fn write,
 static int _write_song(const void *object, t_eos_write_fn write, void *ctx);
 static int _read_pattern(void *object, t_eos_read_fn read, void *ctx);
 static int _read_song(void *object, t_eos_read_fn read, void *ctx);
+static int _write_project(const void *object, t_eos_write_fn write,
+                          void *ctx);
+static int _read_project(void *object, t_eos_read_fn read, void *ctx);
+static void _project_sample_visit(void *user, const char *name);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -129,6 +139,12 @@ void eos_storage_song_temp_path(char *buffer, uint32_t size, uint8_t slot) {
 void eos_storage_song_backup_path(char *buffer, uint32_t size, uint8_t slot) {
 
     _path(buffer, size, slot, EOS_STORAGE_SONG_PREFIX, ".bak");
+}
+
+void eos_storage_project_path(char *buffer, uint32_t size, uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_PROJECT_PREFIX,
+          EOS_PROJECT_FILE_EXT);
 }
 
 bool eos_storage_is_atomic(const t_eos_storage *storage) {
@@ -192,6 +208,17 @@ static int _read_pattern(void *object, t_eos_read_fn read, void *ctx) {
 static int _read_song(void *object, t_eos_read_fn read, void *ctx) {
 
     return eos_song_read((t_eos_song *)object, read, ctx);
+}
+
+static int _write_project(const void *object, t_eos_write_fn write,
+                          void *ctx) {
+
+    return eos_project_write((const t_eos_project *)object, write, ctx);
+}
+
+static int _read_project(void *object, t_eos_read_fn read, void *ctx) {
+
+    return eos_project_read((t_eos_project *)object, read, ctx);
 }
 
 /**
@@ -463,6 +490,235 @@ int eos_storage_song_map(const t_eos_storage *storage, void *ctx,
 
     return (storage->list(ctx, _song_map_visit, map) == 0) ? EOS_STORAGE_OK
                                                            : EOS_STORAGE_E_IO;
+}
+
+int eos_storage_save_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, const t_eos_project *project) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    char temp[EOS_STORAGE_PATH_LEN];
+    char backup[EOS_STORAGE_PATH_LEN];
+    int result;
+
+    if ((project == NULL) || (slot >= EOS_STORAGE_PROJECT_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_project_path(path, sizeof(path), slot);
+    _path(temp, sizeof(temp), slot, EOS_STORAGE_PROJECT_PREFIX, ".tmp");
+    _path(backup, sizeof(backup), slot, EOS_STORAGE_PROJECT_PREFIX, ".bak");
+
+    result = _save_stream(storage, ctx, path, temp, backup, _write_project,
+                          project);
+
+    if (result != EOS_STORAGE_OK) {
+        return result;
+    }
+
+    return eos_storage_set_last_project(storage, ctx, slot);
+}
+
+int eos_storage_load_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, t_eos_project *project) {
+
+    static t_eos_project scratch;
+    char path[EOS_STORAGE_PATH_LEN];
+
+    if ((project == NULL) || (slot >= EOS_STORAGE_PROJECT_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_project_path(path, sizeof(path), slot);
+
+    return _load_stream(storage, ctx, path, _read_project, &scratch,
+                        sizeof(scratch), project);
+}
+
+bool eos_storage_has_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+
+    if ((storage == NULL) || (storage->exists == NULL) ||
+        (slot >= EOS_STORAGE_PROJECT_SLOTS)) {
+        return false;
+    }
+
+    eos_storage_project_path(path, sizeof(path), slot);
+
+    return storage->exists(ctx, path);
+}
+
+int eos_storage_erase_project(const t_eos_storage *storage, void *ctx,
+                              uint8_t slot) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    bool locked = false;
+
+    if ((storage == NULL) || (storage->remove == NULL) ||
+        (slot >= EOS_STORAGE_PROJECT_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    if (eos_storage_is_atomic(storage) && (storage->exists == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    eos_storage_project_path(path, sizeof(path), slot);
+
+    if (storage->lock != NULL) {
+        storage->lock(ctx);
+        locked = true;
+    }
+
+    if (eos_storage_is_atomic(storage)) {
+
+        char temp[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+
+        _path(temp, sizeof(temp), slot, EOS_STORAGE_PROJECT_PREFIX, ".tmp");
+        _path(backup, sizeof(backup), slot, EOS_STORAGE_PROJECT_PREFIX,
+              ".bak");
+
+        if (storage->exists(ctx, backup) &&
+            (storage->remove(ctx, backup) != 0)) {
+            if (locked && (storage->unlock != NULL)) {
+                storage->unlock(ctx);
+            }
+            return EOS_STORAGE_E_IO;
+        }
+
+        (void)storage->remove(ctx, temp);
+    }
+
+    if ((storage->remove(ctx, path) != 0) &&
+        ((storage->exists == NULL) || storage->exists(ctx, path))) {
+        if (locked && (storage->unlock != NULL)) {
+            storage->unlock(ctx);
+        }
+        return EOS_STORAGE_E_IO;
+    }
+
+    if (locked && (storage->unlock != NULL)) {
+        storage->unlock(ctx);
+    }
+
+    return EOS_STORAGE_OK;
+}
+
+int eos_storage_collect_project(const t_eos_storage *storage, void *ctx,
+                                t_eos_project *project) {
+
+    uint8_t patterns[(EOS_STORAGE_PATTERN_SLOTS + 7u) / 8u];
+    uint8_t songs[(EOS_STORAGE_SONG_SLOTS + 7u) / 8u];
+    t_collect collect;
+    uint16_t slot;
+    int result;
+
+    if ((storage == NULL) || (storage->list == NULL) || (project == NULL)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    project->pattern_count = 0;
+    project->song_count = 0;
+    project->sample_count = 0;
+
+    result = eos_storage_pattern_map(storage, ctx, patterns, sizeof(patterns));
+
+    if (result != EOS_STORAGE_OK) {
+        return result;
+    }
+
+    result = eos_storage_song_map(storage, ctx, songs, sizeof(songs));
+
+    if (result != EOS_STORAGE_OK) {
+        return result;
+    }
+
+    for (slot = 0; slot < EOS_STORAGE_PATTERN_SLOTS; slot++) {
+        if ((patterns[slot >> 3] & (uint8_t)(1u << (slot & 7u))) != 0u) {
+            (void)eos_project_add_pattern(project, (uint8_t)slot);
+        }
+    }
+
+    for (slot = 0; slot < EOS_STORAGE_SONG_SLOTS; slot++) {
+        if ((songs[slot >> 3] & (uint8_t)(1u << (slot & 7u))) != 0u) {
+            (void)eos_project_add_song(project, (uint8_t)slot);
+        }
+    }
+
+    collect.project = project;
+
+    if (storage->list(ctx, _project_sample_visit, &collect) != 0) {
+        return EOS_STORAGE_E_IO;
+    }
+
+    return EOS_STORAGE_OK;
+}
+
+int eos_storage_set_last_project(const t_eos_storage *storage, void *ctx,
+                                 uint8_t slot) {
+
+    t_file_stream stream;
+    uint8_t data[2];
+
+    if ((storage == NULL) || (storage->open == NULL) ||
+        (storage->write == NULL) || (storage->close == NULL) ||
+        (slot >= EOS_STORAGE_PROJECT_SLOTS)) {
+        return EOS_STORAGE_E_ARG;
+    }
+
+    data[0] = slot;
+    data[1] = (uint8_t)~slot;
+
+    stream.storage = storage;
+    stream.file = storage->open(ctx, EOS_STORAGE_LAST_PROJECT_PATH, true);
+    stream.status = 0;
+
+    if (stream.file == NULL) {
+        return EOS_STORAGE_E_OPEN;
+    }
+
+    if (storage->write(stream.file, data, sizeof(data)) != 0) {
+        (void)storage->close(stream.file);
+        return EOS_STORAGE_E_IO;
+    }
+
+    return (storage->close(stream.file) == 0) ? EOS_STORAGE_OK
+                                              : EOS_STORAGE_E_CLOSE;
+}
+
+bool eos_storage_last_project(const t_eos_storage *storage, void *ctx,
+                              uint8_t *slot) {
+
+    t_file_stream stream;
+    uint8_t data[2];
+    bool ok = false;
+
+    if ((storage == NULL) || (storage->open == NULL) ||
+        (storage->read == NULL) || (storage->close == NULL) ||
+        (slot == NULL)) {
+        return false;
+    }
+
+    stream.storage = storage;
+    stream.file = storage->open(ctx, EOS_STORAGE_LAST_PROJECT_PATH, false);
+    stream.status = 0;
+
+    if (stream.file == NULL) {
+        return false;
+    }
+
+    if ((storage->read(stream.file, data, sizeof(data)) == 0) &&
+        (data[1] == (uint8_t)~data[0]) &&
+        (data[0] < EOS_STORAGE_PROJECT_SLOTS)) {
+        *slot = data[0];
+        ok = true;
+    }
+
+    (void)storage->close(stream.file);
+
+    return ok;
 }
 
 bool eos_storage_has_pattern(const t_eos_storage *storage, void *ctx,
@@ -809,6 +1065,22 @@ static void _map_visit(void *user, const char *name) {
     }
 
     map[slot >> 3] |= (uint8_t)(1u << (slot & 7u));
+}
+
+static void _project_sample_visit(void *user, const char *name) {
+
+    t_collect *collect = (t_collect *)user;
+    int slot;
+
+    if ((collect == NULL) || (collect->project == NULL)) {
+        return;
+    }
+
+    slot = _slot_of_suffixed(name, "SMP_", ".wav");
+
+    if ((slot >= 0) && (slot < EOS_PROJECT_SAMPLE_MAX)) {
+        (void)eos_project_add_sample(collect->project, (uint8_t)slot);
+    }
 }
 
 static void _song_map_visit(void *user, const char *name) {

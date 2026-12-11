@@ -1033,6 +1033,44 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_GATE_ARP, false);
     g_ui.shift = false;
 
+    /* A saved project boots into its tempo, key and first pattern. */
+    {
+        t_eos_project project;
+        uint8_t boot_slot = 0xffu;
+
+        g_pattern.bpm = 144u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "BOOTPAT");
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 4u,
+                                       &g_pattern) == EOS_STORAGE_OK,
+              "the boot pattern is saved", __LINE__);
+
+        eos_project_init(&project);
+        snprintf(project.name, sizeof(project.name), "%s", "BOOT SET");
+        project.bpm = 137u;
+        project.root = 3u;
+        project.scale = 5u;
+        check(eos_project_add_pattern(&project, 4u),
+              "the boot pattern is in the project", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 2u,
+                                       &project) == EOS_STORAGE_OK,
+              "the boot project is saved", __LINE__);
+        check(eos_storage_last_project(eos_storage_fatfs(), 0,
+                                       &boot_slot) && (boot_slot == 2u),
+              "the boot project is the last one", __LINE__);
+
+        g_pattern.bpm = 99u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "CHANGED");
+        eos_app_project_restore();
+
+        check(g_pattern.bpm == 137u, "the boot applies the project tempo",
+              __LINE__);
+        check((g_pattern.root == 3u) && (g_pattern.scale == 5u),
+              "the boot applies the project key", __LINE__);
+        check(strcmp(g_pattern.name, "BOOTPAT") == 0,
+              "the boot loads the first pattern", __LINE__);
+        check(g_unsaved == 0, "a boot load is not dirty", __LINE__);
+    }
+
     g_ram_present = false;
 
     /* Do not leave the display sink pointing at the test callback. */

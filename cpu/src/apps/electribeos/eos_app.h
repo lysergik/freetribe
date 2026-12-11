@@ -90,6 +90,10 @@ extern bool g_playing;
 /** Attach the four panel callbacks and the display pixel sink. */
 void eos_app_panel_attach(void);
 
+/** Load the last saved project, its settings and its first pattern. A
+ *  missing card, pointer or project leaves the current state alone. */
+void eos_app_project_restore(void);
+
 /** Paint the LEDs and display from the current state, at most every 33 ms.
  *  `now_half_ms` is the 500 us clock count, so it wraps at 2^32, not 2^31. */
 void eos_app_panel_paint(uint32_t now_half_ms);

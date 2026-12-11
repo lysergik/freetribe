@@ -45,11 +45,13 @@
 #include <stdint.h>
 
 #include "eos_patch.h"
+#include "eos_project.h"
 
 /*----- Macros -------------------------------------------------------*/
 
 #define EOS_STORAGE_PATH_LEN 32
 #define EOS_STORAGE_PATTERN_SLOTS EOS_PATTERN_SLOTS
+#define EOS_STORAGE_PROJECT_SLOTS EOS_PROJECT_SLOTS
 #define EOS_STORAGE_DIR "/EOS"
 
 /**
@@ -194,6 +196,42 @@ bool eos_storage_has_song(const t_eos_storage *storage, void *ctx,
  */
 int eos_storage_song_map(const t_eos_storage *storage, void *ctx,
                          uint8_t *map, size_t bytes);
+
+/** Path of a project, e.g. "/EOS/PRJ_003.eosproj". */
+void eos_storage_project_path(char *buffer, uint32_t size, uint8_t slot);
+
+/** Save a project with the same temporary, backup and rename order as a
+ *  pattern or a song. A successful save becomes the last project the next
+ *  boot loads. */
+int eos_storage_save_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, const t_eos_project *project);
+int eos_storage_load_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot, t_eos_project *project);
+bool eos_storage_has_project(const t_eos_storage *storage, void *ctx,
+                             uint8_t slot);
+
+/** Erase a project and its backup, with the same rules as a pattern. */
+int eos_storage_erase_project(const t_eos_storage *storage, void *ctx,
+                              uint8_t slot);
+
+/**
+ * @brief   Fill a project's lists from the card.
+ *
+ * Patterns come from eos_storage_pattern_map(), songs from
+ * eos_storage_song_map(), and samples from the file names the backend lists
+ * (SMP_nnn.wav). The name, tempo and key already in `project` are kept.
+ * Returns EOS_STORAGE_OK, EOS_STORAGE_E_ARG when the backend cannot list, or
+ * EOS_STORAGE_E_IO.
+ */
+int eos_storage_collect_project(const t_eos_storage *storage, void *ctx,
+                                t_eos_project *project);
+
+/** Remember the project the next boot loads, or read it back. The pointer
+ *  is two bytes with a complement, so a torn write is refused. */
+int eos_storage_set_last_project(const t_eos_storage *storage, void *ctx,
+                                 uint8_t slot);
+bool eos_storage_last_project(const t_eos_storage *storage, void *ctx,
+                              uint8_t *slot);
 
 /**
  * @brief   Finish or undo a save that a power cut interrupted.

@@ -82,6 +82,7 @@ static void _save_slot(uint8_t slot);
 static void _paste_slot(uint8_t slot);
 static void _erase_slot(uint8_t slot);
 static bool _slot_occupied(uint8_t slot);
+static void _project_restore(void);
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -137,6 +138,12 @@ void eos_app_panel_attach(void) {
     g_clear_pending = false;
 
     eos_display_init(_display_pixel);
+    _project_restore();
+}
+
+void eos_app_project_restore(void) {
+
+    _project_restore();
 }
 
 void eos_app_panel_paint(uint32_t now_half_ms) {
@@ -414,6 +421,39 @@ static void _erase_slot(uint8_t slot) {
     } else {
         eos_panel_storage_message(&g_screen, result, false);
     }
+}
+
+/** Boot load: the last saved project, its settings and its first pattern. */
+static void _project_restore(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    t_eos_project project;
+    uint8_t slot;
+
+    if (storage == 0) {
+        return;
+    }
+
+    if (!eos_storage_last_project(storage, 0, &slot)) {
+        return;
+    }
+
+    if (eos_storage_load_project(storage, 0, slot, &project) != 0) {
+        return;
+    }
+
+    if (project.pattern_count > 0u) {
+        if (eos_storage_load_pattern(storage, 0, project.patterns[0],
+                                     &g_pattern) == 0) {
+            g_dirty = 1;
+            g_unsaved = 0;
+        }
+    }
+
+    g_pattern.bpm = project.bpm;
+    g_pattern.root = project.root;
+    g_pattern.scale = project.scale;
+    eos_app_sample_import_pattern();
 }
 
 static void _paint_leds(uint16_t elapsed_ms) {

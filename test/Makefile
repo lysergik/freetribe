@@ -27,6 +27,7 @@ SOURCES := test_eos.c \
            test_engine.c \
            test_sample.c \
            test_song.c \
+           test_project.c \
            test_storage.c \
            test_ui.c \
            test_screen.c \
@@ -45,6 +46,7 @@ SOURCES := test_eos.c \
            $(SHARED_DIR)/eos_sample_arena.c \
            $(SHARED_DIR)/eos_wav.c \
            $(SHARED_DIR)/eos_song.c \
+           $(SHARED_DIR)/eos_project.c \
            $(APP_DIR)/eos_publish.c \
            $(APP_DIR)/eos_lock.c \
            $(APP_DIR)/eos_ui.c \
