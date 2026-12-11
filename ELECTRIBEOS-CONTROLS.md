@@ -262,6 +262,8 @@ editing another part's sampler settings.
 | --- | --- |
 | `LEFT` / `RIGHT` | Previous / next page: `GLOBAL`, `MIDI`, `USB`, `CARD`, `INFO`, `PROJECT` |
 | `EXIT` | Close the overlay |
+| `ENTER` (`MIDI`) | Switch the clock source: `CLOCK INT` or `CLOCK MIDI` |
+| `WRITE` (`MIDI`) | Switch the internal clock send on or off |
 | Pads (`PROJECT`) | Select project slot 1..16 |
 | `ENTER` (`PROJECT`) | Load the slot: its tempo, key and first pattern |
 | `WRITE` (`PROJECT`) | Save the working project into the slot |

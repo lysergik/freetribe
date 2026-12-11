@@ -738,10 +738,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
   visible and settable, swing defaults to straight, and the metronome and
   count in are audible with a measured latency.
 
-- [ ] **M15 MIDI, USB and settings.** There is no MIDI clock, no channel
-  editor, no program change handler, no settings file, and `svc_usb.c` is
-  stubs (`svc_usb.c:69-85`). Done when chapter 14 works and settings survive
-  a power cycle.
+- [ ] **M15 MIDI, USB and settings.** The clock source, clock send and
+  program change are host-tested; there is no channel editor, no settings
+  file, and `svc_usb.c` is stubs (`svc_usb.c:69-85`). Done when chapter 14
+  works and settings survive a power cycle.
 
 - [ ] **M16 Chain ownership and dirty handling.** The chain lives inside
   each pattern, so loading the next pattern replaces it; a chain load can

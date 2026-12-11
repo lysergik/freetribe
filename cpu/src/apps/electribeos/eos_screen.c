@@ -1651,6 +1651,28 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, " BPM");
     _header(gfx, line);
 
+    if (page == 1u) {
+
+        pos = 0;
+        _append(line, &pos, "CLOCK ");
+        _append(line, &pos, status->clock_external ? "MIDI" : "INT");
+        _append(line, &pos, " SEND ");
+        _append(line, &pos, status->clock_send ? "ON" : "OFF");
+        eos_gfx_text(gfx, 1, 14, line, 1);
+
+        pos = 0;
+        _append(line, &pos, "TEMPO ");
+        _append_num(line, &pos, status->bpm, 3);
+        _append(line, &pos, " BPM");
+        eos_gfx_text(gfx, 1, 24, line, 1);
+
+        eos_gfx_text(gfx, 1, 34, "ENTER CLOCK SOURCE", 1);
+        eos_gfx_text(gfx, 1, 44, "WRITE CLOCK SEND", 1);
+
+        _footer(gfx, "ENTER SRC WRITE SEND LEFT RIGHT");
+        return;
+    }
+
     if (page == 5u) {
 
         char name[EOS_PATTERN_NAME_LEN];

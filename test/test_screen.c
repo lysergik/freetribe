@@ -805,6 +805,32 @@ void run_screen(void) {
         g_screen.system_page = 0u;
     }
 
+    /* The MIDI page shows the live clock source and send switch. */
+    {
+        uint32_t midi_hash;
+
+        g_screen.kind = EOS_SCREEN_SYSTEM;
+        g_screen.system_page = 1u;
+        g_status.clock_external = false;
+        g_status.clock_send = false;
+        _draw(EOS_SCREEN_SYSTEM);
+        midi_hash = _hash(&g_gfx);
+
+        g_status.clock_external = true;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != midi_hash,
+              "the MIDI page shows the clock source", __LINE__);
+
+        g_status.clock_external = false;
+        g_status.clock_send = true;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != midi_hash,
+              "the MIDI page shows clock send", __LINE__);
+
+        g_status.clock_send = false;
+        g_screen.system_page = 0u;
+    }
+
     /* The data the engine uses reaches the drawing. */
     _draw(EOS_SCREEN_HOME);
     check(eos_gfx_get(&g_gfx, 127, 0), "the home header is drawn", __LINE__);

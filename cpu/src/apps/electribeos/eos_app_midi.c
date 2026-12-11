@@ -37,11 +37,19 @@
 #include "eos_publish.h"
 #include "eos_storage_fatfs.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+#define EOS_MIDI_START 0xfau
+#define EOS_MIDI_STOP 0xfcu
+#define EOS_MIDI_CLOCK 0xf8u
+
 /*----- Static variable definitions ----------------------------------*/
 
 static t_eos_midi_input g_midi;
 static t_eos_midi_clock g_clock;
+static t_eos_midi_clock_out g_clock_out;
 static t_eos_midi_clock_source g_clock_source = EOS_MIDI_CLOCK_SOURCE_INTERNAL;
+static bool g_clock_send;
 
 /*----- Static function prototypes -----------------------------------*/
 
@@ -61,7 +69,9 @@ void eos_app_midi_attach(void) {
     eos_midi_init(&g_midi, NULL, 0u);
     eos_midi_set_change(&g_midi, _changed, NULL);
     eos_midi_clock_init(&g_clock);
+    eos_midi_clock_out_init(&g_clock_out, g_pattern.bpm);
     g_clock_source = EOS_MIDI_CLOCK_SOURCE_INTERNAL;
+    g_clock_send = false;
 
     ft_register_midi_callback(EVT_CHAN_CONTROL_CHANGE, _control_change);
     ft_register_midi_callback(EVT_CHAN_PROGRAM_CHANGE, _program_change);
@@ -82,6 +92,47 @@ void eos_app_midi_set_clock_source(t_eos_midi_clock_source source) {
 t_eos_midi_clock_source eos_app_midi_clock_source(void) {
 
     return g_clock_source;
+}
+
+void eos_app_midi_set_clock_send(bool enabled) {
+
+    g_clock_send = enabled;
+}
+
+bool eos_app_midi_clock_send(void) {
+
+    return g_clock_send;
+}
+
+void eos_app_midi_tick(uint32_t now_half_ms) {
+
+    uint8_t ticks;
+
+    if (!g_clock_send || (g_clock_source != EOS_MIDI_CLOCK_SOURCE_INTERNAL) ||
+        !g_playing) {
+
+        if (eos_midi_clock_out_running(&g_clock_out)) {
+            eos_midi_clock_out_stop(&g_clock_out);
+            ft_send_midi_byte((char)EOS_MIDI_STOP);
+        }
+
+        return;
+    }
+
+    eos_midi_clock_out_set_bpm(&g_clock_out, g_pattern.bpm);
+
+    if (!eos_midi_clock_out_running(&g_clock_out)) {
+        eos_midi_clock_out_start(&g_clock_out, now_half_ms);
+        ft_send_midi_byte((char)EOS_MIDI_START);
+        return;
+    }
+
+    ticks = eos_midi_clock_out_tick(&g_clock_out, now_half_ms);
+
+    while (ticks > 0u) {
+        ft_send_midi_byte((char)EOS_MIDI_CLOCK);
+        ticks--;
+    }
 }
 
 /*----- Static function implementations ------------------------------*/

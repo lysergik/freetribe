@@ -124,6 +124,8 @@ void app_run(void) {
     static uint32_t lock_step = 0xffffffffu;
     const volatile t_eos_playhead_state *state;
 
+    eos_app_midi_tick(clock_get() / 2u);
+
     if (++loops < EOS_PUBLISH_LOOPS) {
         /* The panel runs on wall time, not on the publish cadence. */
         eos_app_panel_paint(clock_get());

@@ -89,6 +89,8 @@ typedef struct {
     uint8_t song_map[EOS_SONG_MAP_BYTES]; ///< Song slot occupancy.
     bool song_map_valid; ///< `song_map` was read from the medium.
     const t_eos_song *song; ///< Chain source, or NULL.
+    bool clock_external; ///< Live tempo follows MIDI clock.
+    bool clock_send; ///< The internal clock is on the MIDI output.
 } t_eos_screen_status;
 
 typedef struct {

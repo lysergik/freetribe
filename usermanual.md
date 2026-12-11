@@ -491,12 +491,13 @@ SYSTEM MIDI 2/6      120 BPM
 PART CH 01 02 03 04 05 06
 GLOBAL CH 01  CLOCK INT
 TRANSPORT IN  NRPN ON
+CLOCK INT    SEND OFF
 CC MAP FACTORY LEARN OFF
 PROG CH ON   PB 2 SEMI
 
 
 
-KNOB EDIT ENTER LEARN
+ENTER SRC WRITE SEND
 ```
 
 `GLOBAL` holds tempo, swing, metronome, velocity curve and scene fade.
@@ -1574,8 +1575,12 @@ part 1 is channel 1.
 | Pitch bend | ±2 semitones, range 1 to 24 |
 
 Clock is `INT`, `MIDI` or `USB`. Transport is `INT`, `MIDI`, `USB` or
-`OFF`. Program change uses bank select: `CC0` = bank 0 to 15 (A to P),
-`PC` = slot 1 to 16. Pattern 250 is bank 15, program 10. `R11`, `M15`.
+`OFF`. On the `SYSTEM > MIDI` page, `ENTER` switches `CLOCK INT` and
+`CLOCK MIDI`, and `WRITE` switches `SEND OFF` and `SEND ON`. With the
+internal source and send on, the instrument sends start, 24 clock ticks per
+beat and stop to the MIDI output. An external clock does not echo back out.
+Program change uses bank select: `CC0` = bank 0 to 15 (A to P), `PC` = slot
+1 to 16. Pattern 250 is bank 15, program 10. `R11`, `M15`.
 
 ### 14.3 The default CC map
 
@@ -1999,8 +2004,8 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Part editor | `WIRED` |
 | Note entry and record | `BUILT-HOST` |
 | Sample manager | `WIRED`; list, waveform, start/end/loop/tune/root edit, import, assign, detail and audition |
-| MIDI and USB | `BUILT-HOST` for the transport-free CC/NRPN input router; `SPEC` for USB and the target MIDI task |
-| System menu | `SPEC`; the PROJECT page is `BUILT-HOST` |
+| MIDI and USB | `BUILT-HOST` for the transport-free CC/NRPN input router and the clock source and send page; `SPEC` for USB and the target MIDI port |
+| System menu | `SPEC`; the PROJECT and MIDI pages are `BUILT-HOST` |
 | Songs and projects | `BUILT-HOST`; the song and project models, files and panel routes are host-tested, no card or LCD |
 | Parameter registry and MIDI map | `BUILT-HOST`; the registry, the map data and the transport-free input router are host-tested; USB and the target MIDI task are not started |
 | Graphics UI toolkit | `WIRED` |

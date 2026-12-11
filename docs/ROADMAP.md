@@ -38,11 +38,12 @@ registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
 (project page slot match) are done on the host. S6, the project-recovery host
 slice of P5.1, S7, the MIDI program-change host slice of P4.2, S8, the
 first-run factory-project host slice of P5.4, S9, the MIDI clock input host
-slice of P4.2, S10, the MIDI clock output host slice of P4.2, and S11, the
-clock source and live transport host slice of P4.2, and S12, the per-part
-master-send host slice of P4.3, are also done; P5.1, P5.4
-and the rest of P4.2 (a screen setting, clock send and target verification)
-remain blocked on hardware. The next target work is the hardware gates in
+slice of P4.2, S10, the MIDI clock output host slice of P4.2, S11, the
+clock source and live transport host slice of P4.2, S12, the per-part
+master-send host slice of P4.3, and S17, the clock setting and send host
+slice of P4.2, are also done; P5.1, P5.4 and the rest of P4.2 (the target
+MIDI port, settings persistence and the full MIDI page) remain blocked on
+hardware. The next target work is the hardware gates in
 Phase 1; host-only slices may continue ahead of them.
 
 ## Phase 0 — Truth and control
@@ -152,7 +153,9 @@ power cycle, and a controller can change a parameter and load a pattern.
 **Goal:** the instrument works with the rest of a setup.
 
 1. USB MIDI and mass storage mode.
-2. MIDI clock, program change and learn.
+2. MIDI clock, program change and learn. The clock source, clock send and
+   program change are host-tested; the target port, persistence, learn and
+   the full MIDI page remain.
 3. Effect routing and per-part sends. The per-part send, the insert
    catalog, the insert B/C controls, the master A/B/C controls and tempo
    sync are done on the host; `MFX SEND` semantics remain.

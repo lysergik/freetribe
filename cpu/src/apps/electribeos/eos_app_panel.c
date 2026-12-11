@@ -39,6 +39,7 @@
 #include "freetribe.h"
 
 #include "eos_app.h"
+#include "eos_app_midi.h"
 #include "eos_chain.h"
 #include "eos_display.h"
 #include "eos_gfx.h"
@@ -62,6 +63,7 @@
 
 /* The SYSTEM list: the project page is the last of six. The boot load retries
  * for ten seconds; a card that arrives later than that needs a power cycle. */
+#define EOS_MIDI_PAGE 1u
 #define EOS_PROJECT_PAGE 5u
 #define EOS_PROJECT_BOOT_TRIES 300u
 
@@ -696,6 +698,32 @@ static void _system_button(uint8_t index, bool state) {
         return;
     }
 
+    if (g_screen.system_page == EOS_MIDI_PAGE) {
+
+        if (index == EOS_BTN_ENTER) {
+            eos_app_midi_set_clock_source(
+                (eos_app_midi_clock_source() == EOS_MIDI_CLOCK_SOURCE_EXTERNAL)
+                    ? EOS_MIDI_CLOCK_SOURCE_INTERNAL
+                    : EOS_MIDI_CLOCK_SOURCE_EXTERNAL);
+            eos_screen_toast(&g_screen,
+                             (eos_app_midi_clock_source() ==
+                              EOS_MIDI_CLOCK_SOURCE_EXTERNAL)
+                                 ? "CLOCK MIDI"
+                                 : "CLOCK INT");
+            return;
+        }
+
+        if (index == EOS_BTN_WRITE) {
+            eos_app_midi_set_clock_send(!eos_app_midi_clock_send());
+            eos_screen_toast(&g_screen,
+                             eos_app_midi_clock_send() ? "CLOCK SEND ON"
+                                                       : "CLOCK SEND OFF");
+            return;
+        }
+
+        return;
+    }
+
     if (g_screen.system_page != EOS_PROJECT_PAGE) {
         return;
     }
@@ -800,6 +828,9 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.project_slot = g_project_slot;
     status.song = &g_chain_song;
     status.song_map_valid = g_screen.song_map_valid;
+    status.clock_external =
+        (eos_app_midi_clock_source() == EOS_MIDI_CLOCK_SOURCE_EXTERNAL);
+    status.clock_send = eos_app_midi_clock_send();
     memcpy(status.song_map, g_screen.song_map, sizeof(status.song_map));
 
     if (eos_ui_naming(&g_ui)) {

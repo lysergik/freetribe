@@ -46,9 +46,16 @@ typedef enum {
 void eos_app_midi_attach(void);
 
 /** Select whether the live tempo and transport follow incoming MIDI clock.
- *  The default is internal; the setting has no screen yet. */
+ *  The default is internal. */
 void eos_app_midi_set_clock_source(t_eos_midi_clock_source source);
 t_eos_midi_clock_source eos_app_midi_clock_source(void);
+
+/** Enable or disable the internal clock on the MIDI output. */
+void eos_app_midi_set_clock_send(bool enabled);
+bool eos_app_midi_clock_send(void);
+
+/** Emit any clock bytes due at this half-millisecond timestamp. */
+void eos_app_midi_tick(uint32_t now_half_ms);
 
 /*----- End of file --------------------------------------------------*/
 

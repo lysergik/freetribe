@@ -146,6 +146,9 @@ void ft_send_note_on(char chan, char note, char vel);
 void ft_send_note_off(char chan, char note, char vel);
 void ft_send_cc(char chan, char index, char val);
 
+/** Send one raw MIDI status or data byte. */
+void ft_send_midi_byte(char byte);
+
 /*----- Panel --------------------------------------------------------*/
 
 void ft_register_panel_callback(t_panel_event event, void *callback);

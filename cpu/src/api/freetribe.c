@@ -257,6 +257,19 @@ void ft_send_cc(char chan, char index, char val)
 	svc_midi_send_cc(chan, index, val);
 }
 
+/**
+ * @brief   Send one raw MIDI byte.
+ *
+ * Used for realtime messages, which have no channel and no data bytes.
+ *
+ * @param[in]   byte    The MIDI byte.
+ *
+ */
+void ft_send_midi_byte(char byte)
+{
+	svc_midi_send_byte((u8)byte);
+}
+
 // LED API
 //
 /**

@@ -17,8 +17,8 @@ DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
 an empty card), S9 (MIDI clock input timing), S10 (MIDI clock output timing)
 and S11 (MIDI clock source and live transport bridge) are done; S12 (per-part
 master-effect send), S13 (insert effect catalog), S14 (insert B and C
-parameters), S15 (master effect controls) and S16 (tempo sync) are done; no
-task is claimed.
+parameters), S15 (master effect controls), S16 (tempo sync) and S17 (MIDI
+clock setting and send) are done; no task is claimed.
 P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM screens) are
 done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
@@ -89,6 +89,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S14 | `done` | `P3` | Wire insert B and C controls to the DSP (host slice of P4.3) | openhands | `feat/insert-params` | `common/apps/electribeos/eos_fx_engine.h`, `eos_fx_engine.c`, `dsp/src/modules/electribeos/eos_dsp_module.c`, `test/test_engine.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | Overdrive tone, Wavefold symmetry, Bitcrush rate, Decimator jitter, Ring Mod depth and Compressor ratio and makeup reach the audio; the DSP defaults match the registry; the host suite passes | The master effect labels followed in S15 and tempo sync in S16; `MFX SEND` semantics and target verification remain in P4.3 | Run the insert parameter tests; leave the target gate blocked. |
 | S15 | `done` | `P3` | Make the master effect A, B and C controls match their labels (host slice of P4.3) | openhands | `feat/master-controls` | `common/apps/electribeos/eos_fx.c`, `eos_fx_engine.c`, `eos_fx_engine.h`, `test/test_engine.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | Chorus, flanger and phaser use A rate, B depth and C feedback; tremolo uses A rate, B depth and C shape; pingpong C is width; tape echo C is wow; reverb B is damp and C is predelay; compressor B is ratio and C is makeup; the host suite passes | Target verification remains in P4.3 | Run the master control tests; leave the target gate blocked. |
 | S16 | `done` | `P3` | Follow tempo for the master time effects (host slice of P4.3) | openhands | `electribeos` | `common/apps/electribeos/eos_fx_engine.h`, `eos_fx_engine.c`, `eos_proto.h`, `eos_sync.c`, `cpu/src/apps/electribeos/eos_ui.c`, `eos_patch.c`, `dsp/src/modules/electribeos/eos_dsp.h`, `eos_dsp_fx.c`, `eos_dsp_clock.c`, `test/test_engine.c`, `test/test_storage.c`, `test/test_ui.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md` | `SHIFT` + `MFX_SEND` toggles `EOS_M_TEMPO_SYNC`; A selects a note division from 1/1 to 1/64 including triplets for the chorus, flanger, phaser, tremolo and delays; the DSP receives the sync flag and tempo; the host suite passes | `MFX SEND` semantics and target verification remain in P4.3 | Run the tempo sync tests; leave the target gate blocked. |
+| S17 | `done` | `P3` | MIDI clock source setting and clock send (host slice of P4.2) | openhands | `electribeos` | `cpu/src/api/freetribe.c/h`, `cpu/src/apps/electribeos/eos_app_midi.c/h`, `electribeos.c`, `eos_app_panel.c`, `eos_screen.c/h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md` | The `SYSTEM MIDI` page shows `CLOCK INT/MIDI` and `SEND ON/OFF`; `ENTER` switches the source and `WRITE` switches send; an internal transport sends start, 24 clock ticks per beat and stop, while an external source sends nothing; the host suite passes | A target MIDI port, persistence of the settings and the rest of the MIDI page remain in P4.2 | Run the MIDI page and clock send tests; leave the target gate blocked. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -1350,3 +1351,25 @@ Next action:
   Markdown checks pass.
 - Firmware: `kernel.bin` 1,102,370 B, `dsp.elf` 178,461 B, `boot.ldr`
   52,996 B. Host only. `MFX SEND` semantics and target verification remain.
+
+## S17 evidence
+
+- The `SYSTEM MIDI` page now draws `CLOCK INT` or `CLOCK MIDI` and
+  `SEND ON` or `SEND OFF`; `ENTER` toggles the source and `WRITE` toggles
+  the send switch, each with a toast.
+- `eos_app_midi_tick()` runs from the app loop. With the internal source,
+  clock send on and the transport running, it sends `0xFA`, then 24 `0xF8`
+  ticks per beat, and `0xFC` on stop. An external source or send off emits
+  nothing; changing either stops an output that was running.
+- `ft_send_midi_byte()` exposes the existing kernel raw-byte send to the
+  app for realtime messages.
+- `test_app_routes` checks the start byte, 24 ticks in half a second at
+  120 BPM, the stop byte, and that an external source sends nothing.
+  `test_screen` checks the MIDI page follows the source and send state.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3548
+  logic, 64 queue, 10 MIDI and 220 render checks pass; sanitize is 3545
+  logic, 220 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Firmware: `kernel.bin` 1,102,370 B, `dsp.elf` 178,461 B, `boot.ldr`
+  52,996 B. Host only. The target MIDI port, settings persistence and the
+  rest of the MIDI page remain.

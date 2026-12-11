@@ -436,6 +436,12 @@ loaded. A different slot shows `EMPTY` until it is loaded. The `GLOBAL` page
 shows the live swing, card state and shared-block version; no row uses a
 placeholder.
 
+The `MIDI` page shows `CLOCK INT` or `CLOCK MIDI` and `SEND ON` or `SEND OFF`.
+`ENTER` switches the clock source and `WRITE` switches the clock send; each
+change shows a toast. With the internal source and send on, the app sends
+start, clock and stop to the MIDI output. The remaining MIDI rows are not
+live yet.
+
 A destructive action asks twice. The first dialog names the action and the
 object; the second requires `ENTER` again on a different line. A card format
 or a project delete never happens on a single press.

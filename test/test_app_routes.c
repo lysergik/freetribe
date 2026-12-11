@@ -91,6 +91,8 @@ static t_midi_event_callback g_start_callback;
 static t_midi_event_callback g_continue_callback;
 static t_midi_event_callback g_stop_callback;
 static u32 g_clock_raw;
+static uint8_t g_midi_sent[256];
+static uint32_t g_midi_sent_count;
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
@@ -449,6 +451,15 @@ void ft_register_midi_callback(event_type event,
     }
 }
 
+void ft_send_midi_byte(char byte) {
+
+    if (g_midi_sent_count < sizeof(g_midi_sent)) {
+        g_midi_sent[g_midi_sent_count] = (uint8_t)byte;
+    }
+
+    g_midi_sent_count++;
+}
+
 void ft_set_led(t_led_index led_index, bool state) {
 
     (void)led_index;
@@ -580,10 +591,88 @@ void run_app_routes(void) {
               "internal source ignores external tempo", __LINE__);
     }
 
+    /* The internal clock sends start, 24 ticks and stop at 120 BPM. */
+    {
+        uint32_t now = 0u;
+        uint32_t ticks = 0u;
+        uint16_t i;
+
+        eos_app_midi_attach();
+        g_pattern.bpm = 120u;
+        g_playing = true;
+        eos_app_midi_set_clock_send(true);
+        g_midi_sent_count = 0u;
+
+        eos_app_midi_tick(now);
+        check((g_midi_sent_count == 1u) && (g_midi_sent[0] == 0xfau),
+              "clock send starts the transport", __LINE__);
+
+        g_midi_sent_count = 0u;
+        for (i = 0u; i < 500u; i++) {
+            now += 2u;
+            eos_app_midi_tick(now);
+        }
+
+        for (i = 0u; i < g_midi_sent_count; i++) {
+            if (g_midi_sent[i] == 0xf8u) {
+                ticks++;
+            }
+        }
+
+        check(ticks == 24u, "clock send emits 24 ticks in half a second",
+              __LINE__);
+        check(g_midi_sent_count == 24u, "clock send emits no other bytes",
+              __LINE__);
+
+        g_midi_sent_count = 0u;
+        g_playing = false;
+        eos_app_midi_tick(now + 2u);
+        check((g_midi_sent_count == 1u) && (g_midi_sent[0] == 0xfcu),
+              "clock send stops the transport", __LINE__);
+
+        eos_app_midi_set_clock_send(false);
+        eos_app_midi_set_clock_source(EOS_MIDI_CLOCK_SOURCE_INTERNAL);
+
+        /* An external source must not echo the incoming clock. */
+        eos_app_midi_set_clock_source(EOS_MIDI_CLOCK_SOURCE_EXTERNAL);
+        eos_app_midi_set_clock_send(true);
+        g_playing = true;
+        g_midi_sent_count = 0u;
+        eos_app_midi_tick(now + 4u);
+        check(g_midi_sent_count == 0u,
+              "external clock does not send clock bytes", __LINE__);
+
+        eos_app_midi_set_clock_source(EOS_MIDI_CLOCK_SOURCE_INTERNAL);
+        eos_app_midi_set_clock_send(false);
+        g_playing = false;
+    }
+
     if (g_button_callback == NULL) {
         eos_display_init(NULL);
         return;
     }
+
+    /* The SYSTEM MIDI page toggles the clock source and clock send. */
+    _reset_panel_state();
+    eos_app_midi_attach();
+    g_screen.kind = EOS_SCREEN_SYSTEM;
+    g_screen.system_page = 1u;
+
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(eos_app_midi_clock_source() == EOS_MIDI_CLOCK_SOURCE_EXTERNAL,
+          "the MIDI page selects external clock", __LINE__);
+    g_button_callback(EOS_BTN_ENTER, true);
+    check(eos_app_midi_clock_source() == EOS_MIDI_CLOCK_SOURCE_INTERNAL,
+          "the MIDI page selects internal clock", __LINE__);
+
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(eos_app_midi_clock_send(), "the MIDI page turns clock send on",
+          __LINE__);
+    g_button_callback(EOS_BTN_WRITE, true);
+    check(!eos_app_midi_clock_send(), "the MIDI page turns clock send off",
+          __LINE__);
+
+    _reset_panel_state();
 
     check(g_trigger_callback != NULL, "the app registers its pad callback",
           __LINE__);
