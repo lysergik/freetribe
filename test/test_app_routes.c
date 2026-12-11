@@ -1504,6 +1504,64 @@ void run_app_routes(void) {
               "the stopped retry does not load after a bad CRC", __LINE__);
     }
 
+    /* The boot retry gives up after its paint limit, even if a card arrives. */
+    {
+        t_eos_project project;
+        uint32_t now = 5000000u;
+        uint16_t paint;
+
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        eos_app_panel_attach();
+
+        g_pattern.bpm = 33u;
+        g_pattern.root = 5u;
+        g_pattern.scale = 2u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "WAITING");
+
+        for (paint = 0u; paint < 300u; paint++) {
+            now += 66u;
+            eos_app_panel_paint(now);
+        }
+
+        check(g_pattern.bpm == 33u,
+              "the give-up window keeps the live tempo", __LINE__);
+        check((g_pattern.root == 5u) && (g_pattern.scale == 2u) &&
+                  (strcmp(g_pattern.name, "WAITING") == 0),
+              "the give-up window keeps the live pattern", __LINE__);
+
+        /* A card and a valid project arrive after the last retry. */
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        g_stored = g_pattern;
+        g_stored.bpm = 151u;
+        snprintf(g_stored.name, sizeof(g_stored.name), "%s", "GIVEPAT");
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 9u,
+                                       &g_stored) == EOS_STORAGE_OK,
+              "the give-up pattern is saved", __LINE__);
+        eos_project_init(&project);
+        project.bpm = 155u;
+        check(eos_project_add_pattern(&project, 9u),
+              "the give-up project has a pattern", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 9u,
+                                       &project) == EOS_STORAGE_OK,
+              "the give-up project is saved", __LINE__);
+        eos_project_init(&project);
+        check(eos_storage_load_project(eos_storage_fatfs(), 0, 9u,
+                                       &project) == EOS_STORAGE_OK,
+              "the give-up project is valid", __LINE__);
+
+        now += 66u;
+        eos_app_panel_paint(now);
+        check(g_pattern.bpm == 33u,
+              "a card after the limit does not load", __LINE__);
+        check((g_pattern.root == 5u) && (g_pattern.scale == 2u) &&
+                  (strcmp(g_pattern.name, "WAITING") == 0),
+              "a card after the limit keeps the live pattern", __LINE__);
+    }
+
     g_ram_present = false;
 
     /* Do not leave the display sink pointing at the test callback. */
