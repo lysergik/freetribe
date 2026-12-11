@@ -60,7 +60,7 @@ void svc_midi_process(void);
 void svc_midi_send_note_on(char, char, char);
 void svc_midi_send_note_off(char, char, char);
 void svc_midi_send_cc(u8 chan, u8 idx, u8 val);
-void svc_midi_send_string(char *text);
+void svc_midi_send_string(const char *text);
 void svc_midi_send_byte(u8 byte);
 
 #ifdef __cplusplus

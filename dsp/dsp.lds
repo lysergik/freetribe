@@ -83,8 +83,7 @@ SECTIONS
     *(.sdram .sdram.*)
     . = ALIGN(8);
   } >MEM_SDRAM_RUNTIME
-  _sdram_heap_start = ALIGN(ADDR(.sdram) + SIZEOF(.sdram), 8);
-  _sdram_heap_end = ORIGIN(MEM_SDRAM_RUNTIME) + LENGTH(MEM_SDRAM_RUNTIME);
+    _sdram_heap_end = ORIGIN(MEM_SDRAM_RUNTIME) + LENGTH(MEM_SDRAM_RUNTIME);
 
   .l2             :
   {
@@ -209,7 +208,7 @@ SECTIONS
     *(.dynsbss)
     *(.sbss .sbss.* .gnu.linkonce.sb.*)
     *(.scommon)
-  } >MEM_L1_DATA_A
+  } >MEM_SDRAM_RUNTIME
   .bss            :
   {
     *(.dynbss)
@@ -222,7 +221,10 @@ SECTIONS
        pad the .data section.  */
     . = ALIGN(. != 0 ? 32 / 8 : 1);
     __bss_end = .;
-  } >MEM_L1_DATA_A
+  } >MEM_SDRAM_RUNTIME
+
+  /* The heap follows the cleared BSS; .sdram is before it in the region. */
+  _sdram_heap_start = ALIGN(ADDR(.bss) + SIZEOF(.bss), 8);
 
   .l1.data.b           :
   {

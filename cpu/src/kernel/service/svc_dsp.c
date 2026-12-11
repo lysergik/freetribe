@@ -52,10 +52,12 @@ under the terms of the GNU Affero General Public License as published by
 #include "fatal_error.h"
 
 #include "dev_delay.h"
+#include "svc_debug.h"
 #include "svc_dsp.h"
 
 #include "knl_tasks.h"
 #include "bfin_ldr.h"
+#include "bfin_ldr_fallback.h"
 
 /*----- Macros -------------------------------------------------------*/
 
@@ -111,6 +113,13 @@ static TaskHandle_t g_dsp_ready_wait_task = NULL;
 
 static t_dsp_boot g_boot;
 
+/* The fallback is a second image and a second boot attempt. It runs once:
+ * a fallback that also fails must not loop, and the fatal screen names both
+ * reasons. */
+static bool g_fallback_used;
+static bool g_fallback_active;
+static t_dsp_fault g_primary_fault;
+
 /* The profile is requested once per boot, after the engine is ready. */
 static bool g_profile_requested = false;
 
@@ -149,6 +158,7 @@ static t_system_profile_callback p_system_profile_callback;
 static bool _dsp_boot(void);
 static void _dsp_receive(u8 byte);
 static void _dsp_check_ready(void);
+static bool _dsp_try_fallback(const char *reason);
 static void _dsp_poll_rx(void);
 static u32 _now_ms(void);
 
@@ -217,6 +227,10 @@ void svc_dsp_process(void)
 		dev_dsp_boot_init(&g_boot, DSP_BOOT_ATTEMPTS,
 		                  DSP_READY_TIMEOUT_MS);
 		g_dsp_fault = DSP_FAULT_NONE;
+		g_fallback_used = false;
+		g_fallback_active = false;
+		g_primary_fault = DSP_FAULT_NONE;
+		svc_debug_log("eos dsp boot");
 		state = STATE_ASSERT_RESET;
 		break;
 
@@ -247,6 +261,11 @@ void svc_dsp_process(void)
 
 			if (dev_dsp_boot_attempt(&g_boot, _dsp_boot(), _now_ms()) ==
 			    DSP_BOOT_FAULT) {
+				if (_dsp_try_fallback(
+				        dev_dsp_fault_name(g_boot.fault))) {
+					state = STATE_ASSERT_RESET;
+					break;
+				}
 				state = STATE_ERROR;
 				break;
 			}
@@ -278,6 +297,11 @@ void svc_dsp_process(void)
 			break;
 
 		case DSP_BOOT_FAULT:
+			if (_dsp_try_fallback(
+			        dev_dsp_fault_name(g_boot.fault))) {
+				state = STATE_ASSERT_RESET;
+				break;
+			}
 			state = STATE_ERROR;
 			break;
 
@@ -287,6 +311,16 @@ void svc_dsp_process(void)
 		break;
 
 	case STATE_RUN:
+		if (g_boot.fault != DSP_FAULT_NONE) {
+			if (_dsp_try_fallback(
+			        dev_dsp_fault_name(g_boot.fault))) {
+				state = STATE_ASSERT_RESET;
+				break;
+			}
+			state = STATE_ERROR;
+			break;
+		}
+
 		if (!g_profile_requested) {
 			g_profile_requested = true;
 			svc_dsp_get_profile();
@@ -296,25 +330,39 @@ void svc_dsp_process(void)
 
 	case STATE_ERROR:
 	default:
-		/* The reason is on the panel: the fatal screen shows the message,
-		 * and any task can read g_dsp_fault. */
-		_dsp_signal_fault(g_boot.fault);
-
-		/* A version fault names both numbers: the reader needs to know
-		 * which image to rebuild. */
+		/* The reason is on the panel: the fatal screen shows the
+		 * message, and any task can read g_dsp_fault. When a fallback
+		 * ran, both reasons are named so the next build knows which
+		 * image failed and why. */
 		if (g_boot.fault == DSP_FAULT_VERSION) {
 			DLOG("dsp fault: protocol %u, need %u",
 			     (unsigned)g_boot.seen_version,
 			     (unsigned)g_boot.expected_version);
-			fatal_error_impl("DSP boot failed: protocol %u, need %u",
-			                 (unsigned)g_boot.seen_version,
-			                 (unsigned)g_boot.expected_version);
-			break;
+			svc_debug_log("eos dsp protocol %u need %u",
+			              (unsigned)g_boot.seen_version,
+			              (unsigned)g_boot.expected_version);
 		}
 
-		DLOG("dsp fault: %s", dev_dsp_fault_name(g_boot.fault));
-		fatal_error_impl("DSP boot failed: %s",
-		                 dev_dsp_fault_name(g_boot.fault));
+		_dsp_signal_fault(g_boot.fault);
+
+		if (g_fallback_used) {
+			DLOG("dsp boot failed: primary %s; fallback %s",
+			     dev_dsp_fault_name(g_primary_fault),
+			     dev_dsp_fault_name(g_boot.fault));
+			svc_debug_log("eos dsp failed: primary %s; fallback %s",
+			              dev_dsp_fault_name(g_primary_fault),
+			              dev_dsp_fault_name(g_boot.fault));
+			fatal_error_impl("DSP boot failed: %s; fallback %s",
+			                 dev_dsp_fault_name(g_primary_fault),
+			                 dev_dsp_fault_name(g_boot.fault));
+		} else {
+			DLOG("dsp boot failed: %s (no fallback image)",
+			     dev_dsp_fault_name(g_boot.fault));
+			svc_debug_log("eos dsp failed: %s (no fallback)",
+			              dev_dsp_fault_name(g_boot.fault));
+			fatal_error_impl("DSP boot failed: %s",
+			                 dev_dsp_fault_name(g_boot.fault));
+		}
 		break;
 	}
 }
@@ -481,9 +529,37 @@ static void _transmit_message(u8 msg_type, u8 msg_id,
 
 static bool _dsp_boot(void)
 {
+	const unsigned char *image = g_fallback_active ? bfin_ldr_fallback
+	                                               : bfin_ldr;
+	unsigned int length = g_fallback_active ? bfin_ldr_fallback_len
+	                                        : bfin_ldr_len;
+
 	/* The boot SPI needs the ENA handshake, which is too slow for the
 	 * hardware's interrupt timeout, so the loader polls it. */
-	return dev_dsp_spi_boot(bfin_ldr, bfin_ldr_len);
+	return dev_dsp_spi_boot(image, length);
+}
+
+static bool _dsp_try_fallback(const char *reason)
+{
+	(void)reason; /* DLOG may compile out in the syntax build */
+
+	if (g_fallback_used || (bfin_ldr_fallback_len == 0u)) {
+		DLOG("dsp fallback: none (%s)", reason);
+		svc_debug_log("eos dsp fallback: none (%s)", reason);
+		return false;
+	}
+
+	g_primary_fault = g_boot.fault;
+	g_fallback_used = true;
+	g_fallback_active = true;
+	dev_dsp_boot_fallback(&g_boot, DSP_READY_TIMEOUT_MS);
+
+	DLOG("dsp fallback: %s, trying %u bytes", reason,
+	     (unsigned)bfin_ldr_fallback_len);
+	svc_debug_log("eos dsp fallback: %s (%u bytes)", reason,
+	              (unsigned)bfin_ldr_fallback_len);
+
+	return true;
 }
 
 /// TODO: Move to protocol separate module.
@@ -656,8 +732,15 @@ static bool _handle_system_ready(u8 *payload, u8 length)
 	u16 version = (length < 2) ? 0 : (u16)((payload[1] << 8) | payload[0]);
 
 	if (dev_dsp_boot_version(&g_boot, version) == DSP_BOOT_FAULT) {
-		_dsp_signal_fault(g_boot.fault);
+		/* The state machine sees the sticky fault and decides whether
+		 * a fallback image is left. Do not signal the fatal screen
+		 * here: that would skip the fallback. */
 		return false;
+	}
+
+	if (dev_dsp_boot_is_fallback(&g_boot)) {
+		DLOG("dsp fallback ready");
+		svc_debug_log("eos dsp fallback ready");
 	}
 
 	_dsp_signal_ready();

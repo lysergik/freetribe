@@ -45,6 +45,7 @@
 #include <midi_fsm.h>
 
 #include "svc_midi.h"
+#include "svc_debug.h"
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -158,6 +159,10 @@ void fatal_error(const char *format, ...) {
 }
 
 /*----- Test entry point ---------------------------------------------*/
+
+/* The debug drain has its own path; this test only owns the MIDI byte path. */
+void svc_debug_init(void) { }
+uint32_t svc_debug_process(void (*send)(const char *text)) { (void)send; return 0; }
 
 int main(void) {
 

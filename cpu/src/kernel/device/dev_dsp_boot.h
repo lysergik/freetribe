@@ -72,6 +72,7 @@ typedef struct {
     uint16_t seen_version;
     t_dsp_fault fault;
     bool waiting;
+    bool fallback; /* this sequence is the second image */
 } t_dsp_boot;
 
 /*----- Extern function prototypes -----------------------------------*/
@@ -118,6 +119,18 @@ t_dsp_boot_result dev_dsp_boot_poll(t_dsp_boot *boot, uint32_t now_ms);
  * A good version ends the ready deadline, and a fault is not cleared.
  */
 t_dsp_boot_result dev_dsp_boot_version(t_dsp_boot *boot, uint16_t version);
+
+/**
+ * @brief   Re-arm the policy for the fallback image.
+ *
+ * The primary image has faulted. Clear the sticky fault, reset the attempt
+ * count and give the fallback one attempt: a fallback that also fails must
+ * not loop. The caller logs the reason before calling this.
+ */
+void dev_dsp_boot_fallback(t_dsp_boot *boot, uint32_t timeout_ms);
+
+/** True when this sequence is the fallback image. */
+bool dev_dsp_boot_is_fallback(const t_dsp_boot *boot);
 
 /** A short name for the fault, for the boot log and the fatal screen. */
 const char *dev_dsp_fault_name(t_dsp_fault fault);
