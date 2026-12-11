@@ -122,7 +122,7 @@ at that commit. The current count is in `docs/STATUS.md`.
 
 ## P4.2a evidence
 
-- Claim `28d73ff`; the implementation is `4d0f097`; this record and the
+- Claim `8d61f8a`; the implementation is `427f047`; this record and the
   status update follow on `feat/p4.2a-midi-input`.
 - `eos_midi` consumes raw bytes with no transport. It handles running status,
   realtime bytes, system common messages and reset, a channel filter, the
@@ -138,9 +138,9 @@ at that commit. The current count is in `docs/STATUS.md`.
   selection, reset, a data byte with no status and a null target.
 - `test/Makefile` links the new source. `CMakeLists.txt` collects the app
   directory, so it needed no edit.
-- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3201 logic,
-  64 queue and 217 render checks, all pass; sanitize is 3198, 217 and 64.
-  The host count moves from 3168 to 3201.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3215 logic,
+  64 queue and 217 render checks, all pass; sanitize is 3212, 217 and 64.
+  The host count moves from 3182 to 3215.
 - Not verified: no transport feeds the router, no app call site marks the
   pattern dirty or publishes, and the kernel MIDI task is not started. USB is
   unchanged. No board or controller ran this code.
