@@ -51,5 +51,5 @@ once P4.1 lands.
 
 No board has run the MIDI task or the TRS UART; the 1024-word stack and
 priority 4 are unverified on target. The monitor script is untested against
-the device. The stock `.ldr` is Korg firmware and stays local; see
+the device. The stock `.ldr` is Korg firmware, stays local and is not tracked; see
 `dsp/firmware/README.md`.

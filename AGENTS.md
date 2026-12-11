@@ -16,7 +16,7 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 - `docs/TASKS.md` active claims and file ownership
 - `docs/WORKFLOW.md` branch, review, evidence and conflict rules
 - `docs/UI.md` the screen-first interaction design
-- `docs/DSP.md` the Blackfin boot path, the stock BF523 loader and the fallback image
+- `docs/DSP.md` the Blackfin boot path, the local-only stock BF523 loader and the fallback image
 - `docs/DEBUG.md` the sysex debug channel and why USB is not the first path
 - `ELECTRIBEOS.md` how it works, and what a block costs
 - `ELECTRIBEOS-CONTROLS.md` every control on the panel and what it does

@@ -64,8 +64,9 @@ The build accepts an optional second image:
       -DEOS_DSP_FALLBACK_LDR=/absolute/path/to/fallback.ldr
 
 `cmake/bin2c.cmake` embeds it as `bfin_ldr_fallback`. If the option is unset,
-CMake prefers `dsp/firmware/attenuate.ldr`, then the stock
-`dsp/firmware/HACKTRIBE_BF523.ldr`. The `attenuate` image is 19,764 bytes and
+CMake prefers `dsp/firmware/attenuate.ldr`, then a local copy of the stock
+`dsp/firmware/HACKTRIBE_BF523.ldr` (gitignored, not redistributed). The
+`attenuate` image is 19,764 bytes and
 speaks this `dsp_protocol`; the stock image is 271,008 bytes and does not.
 With neither, the header is empty and the fallback path compiles but does
 nothing.
@@ -94,8 +95,10 @@ stays silent.
    `system23` is the fuller alternative.
 2. **The stock BF523 loader.** `bf523/HACKTRIBE_BF523.ldr` in
    `vanasoft23/electribe2-re` is the exact stock stream. Extract it from your
-   own `HACKTRIBE.bin`; do not redistribute Korg's binary. It proves the SPI
-   boot path with the exact stock image, but the stock CPU protocol is not
+   own `HACKTRIBE.bin` and keep a local copy at
+   `dsp/firmware/HACKTRIBE_BF523.ldr`; the path is gitignored and Korg's
+   binary is not redistributed. It proves the SPI boot path with the exact
+   stock image, but the stock CPU protocol is not
    implemented here, so it does not yet give this CPU control of the DSP.
 3. **A minimal local safe module.** If neither is available, a tiny module
    that sends `SYSTEM_READY` and passes audio is enough to prove the fallback

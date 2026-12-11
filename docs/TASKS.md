@@ -11,7 +11,7 @@ This board holds the work that is ready or in progress. The order comes from
 
 Integration branch: `electribeos`; the code head before this record was
 `1625507`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
-the stock and `attenuate` fallback images, the sysex debug channel and the
+the `attenuate` fallback and the local-only stock image, the sysex debug channel and the
 DSP parser reset are integrated from the `dsp/bf523-fallback` line. No task
 is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
