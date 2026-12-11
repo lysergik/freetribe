@@ -39,6 +39,7 @@
 
 #include <math.h>
 
+#include "eos_fx.h"
 #include "eos_fx_engine.h"
 #include "eos_live.h"
 #include "eos_sample.h"

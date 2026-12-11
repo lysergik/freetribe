@@ -49,6 +49,7 @@ static float _comb(t_eos_master_fx *fx, float *line, uint32_t *pos, uint32_t len
 static float _allpass(t_eos_master_fx *fx, float *line, uint32_t *pos,
                      float input);
 static void _reverb(t_eos_master_fx *fx, float *left, float *right);
+static int _is_insert_type(uint8_t type);
 static float _insert_shaper(t_eos_insert_fx *fx, float input);
 
 /*----- Extern function implementations ------------------------------*/
@@ -325,7 +326,7 @@ void eos_fx_insert_set(t_eos_insert_fx *fx, uint8_t type, float mix, float a,
         return;
     }
 
-    if (type >= EOS_FX_COUNT) {
+    if (!_is_insert_type(type)) {
         type = EOS_FX_NONE;
     }
 
@@ -479,6 +480,13 @@ static void _reverb(t_eos_master_fx *fx, float *left, float *right) {
 
     *left = wet_l;
     *right = wet_r;
+}
+
+static int _is_insert_type(uint8_t type) {
+
+    return (type == EOS_FX_NONE) ||
+           ((type >= EOS_FX_OVERDRIVE) && (type <= EOS_FX_RING_MOD)) ||
+           (type == EOS_FX_COMPRESSOR);
 }
 
 static float _insert_shaper(t_eos_insert_fx *fx, float input) {

@@ -164,6 +164,63 @@ void run_param(void) {
     check(eos_ui_knob_param_for(0, EOS_KNOB_COUNT) == EOS_PARAM_NONE,
           "no knob past the eleventh", __LINE__);
 
+    /* The insert type knob reaches only bypass and the six shapers. */
+    {
+        uint8_t only_insert = 1u;
+        uint16_t value = EOS_FX_NONE;
+        uint8_t slot;
+        uint16_t knob;
+
+        for (knob = 0; knob <= EOS_KNOB_MAX; knob++) {
+            if (!eos_fx_is_insert(
+                    (uint8_t)eos_param_knob_to_value(EOS_P_IFX_TYPE,
+                                                     (uint8_t)knob))) {
+                only_insert = 0u;
+            }
+        }
+
+        check(only_insert, "the insert knob offers only shapers", __LINE__);
+        check(eos_param_knob_to_value(EOS_P_IFX_TYPE, 0) == EOS_FX_NONE,
+              "the insert knob starts at bypass", __LINE__);
+        check(eos_param_knob_to_value(EOS_P_IFX_TYPE, EOS_KNOB_MAX) ==
+                  EOS_FX_COMPRESSOR,
+              "the insert knob ends at the compressor", __LINE__);
+
+        for (slot = 0; slot < EOS_FX_INSERT_COUNT; slot++) {
+            uint8_t type = eos_fx_insert_type(slot);
+
+            check(eos_param_value_to_knob(EOS_P_IFX_TYPE, type) ==
+                      (uint8_t)(((uint32_t)slot * EOS_KNOB_MAX) /
+                                (EOS_FX_INSERT_COUNT - 1u)),
+                  "the insert slot maps to its knob", __LINE__);
+        }
+
+        for (slot = 1; slot < EOS_FX_INSERT_COUNT; slot++) {
+            value = eos_param_step(EOS_P_IFX_TYPE, value, 1);
+        }
+
+        check(value == EOS_FX_COMPRESSOR,
+              "stepping forward reaches the compressor", __LINE__);
+        check(eos_param_step(EOS_P_IFX_TYPE, value, 1) == EOS_FX_NONE,
+              "stepping past the compressor wraps to bypass", __LINE__);
+        check(eos_param_step(EOS_P_IFX_TYPE, EOS_FX_NONE, -1) ==
+                  EOS_FX_COMPRESSOR,
+              "stepping back from bypass wraps to the compressor", __LINE__);
+
+        check(eos_param_clamp(EOS_P_IFX_TYPE, EOS_FX_DELAY) == EOS_FX_NONE,
+              "a time based insert clamps to bypass", __LINE__);
+        check(eos_param_clamp(EOS_P_IFX_TYPE, EOS_FX_OVERDRIVE) ==
+                  EOS_FX_OVERDRIVE,
+              "a shaping insert clamps to itself", __LINE__);
+        check(eos_param_clamp(EOS_P_IFX_TYPE, -1) == EOS_FX_NONE,
+              "a negative insert clamps to bypass", __LINE__);
+        check(eos_param_clamp(EOS_P_IFX_TYPE, EOS_FX_COUNT) == EOS_FX_NONE,
+              "an insert past the catalog clamps to bypass", __LINE__);
+        check(eos_param_clamp(EOS_P_IFX_TYPE, EOS_FX_COUNT + 0x100) ==
+                  EOS_FX_NONE,
+              "a wide insert value clamps to bypass", __LINE__);
+    }
+
     /* The lock flag gates the sequencer route. */
     {
         t_eos_ui ui;

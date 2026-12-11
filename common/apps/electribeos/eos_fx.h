@@ -37,6 +37,12 @@
 
 #include "eos_proto.h"
 
+/*----- Macros -------------------------------------------------------*/
+
+/** The bypass entry plus the six shaping models offered per part. */
+#define EOS_FX_INSERT_COUNT 7
+#define EOS_FX_INSERT_INVALID 0xffu
+
 /*----- Typedefs -----------------------------------------------------*/
 
 typedef struct {
@@ -52,6 +58,11 @@ const char *eos_fx_name(uint8_t type);
 const char *eos_fx_param_name(uint8_t type, uint8_t index);
 bool eos_fx_is_time_based(uint8_t type);
 uint8_t eos_fx_count(void);
+
+uint8_t eos_fx_insert_count(void);
+uint8_t eos_fx_insert_type(uint8_t slot);
+uint8_t eos_fx_insert_slot(uint8_t type);
+bool eos_fx_is_insert(uint8_t type);
 
 /*----- End of file --------------------------------------------------*/
 

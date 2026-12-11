@@ -991,9 +991,8 @@ the summed bus and adds space or movement.
 | `RING MOD` | Frequency | Depth | Level |
 | `COMPRESSOR` | Threshold | Ratio | Makeup |
 
-Only these six are offered as inserts. Time based effects belong on the
-master bus. Today the insert list can select the time based models and they
-return the dry signal. `M9`.
+Only these six are offered as inserts; time based effects belong on the
+master bus. A time-based insert value in an older file loads as bypass.
 
 `IFX_ON` bypasses the insert. Hold `SHIFT` and turn `INSERT` to change the
 mix. The part page 5 knobs 9 and 10 set the type and mix.

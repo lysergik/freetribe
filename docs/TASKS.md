@@ -16,7 +16,8 @@ DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
 (project recovery), S7 (MIDI program-change load) and S8 (factory project on
 an empty card), S9 (MIDI clock input timing), S10 (MIDI clock output timing)
 and S11 (MIDI clock source and live transport bridge) are done; S12 (per-part
-master-effect send) is done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+master-effect send) and S13 (insert effect catalog) are done; no task is
+claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
@@ -82,6 +83,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S10 | `done` | `P3` | MIDI clock output timing (host slice of P4.2) | openhands | `feat/midi-clock-output` | `cpu/src/apps/electribeos/eos_midi_clock.*`, `test/test_midi_clock.c`, `test/test_eos.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A tempo and half-millisecond timestamp produce the number of 0xF8 bytes due; 20 to 300 BPM is exact over one second, a tempo change keeps phase, stop sends nothing, and a gap over 500 ms drops the backlog instead of bursting; the host suite passes | App clock source, live transport and MIDI send remain in P4.2 | Run the output timing tests; leave the target gate blocked. |
 | S11 | `done` | `P3` | MIDI clock source and live transport bridge (host slice of P4.2) | openhands | `feat/midi-clock-source` | `cpu/src/apps/electribeos/eos_app_midi.*`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | The app registers clock, start, continue and stop callbacks; external source follows the 24-tick follower into the live BPM, start and continue run the transport, stop stops it, internal source ignores all four, and following a clock does not dirty the pattern; the host suite passes | A screen setting, clock send and target port remain in P4.2 | Run the app clock tests; leave the target gate blocked. |
 | S12 | `done` | `P3` | Per-part master-effect send (host slice of P4.3) | openhands | `feat/mfx-send` | `dsp/src/modules/electribeos/eos_dsp.h`, `eos_dsp_params.c`, `electribeos.c`, `eos_dsp_module.c`, `common/apps/electribeos/eos_fx_engine.*`, `eos_param.c`, `test/test_dsp.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | The render path forms a post-pan send bus scaled by a cached per-part `MFX SEND`, runs it through the master effect as a wet return, and keeps the dry part in the output; the default send is full, so a master effect still hears every part until the parameter is reduced; zero and full send are tested on the host | The remaining P4.3 split, labels and delay sync, and target verification | Run the DSP send test; leave the target gate blocked. |
+| S13 | `done` | `P3` | Restrict the insert menu to bypass and six shaping models (host slice of P4.3) | openhands | `feat/insert-catalog` | `common/apps/electribeos/eos_fx.h`, `eos_fx.c`, `eos_param.c`, `eos_fx_engine.c`, `test/test_host.h`, `test/test_engine.c`, `test/test_param.c`, `test/test_ui.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | The insert catalog exposes bypass plus Overdrive, Wavefold, Bitcrush, Decimator, Ring Mod and Compressor; the type knob and step reach only those; a time-based insert value clamps to bypass; the DSP insert setter refuses a time-based model; the host suite passes | The insert B/C parameters, master labels, delay sync and target verification remain in P4.3 | Run the insert catalog and parameter tests; leave the target gate blocked. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -442,7 +444,7 @@ at that commit. The current count is in `docs/STATUS.md`.
   match, a version mismatch, version 0 (an old build), the maximum number and
   a null state.
 - The ADI Blackfin toolchain is installed; the BF523 primary `boot.ldr`
-  (51,244 bytes) and the `attenuate` fallback (19,764 bytes) cross-build.
+  (51,248 bytes) and the `attenuate` fallback (19,764 bytes) cross-build.
 - Not verified: no board has drawn the fatal screen, so the visible fault is
   `WIRED`, not `TARGET-VERIFIED`. To close it, hold the DSP in reset, boot,
   and confirm the screen shows `DSP boot failed: no ready`. Then boot a DSP
@@ -1254,3 +1256,27 @@ Next action:
   part per frame; a 32-voice host CPU-time comparison stayed inside the
   run-to-run noise, so no new instruction table row is claimed. The P4.3
   insert split, parameter labels, delay sync and target verification remain.
+
+## S13 evidence
+
+- `eos_fx` now exposes an insert catalog: bypass plus Overdrive, Wavefold,
+  Bitcrush, Decimator, Ring Mod and Compressor. `eos_fx_insert_slot()` and
+  `eos_fx_insert_type()` round trip, and `eos_fx_is_insert()` rejects every
+  time based model. Tremolo is now marked time based, which it always was in
+  the render path.
+- `eos_param` treats `EOS_P_IFX_TYPE` as a catalog: the type knob and step
+  reach only the seven insert choices, and a time-based value is clamped to
+  bypass. A file or MIDI message that carries a time-based insert therefore
+  loads as bypass instead of selecting a model that returned dry.
+- `eos_fx_insert_set()` refuses a time-based model at the DSP boundary, so
+  the per-voice state cannot hold one even if a caller bypasses the registry.
+- `test_engine` checks the catalog and the setter; `test_param` sweeps every
+  knob value and the step and clamp edges; `test_ui` now starts the bypass
+  test from Overdrive.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3502
+  logic, 64 queue, 10 MIDI and 220 render checks pass; sanitize is 3499
+  logic, 220 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Firmware: `kernel.bin` 1,100,622 B, `dsp.elf` 176,633 B, `boot.ldr`
+  51,248 B. Host only. No board or target was available; the insert B/C
+  parameters, master labels, delay sync and target verification remain.

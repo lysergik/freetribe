@@ -187,6 +187,14 @@ uint16_t eos_param_clamp(uint16_t index, int32_t value) {
         return 0;
     }
 
+    if (index == EOS_P_IFX_TYPE) {
+        if ((value < 0) || (value >= (int32_t)EOS_FX_COUNT)) {
+            return EOS_FX_NONE;
+        }
+
+        return eos_fx_is_insert((uint8_t)value) ? (uint16_t)value : EOS_FX_NONE;
+    }
+
     if (value < (int32_t)info->min) {
         return info->min;
     }
@@ -360,6 +368,13 @@ uint16_t eos_param_knob_to_value(uint16_t index, uint8_t knob) {
         return 0;
     }
 
+    if (index == EOS_P_IFX_TYPE) {
+        uint32_t slot = ((uint32_t)knob * (EOS_FX_INSERT_COUNT - 1u)) /
+                        EOS_KNOB_MAX;
+
+        return eos_fx_insert_type((uint8_t)slot);
+    }
+
     uint32_t span = (uint32_t)(info->max - info->min);
 
     return (uint16_t)(info->min + (span * knob) / EOS_KNOB_MAX);
@@ -371,6 +386,17 @@ uint8_t eos_param_value_to_knob(uint16_t index, uint16_t value) {
 
     if (info == NULL) {
         return 0;
+    }
+
+    if (index == EOS_P_IFX_TYPE) {
+        uint8_t slot = eos_fx_insert_slot((uint8_t)value);
+
+        if (slot == EOS_FX_INSERT_INVALID) {
+            slot = 0;
+        }
+
+        return (uint8_t)(((uint32_t)slot * EOS_KNOB_MAX) /
+                         (EOS_FX_INSERT_COUNT - 1u));
     }
 
     uint32_t span = (uint32_t)(info->max - info->min);
@@ -396,6 +422,23 @@ uint16_t eos_param_step(uint16_t index, uint16_t value, int8_t delta) {
 
     if (info == NULL) {
         return 0;
+    }
+
+    if (index == EOS_P_IFX_TYPE) {
+        uint8_t slot = eos_fx_insert_slot((uint8_t)value);
+
+        if (slot == EOS_FX_INSERT_INVALID) {
+            slot = 0;
+        }
+
+        if (delta > 0) {
+            slot = (uint8_t)((slot + 1u) % EOS_FX_INSERT_COUNT);
+        } else if (delta < 0) {
+            slot = (uint8_t)((slot + EOS_FX_INSERT_COUNT - 1u) %
+                             EOS_FX_INSERT_COUNT);
+        }
+
+        return eos_fx_insert_type(slot);
     }
 
     if ((info->flags & EOS_PFLAG_DISCRETE) != 0) {

@@ -44,7 +44,7 @@ static const t_eos_fx_info g_fx[EOS_FX_COUNT] = {
     [EOS_FX_CHORUS] = {"Chorus", {"Rate", "Depth", "Mix"}, 1},
     [EOS_FX_FLANGER] = {"Flanger", {"Rate", "Depth", "Feedback"}, 1},
     [EOS_FX_PHASER] = {"Phaser", {"Rate", "Depth", "Feedback"}, 1},
-    [EOS_FX_TREMOLO] = {"Tremolo", {"Rate", "Depth", "Shape"}, 0},
+    [EOS_FX_TREMOLO] = {"Tremolo", {"Rate", "Depth", "Shape"}, 1},
     [EOS_FX_DELAY] = {"Delay", {"Time", "Feedback", "Tone"}, 1},
     [EOS_FX_PINGPONG] = {"Pingpong", {"Time", "Feedback", "Width"}, 1},
     [EOS_FX_TAPE_ECHO] = {"Tape Echo", {"Time", "Feedback", "Wow"}, 1},
@@ -52,6 +52,12 @@ static const t_eos_fx_info g_fx[EOS_FX_COUNT] = {
     [EOS_FX_HALL] = {"Hall", {"Size", "Damp", "Predelay"}, 1},
     [EOS_FX_SPRING] = {"Spring", {"Size", "Damp", "Drive"}, 1},
     [EOS_FX_COMPRESSOR] = {"Compressor", {"Thresh", "Ratio", "Makeup"}, 0},
+};
+
+/* Bypass first, then the six shaping models. The order is the UI order. */
+static const uint8_t g_insert[EOS_FX_INSERT_COUNT] = {
+    EOS_FX_NONE,     EOS_FX_OVERDRIVE, EOS_FX_FOLD, EOS_FX_BITCRUSH,
+    EOS_FX_DECIMATOR, EOS_FX_RING_MOD, EOS_FX_COMPRESSOR,
 };
 
 /*----- Extern function implementations ------------------------------*/
@@ -82,5 +88,34 @@ bool eos_fx_is_time_based(uint8_t type) {
 }
 
 uint8_t eos_fx_count(void) { return EOS_FX_COUNT; }
+
+uint8_t eos_fx_insert_count(void) { return EOS_FX_INSERT_COUNT; }
+
+uint8_t eos_fx_insert_type(uint8_t slot) {
+
+    if (slot >= EOS_FX_INSERT_COUNT) {
+        return EOS_FX_NONE;
+    }
+
+    return g_insert[slot];
+}
+
+uint8_t eos_fx_insert_slot(uint8_t type) {
+
+    uint8_t slot;
+
+    for (slot = 0; slot < EOS_FX_INSERT_COUNT; slot++) {
+        if (g_insert[slot] == type) {
+            return slot;
+        }
+    }
+
+    return EOS_FX_INSERT_INVALID;
+}
+
+bool eos_fx_is_insert(uint8_t type) {
+
+    return eos_fx_insert_slot(type) != EOS_FX_INSERT_INVALID;
+}
 
 /*----- End of file --------------------------------------------------*/

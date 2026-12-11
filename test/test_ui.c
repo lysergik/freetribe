@@ -602,7 +602,7 @@ static void test_ui(void) {
           "low pass selected", __LINE__);
 
     /* IFX_ON bypasses the insert effect and brings it back. */
-    eos_patch_set(&pattern.part[ui.part], EOS_P_IFX_TYPE, EOS_FX_DELAY);
+    eos_patch_set(&pattern.part[ui.part], EOS_P_IFX_TYPE, EOS_FX_OVERDRIVE);
     check(eos_ui_button(&ui, &pattern, EOS_BTN_IFX_ON, true),
           "ifx key changes the part", __LINE__);
     check(eos_patch_get(&pattern.part[ui.part], EOS_P_IFX_TYPE) == EOS_FX_NONE,

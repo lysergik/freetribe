@@ -143,6 +143,38 @@ static void test_fx(void) {
     l = eos_fx_insert_process(&insert, 0.25f);
     check(l == 0.25f, "insert passes time based fx", __LINE__);
 
+    /* The insert catalog is bypass plus the six shaping models. */
+    check(eos_fx_insert_count() == EOS_FX_INSERT_COUNT,
+          "seven insert choices", __LINE__);
+
+    for (i = 0; i < EOS_FX_INSERT_COUNT; i++) {
+
+        uint8_t type = eos_fx_insert_type((uint8_t)i);
+
+        check(eos_fx_is_insert(type), "every insert choice is an insert",
+              __LINE__);
+        check(!eos_fx_is_time_based(type),
+              "no insert choice is time based", __LINE__);
+        check(eos_fx_insert_slot(type) == (uint8_t)i,
+              "the insert slot reads back", __LINE__);
+    }
+
+    check(eos_fx_is_time_based(EOS_FX_TREMOLO),
+          "tremolo is time based", __LINE__);
+    check(!eos_fx_is_insert(EOS_FX_DELAY), "delay is not an insert",
+          __LINE__);
+    check(eos_fx_insert_slot(EOS_FX_DELAY) == EOS_FX_INSERT_INVALID,
+          "a time based model has no insert slot", __LINE__);
+    check(eos_fx_insert_type(EOS_FX_INSERT_COUNT) == EOS_FX_NONE,
+          "an insert slot past the list is bypass", __LINE__);
+
+    eos_fx_insert_set(&insert, EOS_FX_DELAY, 1.0f, 0.3f, 0.5f, 0.5f);
+    check(insert.type == EOS_FX_NONE, "the insert setter refuses delay",
+          __LINE__);
+    eos_fx_insert_set(&insert, EOS_FX_COMPRESSOR, 1.0f, 0.3f, 0.5f, 0.5f);
+    check(insert.type == EOS_FX_COMPRESSOR,
+          "the insert setter accepts the compressor", __LINE__);
+
     /* Every type must survive a sweep without going non-finite. */
     for (i = 0; i < EOS_FX_COUNT; i++) {
 
