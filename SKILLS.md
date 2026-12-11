@@ -16,6 +16,20 @@ UBSan, then the target sources compiled for warnings only. Counts are recorded
 in `docs/STATUS.md`; do not copy them into another document. `./build.sh host`
 runs the first; the cross compilations need `./build.sh --install` first.
 
+## Start a task in parallel
+
+1. `git fetch origin`.
+2. Claim one ready row in `docs/TASKS.md`; name the branch and files.
+3. `git checkout -b <branch> origin/electribeos`.
+4. Edit only the claimed files; add the tests and docs the change needs.
+5. `make -C test clean test dsp sanitize syntax kernel_syntax`.
+6. `git fetch origin && git rebase origin/electribeos`.
+7. `git checkout electribeos && git merge --ff-only <branch>`.
+8. `git push origin electribeos && git branch -d <branch>`.
+
+Check: `git status` is clean, `origin/electribeos` is the merged head, and
+the evidence is in `docs/STATUS.md`.
+
 ## Snapshot before a broad change
 
     git tag -a snapshot/<date> -m "Snapshot before <change>"

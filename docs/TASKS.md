@@ -7,6 +7,13 @@ Last reviewed: 2026-12-10
 This board holds the work that is ready or in progress. The order comes from
 `docs/ROADMAP.md`. Detailed history stays in `TODO.md`.
 
+## Current state (2026-12-10)
+
+Integration head: `electribeos`, recorded at `ca6c9bf`. No active claims.
+Ready and parallel-safe: P3.4 (project container), P3.6 (registry and MIDI
+map) and P3.3c (song panel route test). Their primary files do not overlap;
+`docs/WORKFLOW.md` has the branch names and the merge loop.
+
 ## Rules
 
 - A task is `ready` only when it has a `done when` line and a file list.
@@ -79,6 +86,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3b1 | `done` | `P2` | Song card path: `SONG_nnn.eosong` paths, save, load, has and map with the pattern's atomic and error rules | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A song saves to and loads from the card atomically; a bad or missing file leaves the live song alone | The chain move from Buffy is in. | — |
 | P3.3b2a | `done` | `P2` | Song recovery and erase: repair `SONG_nnn.bak`/`.tmp` and remove a song under the storage lock | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A backup with no live song is restored; a stale backup or temporary is removed; a song erases cleanly | — | — |
 | P3.3b2b | `done` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | openhands | `electribeos` | `eos_screen.*`, `eos_app_panel.c`, `eos_ui.*`, `test/test_ui.c`, docs | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | — |
+| P3.3c | `ready` | `P2` | Song panel route test: drive the LIBRARY song list load, save and erase through the panel callbacks with the RAM card | — | — | `test/test_app_routes.c`, `test/Makefile` | The panel callbacks load, save and erase a song through the fake card, and the suite passes | — | Add the song routes to the RAM card fixture. |
 | P3.4 | `ready` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | — | — | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
@@ -103,6 +111,11 @@ build.
 | P5.4 | `P3` | Factory project and first run | A blank card boots to a playable project |
 | P5.5 | `P3` | Documentation freeze | Status, manual, controls, UI and architecture agree |
 
+
+## Evidence notes
+
+The evidence sections below are historical records: each count is the suite
+at that commit. The current count is in `docs/STATUS.md`.
 
 ## P1.1 evidence
 

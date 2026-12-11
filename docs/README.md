@@ -21,6 +21,21 @@ estimate, not a status claim.
 Do not read the whole repository before choosing a task. Read the task, then
 the documents and files it names.
 
+## Current parallel start (2026-12-10)
+
+The integration head is `electribeos`, recorded at `ca6c9bf`. No task is
+claimed. Three ready tasks have disjoint primary files:
+
+- P3.4 project container: `eos_project.*`, `eos_storage.*`,
+  `eos_app_panel.c`, `test/test_project.c`.
+- P3.6 parameter registry and MIDI map: `eos_param.*`, `eos_ui.*`,
+  `eos_panel_actions.c`, `test/test_param.c`.
+- P3.3c song panel route test: `test/test_app_routes.c`, `test/Makefile`.
+
+Claim one row in `docs/TASKS.md` before the first edit. `docs/WORKFLOW.md`
+has the branch, test, rebase and merge commands. If a task needs a file from
+another row, split the interface first.
+
 ## Authority table
 
 When two documents disagree, the authority column wins. Fix the other one in

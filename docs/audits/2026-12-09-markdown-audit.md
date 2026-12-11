@@ -1,5 +1,9 @@
 # Markdown audit — 2026-12-09
 
+Status: archived audit; not current status or order
+Owner: integrator
+Last reviewed: 2026-12-09
+
 Scope: every tracked Markdown file at the repository root. No source file was
 read for this audit. The purpose is to make the documents usable by several
 agents working at once, and to give the UI a design contract instead of a

@@ -23,6 +23,26 @@ samples, and a Blackfin runs the DSP, which owns the audio clock.
 
 This file is for whoever, or whatever, is changing the code.
 
+## Current integration state (2026-12-10)
+
+`electribeos` is the integration branch; this pass recorded its head as
+`ca6c9bf`. Always fetch and branch from `origin/electribeos`, not from a
+stale local branch. There are no active claims. Three tasks are `ready` and
+their primary files do not overlap:
+
+| Task | Primary files | Do not touch in the same branch |
+| --- | --- | --- |
+| P3.4 project container | `common/apps/electribeos/eos_project.*` (new), `cpu/src/apps/electribeos/eos_storage.*`, `eos_app_panel.c`, `test/test_project.c` (new) | `eos_param.*`, `eos_ui.*`, `test/test_app_routes.c` |
+| P3.6 registry and MIDI map | `common/apps/electribeos/eos_param.*`, `cpu/src/apps/electribeos/eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c` (new) | `eos_storage.*`, `eos_app_panel.c`, `test/test_app_routes.c` |
+| P3.3c song panel route test | `test/test_app_routes.c`, `test/Makefile` | production files |
+
+The current host suite is 2304 logic, 64 queue and 217 render checks; the
+sanitizer run is 2301 / 217 / 64. The authoritative count is in
+`docs/STATUS.md`; do not copy it elsewhere. Target verification is still 0.
+
+If your task needs a file in another row, split the interface into a small
+separate task first. Two agents must not edit the same file.
+
 ## Before you start
 
 1. Read `docs/README.md`, `docs/STATUS.md` and `docs/ROADMAP.md`.
@@ -34,6 +54,10 @@ This file is for whoever, or whatever, is changing the code.
 5. Do not edit a file owned by another active claim. Split the interface first.
 6. Before a broad documentation, cleanup or branch-deletion pass, tag and
    push `snapshot/<date>`.
+7. Before merging: `git fetch origin && git rebase origin/electribeos`, run
+   `make -C test clean test dsp sanitize syntax kernel_syntax`, then
+   `git checkout electribeos && git merge --ff-only <branch>`,
+   `git push origin electribeos`, and delete the feature branch.
 
 Status words are `SPEC`, `BUILT-HOST`, `WIRED`, `TARGET-VERIFIED`, `BLOCKED`
 and `DEFERRED`. A host test is `BUILT-HOST`; it is not hardware evidence.

@@ -1,5 +1,9 @@
 # Branch audit — 2026-12-09
 
+Status: archived audit; not current status or order
+Owner: integrator
+Last reviewed: 2026-12-09
+
 Scope: every remote branch except `main`. Purpose: identify what is worth
 collecting before the extra branches are deleted, so the repository keeps only
 `electribeos` and `main`.

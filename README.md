@@ -42,6 +42,8 @@ rejected by GitHub until a history bridge is deliberately made. Snapshot tags
 (`snapshot/<date>`) mark points before broad documentation or cleanup passes.
 The test-use milestone and priorities are in [docs/TASKS.md](docs/TASKS.md);
 the owner's planning estimate is in [docs/PROGRESS.md](docs/PROGRESS.md).
+If you are an agent starting work, read [docs/README.md](docs/README.md)
+first; it names the current parallel-safe tasks and the claim procedure.
 
 ## What it does
 

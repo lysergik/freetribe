@@ -21,6 +21,36 @@ The rules below exist to make parallel work boring.
 6. Record evidence in `docs/STATUS.md`; do not claim more than the evidence.
 7. Fetch, rebase, review, merge. Do not force-push a shared branch.
 
+## Parallel start (2026-12-10)
+
+The integration head is `electribeos`, recorded at `ca6c9bf`. No task is
+claimed. Three ready tasks have disjoint primary files:
+
+| Task | Branch | Primary files | Done when |
+| --- | --- | --- | --- |
+| P3.4 project container | `feat/p3.4-project` | `eos_project.*` (new), `eos_storage.*`, `eos_app_panel.c`, `test/test_project.c` | A project of patterns, scenes, songs and samples survives a power cycle and boots into the last project |
+| P3.6 registry and MIDI map | `feat/p3.6-registry` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c` | Every parameter has one record; pages, locks and CC/NRPN are generated from it |
+| P3.3c song panel route test | `test/p3.3c-song-routes` | `test/test_app_routes.c`, `test/Makefile` | The panel callbacks load, save and erase a song through the RAM card |
+
+Claim one row in `docs/TASKS.md` before the first edit. If a row needs a file
+from another row, stop and split the interface; do not edit across rows.
+
+### The merge loop
+
+    git fetch origin
+    git checkout -b <branch> origin/electribeos
+    # claim in docs/TASKS.md, then edit
+    make -C test clean test dsp sanitize syntax kernel_syntax
+    git fetch origin && git rebase origin/electribeos
+    git checkout electribeos
+    git merge --ff-only <branch>
+    git push origin electribeos
+    git branch -d <branch>
+
+If `origin/electribeos` moved, rebase and rerun the suite. Resolve a
+`docs/TASKS.md` or `docs/STATUS.md` conflict by keeping the other agent's
+row and adding your evidence; never force-push `electribeos`.
+
 ## Branch model
 
 The repository currently has two unrelated histories:
