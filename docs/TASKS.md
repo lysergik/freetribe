@@ -9,11 +9,11 @@ This board holds the work that is ready or in progress. The order comes from
 
 ## Current state (2026-12-11)
 
-Integration branch: `electribeos`; the base of the active claim is `4133f78`.
-Fetch `origin/electribeos` for the current head. P4.2b (wire the MIDI input
-router to the kernel MIDI task and the app bridge) is claimed by Buffy. P3.3c,
-P3.4 (with P3.4a and P3.4b), P3.6 and P4.2a (transport-free MIDI CC/NRPN input
-router) are done. The next work after the claim is the hardware gates in
+Integration branch: `electribeos`; the code head before this record was
+`9ed9f9f`. Fetch `origin/electribeos` for the current head. No task is
+claimed. P4.2b (wire the MIDI input router to the kernel MIDI task and the app
+bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
+P3.4a to P3.4d) and P3.6 are done. The next work is the hardware gates in
 `docs/ROADMAP.md` and the blocked tasks on this board.
 
 ## Rules
@@ -97,7 +97,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `done` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `electribeos` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | — |
 | P4.2a | `done` | `P3` | Transport-independent MIDI input: parse CC and NRPN, then apply them through the parameter registry | Buffy | `feat/p4.2a-midi-input` | `eos_midi.*` (new), `test/test_midi.c` (new), `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | A raw MIDI byte stream changes the target part through the registry on the matching channel; running status, NRPN selection and data entry work; malformed, unknown and channel-mismatched messages do nothing; USB and the target MIDI task are not started; the host suite passes | — | — |
-| P4.2b | `claimed` | `P3` | Wire the MIDI input router to the kernel MIDI task and the app bridge; a CC or NRPN edit marks the pattern dirty and publishes it | Buffy | `feat/p4.2b-midi-wiring` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*` (new), `electribeos.c`, `cpu/src/kernel/knl_tasks.*`, `cpu/src/kernel/main.c`, `test/test_midi.c`, `test/test_app_routes.c`, `test/test_uevent.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel starts the TRS MIDI task; a CC or NRPN message on the selected part's channel changes that part, marks the pattern dirty and publishes the parameter; a channel mismatch or malformed message changes nothing; USB is unchanged; the host suite passes | — | — |
+| P4.2b | `done` | `P3` | Wire the MIDI input router to the kernel MIDI task and the app bridge; a CC or NRPN edit marks the pattern dirty and publishes it | Buffy | `feat/p4.2b-midi-wiring` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*` (new), `electribeos.c`, `cpu/src/kernel/knl_tasks.*`, `cpu/src/kernel/main.c`, `test/test_midi.c`, `test/test_app_routes.c`, `test/test_uevent.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel starts the TRS MIDI task; a CC or NRPN message on the selected part's channel changes that part, marks the pattern dirty and publishes the parameter; a channel mismatch or malformed message changes nothing; USB is unchanged; the host suite passes | — | — |
 
 ## Backlog (Phase 4 and 5)
 
@@ -149,6 +149,37 @@ at that commit. The current count is in `docs/STATUS.md`.
 - Not verified: no transport feeds the router, no app call site marks the
   pattern dirty or publishes, and the kernel MIDI task is not started. USB is
   unchanged. No board or controller ran this code.
+
+## P4.2b evidence
+
+- Claim `ccb0eca`; the implementation is `e59af0f`; this record and the
+  status update follow on `feat/p4.2b-midi-wiring`.
+- `eos_midi_receive_cc` is the parsed-transport entry point. It applies the
+  same channel filter and NRPN selection and data-entry state as the byte
+  parser. `eos_midi_set_channel` changes the filter for the selected part.
+- `eos_app_midi` registers `EVT_CHAN_CONTROL_CHANGE`. The kernel MIDI task
+  parses the TRS bytes and posts the event to the user task. The bridge sets
+  the target to the selected part and its `midi_ch`, feeds the router, then
+  sets `g_dirty` and `g_unsaved`. The change callback publishes the parameter
+  block with `eos_publish_params`, so the edit reaches the DSP without waiting
+  for the next full pattern publish.
+- `knl_tasks_start` creates `svc_midi_task` in the task table. `main.c` no
+  longer lists the MIDI task as a TODO. The task uses the panel UART
+  priority and a 1024 word stack. `test_uevent` expects four service tasks and
+  the `midi` boot log line.
+- `test_midi` adds 7 checks for the parsed entry point and channel change.
+  `test_app_routes` adds 13 checks: a CC and an NRPN edit the selected part,
+  mark the pattern dirty and unsaved, and advance the published parameter
+  block; a channel mismatch changes and publishes nothing.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3253 logic,
+  64 queue and 217 render checks, all pass; sanitize is 3250, 217 and 64. The
+  host count moves from 3233 to 3253. The app source is in the wildcard, so
+  `CMakeLists.txt` needed no edit.
+- Not verified: the host test calls the registered callback directly. It does
+  not run the kernel MIDI task, the TRS UART or a controller. The queue and
+  task table are host stubs, not a scheduler. `svc_midi.c` is not in the
+  kernel syntax list because its existing callback cast and ISR declaration
+  fail that host check. USB is unchanged. Target verification stays 0.
 
 ## P3.3c evidence
 
