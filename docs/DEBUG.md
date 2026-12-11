@@ -31,9 +31,11 @@ MIDI task sends the lines at the next 10 ms wake.
 ## Why not USB
 
 `svc_usb` is a stub: `svc_usb_ready()` returns false and the USB task is
-empty. USB MIDI and mass storage are P4.1/P4.2, after the test-use build. The
-bootloader's USB stack is not carried into the app. TRS is the first debug
-path; USB can become the second once P4.1 lands.
+empty. The TinyUSB stack cross-builds after the AM1802 `portYIELD_FROM_ISR`
+and port-dir fixes, but no USB service runs. USB MIDI and mass storage are
+P4.1/P4.2, after the test-use build. The bootloader's USB stack is not
+carried into the app. TRS is the first debug path; USB can become the second
+once P4.1 lands.
 
 ## SD and USB ordering
 
@@ -46,6 +48,7 @@ path; USB can become the second once P4.1 lands.
 
 ## What is not verified
 
-No board has run the MIDI task or the TRS UART; the task stack and priority
-are unverified. The monitor script is untested against the device. The stock
-`.ldr` is Korg firmware and stays local; see `dsp/firmware/README.md`.
+No board has run the MIDI task or the TRS UART; the 512-word stack and
+priority 2 match upstream but are unverified on target. The monitor script is
+untested against the device. The stock `.ldr` is Korg firmware and stays
+local; see `dsp/firmware/README.md`.

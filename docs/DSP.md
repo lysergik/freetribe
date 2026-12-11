@@ -43,10 +43,10 @@ The DSP drivers are based on monome/aleph. The Aleph controller resets a
 BF533 and sends a `.ldr` over SPI; the same bus then carries parameters. The
 Electribe 2 uses the same model with a BF523.
 
-The upstream `CMakeLists.txt` uses `-mcpu=bf527` and defines
-`__ADSPBF523__`. The silicon is BF523. BF527 and BF523 are both BF52x, but
-they are not identical. This needs a target run; a BF523-only build is the
-safer long-term setting.
+The local build uses `-mcpu=bf523` and defines `__ADSPBF523__`. The installed
+ADI GCC 4.3 accepts `bf523`, and both the primary and `attenuate` images
+compile and link. The upstream `-mcpu=bf527` choice was unnecessary; the
+target run still has to prove the BF523 behavior.
 
 ## The current local path
 
@@ -64,8 +64,11 @@ The build accepts an optional second image:
       -DEOS_DSP_FALLBACK_LDR=/absolute/path/to/fallback.ldr
 
 `cmake/bin2c.cmake` embeds it as `bfin_ldr_fallback`. If the option is unset,
-the generated header is an empty image and the fallback path compiles but
-does nothing.
+CMake prefers `dsp/firmware/attenuate.ldr`, then the stock
+`dsp/firmware/HACKTRIBE_BF523.ldr`. The `attenuate` image is 19,764 bytes and
+speaks this `dsp_protocol`; the stock image is 271,008 bytes and does not.
+With neither, the header is empty and the fallback path compiles but does
+nothing.
 
 `svc_dsp.c` tries the primary image. On a loader, ready or version fault it:
 
@@ -85,11 +88,10 @@ stays silent.
 
 ## Which image to use
 
-1. **A known-good freetribe module.** `attenuate` is the smallest;
-   `system23` is the fuller application. Build it with the same DSP kernel and
-   protocol, run `bfin-elf-ldr`, and pass the `.ldr` to
-   `EOS_DSP_FALLBACK_LDR`. This is the preferred fallback because it speaks
-   the same `dsp_protocol`.
+1. **The built `attenuate` image.** `dsp/firmware/attenuate.ldr` (19,764
+   bytes) is built from the local DSP kernel and the upstream `attenuate`
+   module with `-mcpu=bf523`; it is the default. It speaks this protocol.
+   `system23` is the fuller alternative.
 2. **The stock BF523 loader.** `bf523/HACKTRIBE_BF523.ldr` in
    `vanasoft23/electribe2-re` is the exact stock stream. Extract it from your
    own `HACKTRIBE.bin`; do not redistribute Korg's binary. It proves the SPI
@@ -98,6 +100,11 @@ stays silent.
 3. **A minimal local safe module.** If neither is available, a tiny module
    that sends `SYSTEM_READY` and passes audio is enough to prove the fallback
    path.
+
+The primary `electribeos` DSP image builds at 50,800 bytes. The kernel
+cross-build embeds both and produces `kernel.bin` at 1,100,174 bytes. The
+primary image keeps `.sbss`/`.bss` in runtime SDRAM so the large engine state
+fits; the host cost proxy is unchanged and the target cost is not measured.
 
 ## First boot plan
 
@@ -109,7 +116,8 @@ failed and why.
 
 ## Open questions
 
-- BF527 versus BF523 instruction selection and the `-mcpu` setting.
+- Target runtime behavior of the BF523 build; the build-level `-mcpu`
+  question is resolved.
 - The BF523 SPI boot anomaly (a stuck RXS bit at high baud or large blocks)
   and the HWAIT timing.
 - Whether the Hacktribe sysex loader leaves the stock BF523 loader in memory;

@@ -81,7 +81,7 @@ static const t_knl_task g_tasks[] = {
     {svc_display_task, "display", 512, KNL_PRIO_DISPLAY},
     {svc_panel_task, "panel", 4096, KNL_PRIO_PANEL},
     {svc_dsp_task, "dsp", 1024, KNL_PRIO_DSP},
-    {svc_midi_task, "midi", 1024, KNL_PRIO_MIDI},
+    {svc_midi_task, "midi", 512, KNL_PRIO_MIDI},
 };
 
 #define KNL_TASK_COUNT (sizeof(g_tasks) / sizeof(g_tasks[0]))

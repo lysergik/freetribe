@@ -68,7 +68,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P1.0a | `claimed` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `dsp/bf523-fallback` (local) | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `tools/sysex_monitor.py`, `test/test_uevent.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | The firmware queues boot, fallback, ready and failed lines and the MIDI task sends them as sysex; the host task-count test passes | No board or MIDI monitor run | Capture the boot lines with `tools/sysex_monitor.py` on target. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c` | A serial log shows the scheduler and task creation; failures are named | `No Electribe 2 board and no serial log; the log and the failure paths are host-tested only.` | Flash the kernel on a board, capture the serial log, and record the task lines and any failure name. |
 | P1.2 | `blocked` | `P0` | DSP ready handshake, protocol version, bounded retry and a visible fault | Buffy | `electribeos` | `svc_dsp`, `svc_dsp.h`, `dev_dsp_boot`, `svc_cpu.c`, `dsp_protocol_version.h`, `test_proto`, `test/Makefile` | A loader failure, a missing ready message and a protocol version mismatch each produce a visible fault | `No board to observe SYSTEM_READY or the fatal screen, and no Blackfin toolchain on this machine to build the DSP image.` | Boot with the DSP held in reset and confirm DSP boot failed: no ready on the screen; then boot an image with another protocol version and confirm the mismatch message. |
-| P1.2a | `claimed` | `P0` | Blackfin BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `dsp/bf523-fallback` (local) | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel tries a second `.ldr` after a loader, ready or version fault, logs both reasons, and the host policy tests pass | The stock BF523 image is present; a protocol-compatible fallback and a board are missing | Build an `attenuate` or `system23` `.ldr` for a controlled fallback; the stock BF523 image is the default boot-path fallback. Capture the sysex log. |
+| P1.2a | `claimed` | `P0` | Blackfin BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `dsp/bf523-fallback` (local) | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel tries a second `.ldr` after a loader, ready or version fault, logs both reasons, and the host policy tests pass; the primary and `attenuate` images cross-build | A board run is missing | Boot the primary and the `attenuate` fallback on target; capture the sysex log. |
 | D0.2 | `done` | `P2` | Reconcile the manual, control map and TODO with the new authorities | Buffy | `electribeos` | `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `ELECTRIBEOS.md`, `TODO.md`, `README.md`, `docs/UI.md` | No contradiction on scene count, voice budget, workspace names or status words | — | — |
 | D0.3 | `done` | `P2` | Documentation truth pass, priority key, test-use milestone and progress chart | openhands | `electribeos` | `docs/TASKS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/README.md`, `docs/STATUS.md`, `docs/WORKFLOW.md`, `README.md`, `AGENTS.md`, `SKILLS.md`, `TODO.md` | Every authoritative document names the same branch, count, screen count and test-use order; the priority key and progress chart exist | — | — |
 | P1.3 | `blocked` | `P0` | Measure the real DSP clock and block cost | openhands | `electribeos` | DSP profiling path, `ELECTRIBEOS.md` | A target measurement replaces or labels the 400 MHz/1 IPC assumptions | — | Run the profile line on a board; the request path is in. |
@@ -803,10 +803,16 @@ Next action:
 - Research: the stock DSP is a BF523 booted over SPI1 with a 271,008-byte
   loader; monome/aleph uses the same `.ldr`-over-SPI model; upstream
   freetribe selects the DSP app with `MODULE`. See `docs/DSP.md`.
-- Not verified: the stock BF523 image is embedded but does not speak this
-  CPU protocol; no freetribe module `.ldr` has been built on this machine
-  (`cmake` and the Blackfin toolchain are missing), and no board has run
-  either image. The BF527/BF523 `-mcpu` question is still open.
+- `dsp/firmware/attenuate.ldr` (19,764 bytes) is built from the local DSP
+  kernel and the upstream `attenuate` module with `-mcpu=bf523`; the primary
+  `electribeos` DSP `boot.ldr` is 50,800 bytes. The full kernel cross-build
+  embeds both and produces `kernel.bin` at 1,100,174 bytes.
+- The primary DSP build needed three fixes: exclude the CPU-only
+  `eos_song.c`, compile `common/string`, and put `.sbss`/`.bss` in runtime
+  SDRAM. The `.bss` move is not cost-measured.
+- Not verified: no board has run either image; the target cycle count and the
+  SDRAM `.bss` cost are open. The BF527/BF523 question is resolved at build
+  level (`-mcpu=bf523` compiles and links).
 
 ## P1.0a evidence
 
@@ -819,5 +825,7 @@ Next action:
 - `test_uevent` now expects four service tasks and the MIDI task last; the
   host suite is 2320/64/217, sanitize 2317/217/64, syntax and kernel syntax
   pass.
+- The MIDI task is 512 words at priority 2, matching upstream.
 - Not verified: no board or MIDI monitor has run the task; the TRS UART and
-  the task stack/priority are unverified. USB is a stub (P4.1).
+  the 512-word stack are unverified on target. The USB stack cross-builds,
+  but `svc_usb` is a stub (P4.1).

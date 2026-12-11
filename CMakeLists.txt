@@ -39,12 +39,19 @@ set(MODULE "electribeos" CACHE STRING "DSP module directory under dsp/src/module
 set(EOS_DSP_FALLBACK_LDR "" CACHE PATH
   "Optional second DSP .ldr image tried after the primary image faults")
 
-# The stock BF523 loader is the default fallback when the local file exists.
-# It is Korg firmware: keep it local and do not redistribute it.
+# Prefer the protocol-compatible attenuate image. Fall back to the stock
+# BF523 loader only when it is present; the stock image is Korg firmware and
+# stays local.
 if(NOT EOS_DSP_FALLBACK_LDR)
+  set(_eos_attenuate_fallback
+      "${CMAKE_CURRENT_SOURCE_DIR}/dsp/firmware/attenuate.ldr")
   set(_eos_stock_fallback
       "${CMAKE_CURRENT_SOURCE_DIR}/dsp/firmware/HACKTRIBE_BF523.ldr")
-  if(EXISTS "${_eos_stock_fallback}")
+  if(EXISTS "${_eos_attenuate_fallback}")
+    set(EOS_DSP_FALLBACK_LDR "${_eos_attenuate_fallback}" CACHE PATH
+      "Optional second DSP .ldr image tried after the primary image faults"
+      FORCE)
+  elseif(EXISTS "${_eos_stock_fallback}")
     set(EOS_DSP_FALLBACK_LDR "${_eos_stock_fallback}" CACHE PATH
       "Optional second DSP .ldr image tried after the primary image faults"
       FORCE)
@@ -113,6 +120,11 @@ if(MODULE)
   set(dsp_module_common_dir "${COMMON_ROOT}/apps/${MODULE}")
   if(IS_DIRECTORY "${dsp_module_common_dir}")
     collect_sources(dsp_module_common_sources TRUE "${dsp_module_common_dir}")
+    if(MODULE STREQUAL "electribeos")
+      # eos_song.c is CPU-only: it includes eos_patch.h, which is not on the
+      # DSP include path. The other common app files are the shared engine.
+      list(FILTER dsp_module_common_sources EXCLUDE REGEX "/eos_song\\.c$")
+    endif()
     collect_dirs(dsp_module_common_dirs TRUE "${dsp_module_common_dir}")
   endif()
 endif()
@@ -215,6 +227,8 @@ list(REMOVE_DUPLICATES ddr_bringup_sources)
 
 # DSP sources
 collect_sources(dsp_common_sources FALSE "${COMMON_ROOT}")
+collect_sources(dsp_string_sources TRUE "${COMMON_ROOT}/string")
+list(APPEND dsp_common_sources ${dsp_string_sources})
 collect_sources(dsp_src_sources TRUE "${DSP_SRC_ROOT}")
 collect_sources(dsp_aleph_src_sources TRUE "${DSP_ALEPH_ROOT}/src")
 collect_sources(dsp_libfixmath_sources FALSE "${DSP_ALEPH_ROOT}/lib/libfixmath/libfixmath")
@@ -345,7 +359,7 @@ collect_dirs(cpu_lib_dir FALSE "${CPU_LIB_ROOT}")
 collect_dirs(cpu_leaf_dirs TRUE "${CPU_LIB_ROOT}/LEAF/leaf")
 collect_dirs(cpu_fatfs_dir FALSE "${CPU_LIB_ROOT}/FatFS")
 collect_dirs(cpu_freertos_include_dirs TRUE "${CPU_LIB_ROOT}/FreeRTOS-Kernel/include")
-collect_dirs(cpu_freertos_port_dirs TRUE "${CPU_LIB_ROOT}/FreeRTOS-Kernel/portable/GCC/AM1802")
+collect_dirs(cpu_freertos_port_dirs TRUE "${CPU_SRC_ROOT}/kernel/system/rtos")
 collect_dirs(cpu_csl_inc_dirs TRUE "${CPU_LIB_ROOT}/am1802-csl")
 collect_dirs(cpu_am18x_dirs TRUE "${CPU_LIB_ROOT}/am18x-lib")
 collect_dirs(cpu_am18x_inc_dirs TRUE "${CPU_LIB_ROOT}/am18x-lib/inc")
@@ -472,7 +486,7 @@ set(ddr_bringup_c_flags
 )
 
 set(dsp_c_flags
-  -mcpu=bf527
+  -mcpu=bf523
   -std=gnu99
   -Os
   -mfast-fp
@@ -554,7 +568,7 @@ set(dsp_ldr_flags
 # ---------------------------------------------------------------------------
 
 set(dsp_asm_flags
-  -mcpu=bf527
+  -mcpu=bf523
   -mfast-fp
   -DARCH_BFIN=1
   -D__ADSPBF523__

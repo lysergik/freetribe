@@ -193,12 +193,16 @@ even though they cannot be built.
 
 The stock DSP is an ADSP-BF523. It boots from the ARM over SPI1 with a
 271,008-byte loader; the reset, HWAIT and chip-select sequence is in
-`docs/DSP.md`. The local DSP is built with `-mcpu=bf527` and
-`__ADSPBF523__`; the BF527/BF523 difference is unresolved until a target run.
+`docs/DSP.md`. The local DSP is built with `-mcpu=bf523` and
+`__ADSPBF523__`; both the primary (50,800-byte `boot.ldr`) and the `attenuate`
+fallback (19,764 bytes) cross-build, and the kernel cross-build produces
+`kernel.bin` at 1,100,174 bytes. The primary `.sbss`/`.bss` is in runtime
+SDRAM; the host cost proxy is unchanged and the target cost is not measured.
 `svc_dsp` can embed a second `.ldr` with `EOS_DSP_FALLBACK_LDR` and tries it
 once after a loader, ready or version fault, logging both reasons.
 `docs/DSP.md` owns the detail. Runtime lines go out as MIDI sysex over TRS;
-`docs/DEBUG.md` owns that channel. USB is a stub until P4.1.
+`docs/DEBUG.md` owns that channel. The USB stack cross-builds, but `svc_usb`
+is a stub until P4.1.
 
 ### The DSP channel
 
@@ -436,7 +440,7 @@ filled once in `module_init`. The idle block is 279,982 instructions against
 285,200 before, and its 32 remaining libm calls are the LFO's `sinf`; a
 wrapper trace shows the only `powf` calls are the one-time fill. The tables
 cost about 16 KB of SDRAM; the 3,106 call fill's start-up time on the
-Blackfin is not measured.
+Blackfin is not measured. The DSP image keeps `.sbss`/`.bss` in runtime SDRAM so the primary image links; the host proxy is unchanged, and the target cost is still unmeasured.
 
 ### Did they make it faster?
 
