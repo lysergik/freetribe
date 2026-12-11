@@ -89,7 +89,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3b2a | `done` | `P2` | Song recovery and erase: repair `SONG_nnn.bak`/`.tmp` and remove a song under the storage lock | openhands | `electribeos` | `eos_storage.*`, `test/test_song.c`, `docs/TASKS.md`, `docs/STATUS.md` | A backup with no live song is restored; a stale backup or temporary is removed; a song erases cleanly | — | — |
 | P3.3b2b | `done` | `P2` | LIBRARY songs list and editor: list, load, edit and save a song from the card | openhands | `electribeos` | `eos_screen.*`, `eos_app_panel.c`, `eos_ui.*`, `test/test_ui.c`, docs | The LIBRARY songs list loads, edits, saves and plays a song from the card | — | — |
 | P3.3c | `ready` | `P2` | Song panel route test: drive the LIBRARY song list load, save and erase through the panel callbacks with the RAM card | — | — | `test/test_app_routes.c`, `test/Makefile` | The panel callbacks load, save and erase a song through the fake card, and the suite passes | — | Add the song routes to the RAM card fixture. |
-| P3.4 | `claimed` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | Buffy | `feat/p3.4-project` | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `test/test_project.c`, `test/test_eos.c`, `test/test_app_routes.c`, `test/Makefile`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | Define the container and its migration test. |
+| P3.4 | `done` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | Buffy | `feat/p3.4-project` | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `test/test_project.c`, `test/test_eos.c`, `test/test_app_routes.c`, `test/Makefile`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | — |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `ready` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | — | — | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, docs | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Merge the registry and the MIDI map. |
 
@@ -118,6 +118,33 @@ build.
 
 The evidence sections below are historical records: each count is the suite
 at that commit. The current count is in `docs/STATUS.md`.
+
+## P3.4 evidence
+
+- Claim `a4f2dc6`; the implementation and this record follow on
+  `feat/p3.4-project`, rebased onto the real `electribeos` head `d5fe305`.
+- `eos_project` holds the name, tempo, key root and scale and the pattern,
+  song and sample slot lists. The file is `EOSPRJ1`, a 16 bit version, a
+  fixed 370 byte payload and a CRC32 of the payload. Read resets on every
+  error, so a bad file never half loads.
+- `eos_storage` writes a project with the same `_save_stream` temporary,
+  backup and rename order as a pattern or a song, keeps `/EOS/PRJ.LAST` as
+  a two byte slot with its complement, and COLLECT fills the lists from the
+  pattern map, the song map and the `SMP_nnn.wav` names.
+- `eos_app_project_restore` loads the last project at panel attach, applies
+  its tempo, root and scale, and loads its first pattern.
+- `test_project` covers the model limits, the fixed file and its header,
+  CRC and length errors, save, overwrite, erase, no space, COLLECT, the last
+  pointer and a copied card image. `test_app_routes` covers the boot load.
+  The host count moves from 2304 to 2466.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 2466 logic,
+  64 queue and 217 render checks; sanitize 2463, 217 and 64; both syntax
+  passes are clean.
+- Not verified: no card and no board. The project file, the last pointer and
+  the boot load have not run on target, so P3.4 is `BUILT-HOST`, not
+  `TARGET-VERIFIED`. The project names the pattern, song and sample files;
+  it does not copy them, so a project survives a power cycle only while
+  those files stay on the card.
 
 ## P1.1 evidence
 

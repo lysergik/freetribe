@@ -267,6 +267,15 @@ pattern. The card path writes `SONG_nnn.tmp`, moves the old song to
 backup, the same order as a pattern save. Recovery restores a backup that
 has no live song and removes a stale backup or a temporary.
 
+A project file (`PRJ_nnn.eosproj`) starts with `EOSPRJ1`, a 16 bit version and
+a fixed 370 byte payload, followed by a CRC32 of the payload. The payload is
+the name, tempo, key root and scale, then the pattern, song and sample slot
+lists. The referenced pattern, song and sample files stay on the card, so a
+project is the manifest of a set, not a copy of it. `PRJ.LAST` is two bytes,
+the slot and its complement; the boot load reads that slot, applies the
+settings and loads the first pattern in the list. `COLLECT` fills the lists
+from the file names the card reports.
+
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of
 32 bit words, one word per stereo sample pair. A chunk the link refuses
