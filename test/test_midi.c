@@ -269,6 +269,38 @@ void run_midi(void) {
               __LINE__);
     }
 
+    /* A parsed transport can enter at CC without rebuilding the bytes. */
+    {
+        const uint16_t parsed_cutoff = eos_param_by_cc(74u);
+        const t_eos_param_info *parsed_info = eos_param_info(parsed_cutoff);
+
+        eos_midi_init(&fresh, &pattern.part[1], 3u);
+        eos_midi_set_change(&fresh, _record_change, NULL);
+        g_change_count = 0u;
+
+        check(eos_midi_receive_cc(&fresh, 3u, 74u, 127u),
+              "a parsed CC applies on the matching channel", __LINE__);
+        check((parsed_info != NULL) &&
+                  (eos_patch_get(&pattern.part[1], parsed_cutoff) ==
+                   parsed_info->max),
+              "the parsed CC reaches the target part", __LINE__);
+        check(!eos_midi_receive_cc(&fresh, 4u, 74u, 0u),
+              "a parsed CC on another channel is ignored", __LINE__);
+
+        eos_midi_set_channel(&fresh, 4u);
+
+        check(eos_midi_receive_cc(&fresh, 4u, 74u, 0u),
+              "a new channel takes the parsed CC", __LINE__);
+        check((parsed_info != NULL) &&
+                  (eos_patch_get(&pattern.part[1], parsed_cutoff) ==
+                   parsed_info->min),
+              "the new channel reaches the same part", __LINE__);
+        check(!eos_midi_receive_cc(NULL, 4u, 74u, 127u),
+              "a missing parsed input is ignored", __LINE__);
+        check(g_change_count == 2u, "only the matching parsed CCs report",
+              __LINE__);
+    }
+
     /* A missing target consumes the stream without a write. */
     {
         const uint8_t bytes[] = {0xb0u, 74u, 127u};

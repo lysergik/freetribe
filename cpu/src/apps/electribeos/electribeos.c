@@ -37,6 +37,7 @@
 #include "freetribe.h"
 
 #include "eos_app.h"
+#include "eos_app_midi.h"
 #include "eos_chain.h"
 #include "eos_lock.h"
 #include "eos_panel_actions.h"
@@ -104,6 +105,7 @@ bool app_init(void) {
     g_unsaved = 0;
 
     eos_app_panel_attach();
+    eos_app_midi_attach();
 
     _publish_all();
     eos_app_panel_paint(clock_get());

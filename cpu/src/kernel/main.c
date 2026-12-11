@@ -102,15 +102,14 @@ static void _startup_task(void *params)
 	
 	// @TODO: start DSP task
 	// @TODO: start USB task
-	// @TODO: start MIDI task
 	
 	// svc_dsp_wait_ready(); ///////// IMPORTANT: user task must be sealed from kernel init!
 	
 	_create_user_task();
 
-	/* Panel, display and DSP each get their own FreeRTOS task. They used to
-	 * be written as tasks and never created, which left the whole firmware
-	 * running on one thread. */
+	/* Panel, display, DSP and MIDI each get their own FreeRTOS task. They
+	 * used to be written as tasks and never created, which left the whole
+	 * firmware running on one thread. */
 	if (!knl_tasks_start()) {
 		/* knl_tasks_start logged which queue, lock or task failed. The
 		 * trap below halts with that message and the register frame. */

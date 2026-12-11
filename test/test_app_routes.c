@@ -41,7 +41,9 @@
 
 #include "dev_dsp_ipc.h"
 #include "eos_app.h"
+#include "eos_app_midi.h"
 #include "eos_live.h"
+#include "eos_param.h"
 #include "eos_shared.h"
 #include "eos_patch.h"
 #include "eos_storage_fatfs.h"
@@ -81,6 +83,7 @@ static void (*g_button_callback)(uint8_t, bool);
 static void (*g_trigger_callback)(uint8_t, uint8_t, bool);
 static void (*g_knob_callback)(uint8_t, uint8_t);
 static void (*g_encoder_callback)(uint8_t, uint8_t);
+static t_midi_event_callback g_midi_callback;
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
@@ -419,6 +422,14 @@ void ft_register_panel_callback(t_panel_event event, void *callback) {
     }
 }
 
+void ft_register_midi_callback(event_type event,
+                               t_midi_event_callback callback) {
+
+    if (event == EVT_CHAN_CONTROL_CHANGE) {
+        g_midi_callback = callback;
+    }
+}
+
 void ft_set_led(t_led_index led_index, bool state) {
 
     (void)led_index;
@@ -489,9 +500,12 @@ void run_app_routes(void) {
     g_playing = false;
 
     eos_app_panel_attach();
+    eos_app_midi_attach();
 
     check(g_button_callback != NULL,
           "the app registers its button callback", __LINE__);
+    check(g_midi_callback != NULL,
+          "the app registers its MIDI CC callback", __LINE__);
 
     if (g_button_callback == NULL) {
         eos_display_init(NULL);
@@ -628,6 +642,59 @@ void run_app_routes(void) {
             g_encoder_callback(encoder, 255);
             check(g_screen.kind < EOS_SCREEN_COUNT,
                   "every encoder route leaves a valid screen", __LINE__);
+        }
+    }
+
+    /* A CC on the selected part's channel edits, marks and publishes it. */
+    if (g_midi_callback != NULL) {
+        uint16_t cutoff = eos_param_by_cc(74u);
+        const t_eos_param_info *info = eos_param_info(cutoff);
+        uint32_t seq;
+
+        _reset_panel_state();
+        memset(&g_shared, 0, sizeof(g_shared));
+        eos_publish_init(&g_publish, &g_shared);
+        g_ui.part = 2u;
+        g_pattern.part[2].midi_ch = 2u;
+        eos_app_midi_attach();
+
+        check((cutoff != EOS_PARAM_NONE) && (info != NULL),
+              "MIDI CC 74 has a registry record", __LINE__);
+
+        if ((cutoff != EOS_PARAM_NONE) && (info != NULL)) {
+
+            g_midi_callback(2, 74, 127);
+
+            check(eos_patch_get(&g_pattern.part[2], cutoff) == info->max,
+                  "a CC edits the selected part", __LINE__);
+            check(g_dirty != 0, "a CC marks the pattern dirty", __LINE__);
+            check(g_unsaved != 0, "a CC marks the pattern unsaved", __LINE__);
+            check(g_shared.params.part[2][cutoff] == info->max,
+                  "a CC publishes the new parameter", __LINE__);
+            check(g_shared.params.seq != 0u,
+                  "the published parameter block advances", __LINE__);
+
+            g_dirty = 0;
+            g_unsaved = 0;
+            seq = g_shared.params.seq;
+            g_midi_callback(3, 74, 0);
+
+            check(eos_patch_get(&g_pattern.part[2], cutoff) == info->max,
+                  "a channel mismatch leaves the part alone", __LINE__);
+            check((g_dirty == 0) && (g_unsaved == 0),
+                  "a channel mismatch marks nothing", __LINE__);
+            check(g_shared.params.seq == seq,
+                  "a channel mismatch publishes nothing", __LINE__);
+
+            g_midi_callback(2, 99, (char)eos_param_nrpn_msb(cutoff));
+            g_midi_callback(2, 98, (char)eos_param_nrpn_lsb(cutoff));
+            g_midi_callback(2, 6, 0);
+
+            check(eos_patch_get(&g_pattern.part[2], cutoff) == info->min,
+                  "an NRPN edits the selected part", __LINE__);
+            check(g_dirty != 0, "an NRPN marks the pattern dirty", __LINE__);
+            check(g_shared.params.part[2][cutoff] == info->min,
+                  "an NRPN publishes the new parameter", __LINE__);
         }
     }
 

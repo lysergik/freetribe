@@ -71,6 +71,7 @@ void eos_midi_init(t_eos_midi_input *input, t_eos_part_patch *target,
                    uint8_t channel);
 void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
                          void *ctx);
+void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel);
 
 /**
  * @brief   Consume one MIDI byte.
@@ -78,6 +79,18 @@ void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
  * @return  true when this byte completed a mapped parameter change.
  */
 bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte);
+
+/**
+ * @brief   Consume one parsed control change.
+ *
+ * A transport whose parser already removed the status and data framing can
+ * call this instead of rebuilding the bytes. The NRPN selection and data
+ * entry state is the same as on the byte stream.
+ *
+ * @return  true when the control change completed a mapped parameter change.
+ */
+bool eos_midi_receive_cc(t_eos_midi_input *input, uint8_t channel, uint8_t cc,
+                         uint8_t value);
 
 /*----- End of file --------------------------------------------------*/
 

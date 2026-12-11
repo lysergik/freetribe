@@ -87,6 +87,15 @@ void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
     input->change_ctx = ctx;
 }
 
+void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel) {
+
+    if (input == NULL) {
+        return;
+    }
+
+    input->channel = (uint8_t)(channel & CHANNEL_MASK);
+}
+
 bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte) {
 
     uint8_t status;
@@ -142,11 +151,22 @@ bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte) {
         return false;
     }
 
-    if ((status & CHANNEL_MASK) != input->channel) {
+    return eos_midi_receive_cc(input, status & CHANNEL_MASK, data1, data2);
+}
+
+bool eos_midi_receive_cc(t_eos_midi_input *input, uint8_t channel, uint8_t cc,
+                         uint8_t value) {
+
+    if (input == NULL) {
         return false;
     }
 
-    return _control_change(input, data1, data2);
+    if ((channel & CHANNEL_MASK) != input->channel) {
+        return false;
+    }
+
+    return _control_change(input, (uint8_t)(cc & 0x7fu),
+                           (uint8_t)(value & 0x7fu));
 }
 
 /*----- Static function implementations ------------------------------*/

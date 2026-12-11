@@ -69,6 +69,7 @@ SOURCES := test_eos.c \
            $(APP_DIR)/eos_scene.c \
            $(APP_DIR)/eos_storage.c \
            $(APP_DIR)/eos_app_panel.c \
+           $(APP_DIR)/eos_app_midi.c \
            $(APP_DIR)/eos_app_sample.c \
            ../cpu/src/kernel/service/svc_panel_led.c \
            ../cpu/src/kernel/device/dev_dsp_boot.c \

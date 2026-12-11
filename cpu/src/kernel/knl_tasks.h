@@ -60,6 +60,7 @@ typedef enum {
     KNL_PRIO_DISPLAY = 2, ///< 60 Hz framebuffer flush, never late for audio.
     KNL_PRIO_USER = 3,    ///< Sequencer, voices, UI: the product loop.
     KNL_PRIO_PANEL = 4,   ///< UART from the panel MCU, 5 byte packets.
+    KNL_PRIO_MIDI = 4,    ///< TRS MIDI input, the other UART byte stream.
     KNL_PRIO_DSP = 5,     ///< Host DMA and the DSP state machine.
     KNL_PRIO_STARTUP = 6, ///< Runs once, creates the rest, deletes itself.
 } t_knl_priority;
