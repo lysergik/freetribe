@@ -24,10 +24,10 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 3422 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the transport-free MIDI input router and its task/app bridge, MIDI program-change pattern loading, MIDI clock input timing, the live SONG and SYSTEM screens, the song model, the song file, the song card path, song recovery, the LIBRARY songs list, the project container, project recovery, and the first-run factory project on an empty card |
+| Host logic (`make -C test`) | 3433 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the transport-free MIDI input router and its task/app bridge, MIDI program-change pattern loading, MIDI clock input timing, the live SONG and SYSTEM screens, the song model, the song file, the song card path, song recovery, the LIBRARY songs list, the project container, project recovery, and the first-run factory project on an empty card |
 | MIDI service (`test_svc_midi`) | 10 checks | The real `svc_midi_process` initialises once, reaches the run state and passes one queued byte to the FSM; stubs replace the FSM and UART |
 | DSP render (`make -C test dsp`) | 217 checks | The real DSP engine renders blocks on the host; the BF523 cross-build links |
-| Sanitizers | all host suites | ASan and UBSan pass: 3419 logic, 217 render, 64 queue, 10 MIDI |
+| Sanitizers | all host suites | ASan and UBSan pass: 3430 logic, 217 render, 64 queue, 10 MIDI |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
 Counts move as tests are added. Do not copy them into five documents. If a

@@ -42,6 +42,7 @@
 #include "dev_dsp_ipc.h"
 #include "eos_app.h"
 #include "eos_app_midi.h"
+#include "eos_gfx.h"
 #include "eos_live.h"
 #include "eos_param.h"
 #include "eos_shared.h"
@@ -88,6 +89,7 @@ static t_midi_event_callback g_program_callback;
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
+static uint8_t g_display[EOS_GFX_HEIGHT][EOS_GFX_WIDTH];
 
 /* A real in-memory card: the lifecycle routes write here, and the test reads
  * the file back through eos_storage_load_pattern(). */
@@ -459,9 +461,9 @@ u32 clock_get(void) {
 
 void svc_display_put_pixel(u16 pos_x, u16 pos_y, bool state) {
 
-    (void)pos_x;
-    (void)pos_y;
-    (void)state;
+    if ((pos_x < EOS_GFX_WIDTH) && (pos_y < EOS_GFX_HEIGHT)) {
+        g_display[pos_y][pos_x] = state ? 1u : 0u;
+    }
 
     g_pixel_calls++;
 }
@@ -1212,6 +1214,8 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_PATTERN_SET, false);
     check(g_ui.browse_songs, "SHIFT + PATTERN_SET opens the song list",
           __LINE__);
+    check(g_screen.song_map_valid, "the song list reads the card",
+          __LINE__);
     g_ui.shift = false;
 
     eos_song_init(&g_chain_song);
@@ -1265,6 +1269,7 @@ void run_app_routes(void) {
     g_button_callback(EOS_BTN_EXIT, false);
     check(g_screen.kind == EOS_SCREEN_PATTERN,
           "EXIT returns to the song list", __LINE__);
+    check(g_ui.browse_songs, "the song list is still open", __LINE__);
     g_ui.browse_slot = 3u;
 
     g_button_callback(EOS_BTN_PART_ERASE, true);
@@ -1280,6 +1285,31 @@ void run_app_routes(void) {
         check(eos_storage_load_song(eos_storage_fatfs(), 0, 3u, &missing) != 0,
               "the erased song does not load", __LINE__);
     }
+
+    /* An empty song slot starts a new song rather than failing. */
+    g_ui.browse_slot = 3u;
+    g_button_callback(EOS_BTN_ENTER, true);
+    g_button_callback(EOS_BTN_ENTER, false);
+    check(g_screen.kind == EOS_SCREEN_SONG,
+          "ENTER opens an empty song slot", __LINE__);
+    check(g_chain_song.length == 0u,
+          "an empty song slot starts a new song", __LINE__);
+    check(strcmp(g_screen.toast_text, "NEW SONG") == 0,
+          "the empty load says NEW SONG", __LINE__);
+
+    /* A save with no card reports the mount reason. */
+    _reset_panel_state();
+    g_ram_present = false;
+    g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+    g_ui.layer = EOS_LAYER_PATTERN;
+    g_screen.kind = EOS_SCREEN_PATTERN;
+    g_ui.browse_songs = true;
+    g_ui.browse_slot = 3u;
+    g_button_callback(EOS_BTN_WRITE, true);
+    g_button_callback(EOS_BTN_WRITE, false);
+    CHECK_DIALOG(g_screen, "NO CARD", "INSERT A CARD");
+    g_ram_present = true;
+    g_mount_status = EOS_STORAGE_MOUNT_OK;
 
     /* A saved project boots into its tempo, key and first pattern. */
     {
@@ -1331,6 +1361,7 @@ void run_app_routes(void) {
         g_mount_status = EOS_STORAGE_MOUNT_OK;
         _ram_clear();
         _reset_panel_state();
+        eos_app_panel_paint(5000000u);
         storage = eos_storage_fatfs();
 
         g_pattern.bpm = 140u;
@@ -1430,6 +1461,17 @@ void run_app_routes(void) {
         check(g_pattern.bpm == 150u, "the load applies the tempo", __LINE__);
         check(strcmp(g_pattern.name, "PROJPAT") == 0,
               "the load applies the first pattern", __LINE__);
+
+        /* The loaded slot shows the project; another slot shows empty. */
+        eos_app_panel_paint(6000000u);
+        check(g_display[14][58] == 1u,
+              "the loaded project slot shows LOADED", __LINE__);
+
+        g_trigger_callback(0u, 100u, true);
+        g_trigger_callback(0u, 100u, false);
+        eos_app_panel_paint(6001000u);
+        check(g_display[14][58] == 0u,
+              "another project slot shows EMPTY", __LINE__);
 
         g_button_callback(EOS_BTN_EXIT, true);
         g_button_callback(EOS_BTN_EXIT, false);

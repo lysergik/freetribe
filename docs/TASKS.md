@@ -1176,8 +1176,8 @@ Next action:
   realtime event. `test_midi_clock` adds 14 checks: 120 and 60 BPM from
   uneven integer intervals, zero interval, long gap, both clamps, stop and
   continue, start keeping the tempo, and null arguments.
-- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3422
-  logic, 64 queue, 10 MIDI and 217 render checks pass; sanitize is 3419
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3433
+  logic, 64 queue, 10 MIDI and 217 render checks pass; sanitize is 3430
   logic, 217 render, 64 queue and 10 MIDI; both syntax passes and the 29
   Markdown checks pass.
 - Host only. No controller has sent clock or transport bytes. The clock
