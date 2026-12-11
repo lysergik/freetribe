@@ -757,7 +757,7 @@ hide it.
 | DSP boot/fault | `dev_dsp.c`, `svc_dsp.c`, `dev_dsp_boot.c`, `dsp/src/kernel/main.c` | ENA result codes, dedicated fault stack, heartbeat/fault word | P0 |
 | Display | `svc_display.c`, `dev_lcd.c`, `eos_app_panel.c` | Flush all dirty pages, DMA if possible, bounds and fill fix | P0 |
 | Debug service | `svc_debug.c`, `svc_sysex.c`, `ft_log.h` | Compile-time gate, unlock, whitelist | P0 |
-| Emulator | `tools/emulator/eos_emu.py`, `CMakeLists.txt`, `CMakePresets.json` | Fix idle restore, add smoke test, isolate guards | P0 |
+| Emulator | `tools/emulator/eos_emu.py`, `CMakeLists.txt`, `CMakePresets.json` | Keep the boot green, add a smoke test, isolate guards | P0 |
 | Encoders | `eos_panel_actions.c`, `eos_app_panel.c`, `svc_panel.c` | Signed delta, role map, tests | P1 |
 | UI data | `eos_screen.c`, `eos_ui.c`, `eos_app_panel.c` | Real pattern/sample/system data, no placeholders, knob rail | P1 |
 | Boot load | `electribeos.c`, `eos_storage.*`, new settings record | Load last pattern/project, visible fallback | P1 |
@@ -775,7 +775,7 @@ hide it.
 ### Milestone 1 — boot and schedule
 
 1. Fix the IRQ context switch and `portYIELD_FROM_ISR` (P0.1).
-2. Make the emulator reach idle and survive 10,000 ticks (P0.6).
+2. Keep the emulator boot green and add a smoke test (P0.6).
 3. Add bootloader image validation and timed auto-boot (P0.2).
 4. Add bounded waits and a watchdog around board and DSP boot (P0.2/P0.3).
 5. Add the dedicated fault stack and DSP fault word (P0.3).
