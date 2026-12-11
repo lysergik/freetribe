@@ -125,6 +125,7 @@ static bool g_init_pending;
  * while the card is not ready at attach. */
 static t_eos_project g_project;
 static bool g_project_loaded;
+static uint8_t g_project_slot;
 static bool g_project_boot_pending;
 static uint16_t g_project_boot_tries;
 
@@ -159,6 +160,7 @@ void eos_app_panel_attach(void) {
 
     eos_project_init(&g_project);
     g_project_loaded = false;
+    g_project_slot = 0xffu;
     g_project_boot_pending = true;
     g_project_boot_tries = 0u;
 
@@ -533,6 +535,7 @@ static bool _project_boot_try(void) {
     }
 
     g_project_loaded = true;
+    g_project_slot = slot;
     g_screen.project = slot;
     _project_apply(&g_project);
 
@@ -560,6 +563,7 @@ static void _project_load(void) {
 
     g_project = project;
     g_project_loaded = true;
+    g_project_slot = g_screen.project;
     g_project_boot_pending = false;
     _project_apply(&g_project);
     eos_screen_toast(&g_screen, "PROJECT LOADED");
@@ -587,6 +591,7 @@ static void _project_save(bool collect) {
         if (result != EOS_STORAGE_OK) {
             eos_project_init(&g_project);
             g_project_loaded = false;
+            g_project_slot = 0xffu;
             eos_panel_storage_message(&g_screen, result, false);
             return;
         }
@@ -604,6 +609,7 @@ static void _project_save(bool collect) {
     }
 
     g_project_loaded = true;
+    g_project_slot = g_screen.project;
     g_project_boot_pending = false;
     eos_screen_toast(&g_screen, collect ? "PROJECT COLLECTED"
                                        : "PROJECT SAVED");
@@ -738,6 +744,7 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.version = EOS_SHARED_VERSION;
     status.project = g_project_loaded ? &g_project : NULL;
     status.project_loaded = g_project_loaded;
+    status.project_slot = g_project_slot;
     status.song = &g_chain_song;
     status.song_map_valid = g_screen.song_map_valid;
     memcpy(status.song_map, g_screen.song_map, sizeof(status.song_map));

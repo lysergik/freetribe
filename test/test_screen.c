@@ -724,12 +724,14 @@ void run_screen(void) {
     /* The project page follows the loaded project, and says when it is empty. */
     {
         uint32_t loaded_hash;
+        uint32_t other_hash;
 
         g_screen.kind = EOS_SCREEN_SYSTEM;
         g_screen.system_page = 5u;
         g_screen.project = 2u;
         g_status.project = &g_project;
         g_status.project_loaded = true;
+        g_status.project_slot = 2u;
         _draw(EOS_SCREEN_SYSTEM);
         loaded_hash = _hash(&g_gfx);
 
@@ -747,6 +749,27 @@ void run_screen(void) {
 
         g_status.project = &g_project;
         g_status.project_loaded = true;
+        g_status.project_slot = 2u;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) == loaded_hash,
+              "the loaded slot shows the project again", __LINE__);
+
+        g_screen.project = 3u;
+        _draw(EOS_SCREEN_SYSTEM);
+        other_hash = _hash(&g_gfx);
+        check(other_hash != loaded_hash,
+              "a different project slot shows empty", __LINE__);
+
+        g_status.project = NULL;
+        g_status.project_loaded = false;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) == other_hash,
+              "the different slot matches the empty state", __LINE__);
+
+        g_status.project = &g_project;
+        g_status.project_loaded = true;
+        g_status.project_slot = 2u;
+        g_screen.project = 2u;
     }
 
     /* The utility page shows live swing, card and version values. */
@@ -856,6 +879,7 @@ static void _setup(void) {
     g_status.version = 3;
     g_status.project = NULL;
     g_status.project_loaded = false;
+    g_status.project_slot = 0u;
     g_status.bank_map[0] = 0x25u; /* slots 0, 2 and 5 */
     g_status.bank_map_valid = true;
     g_status.song = &g_song;

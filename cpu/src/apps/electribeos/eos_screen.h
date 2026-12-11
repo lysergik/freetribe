@@ -83,6 +83,7 @@ typedef struct {
     uint16_t version; ///< Shared block version.
     const t_eos_project *project; ///< Loaded project, or NULL.
     bool project_loaded; ///< `project` is the live project.
+    uint8_t project_slot; ///< Slot the loaded project came from.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Storage occupancy.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
     uint8_t song_map[EOS_SONG_MAP_BYTES]; ///< Song slot occupancy.

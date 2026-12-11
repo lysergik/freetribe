@@ -1654,16 +1654,18 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     if (page == 5u) {
 
         char name[EOS_PATTERN_NAME_LEN];
+        bool loaded = status->project_loaded && (status->project != NULL) &&
+                      (status->project_slot == screen->project);
 
         pos = 0;
         _append(line, &pos, "PROJECT ");
         _append_num(line, &pos, (uint16_t)(screen->project + 1u), 2);
         _append(line, &pos, "/");
         _append_num(line, &pos, (uint16_t)EOS_PROJECT_SLOTS, 2);
-        _append(line, &pos, status->project_loaded ? " LOADED" : " EMPTY");
+        _append(line, &pos, loaded ? " LOADED" : " EMPTY");
         eos_gfx_text(gfx, 1, 14, line, 1);
 
-        if (status->project_loaded && (status->project != NULL)) {
+        if (loaded) {
             _copy_text(name, sizeof(name), status->project->name);
 
             pos = 0;

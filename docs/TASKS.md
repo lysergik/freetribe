@@ -10,11 +10,11 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-11)
 
 Integration branch: `electribeos`. Fetch `origin/electribeos` for the current
-head. One active claim: P3.7a (project page slot match) on
-`fix/project-slot-match`. P3.7 (live SONG and SYSTEM screens) is done. P3.3c,
-P3.4 (with P3.4a to P3.4d), P3.6, P4.2a (transport-free MIDI CC/NRPN input
-router) and P4.2b (MIDI task and app bridge) are done. The next work is the
-hardware gates in `docs/ROADMAP.md` and the blocked tasks on this board.
+head. P3.7a (project page slot match) is done. P3.7 (live SONG and SYSTEM
+screens) is done. P3.3c, P3.4 (with P3.4a to P3.4d), P3.6, P4.2a
+(transport-free MIDI CC/NRPN input router) and P4.2b (MIDI task and app
+bridge) are done. The next work is the hardware gates in `docs/ROADMAP.md`
+and the blocked tasks on this board.
 
 ## Rules
 
@@ -97,7 +97,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `done` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `electribeos` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | — |
 | P3.7 | `done` | `P2` | Live SONG and SYSTEM screens: draw the song list and editor and the project page from live state; remove the unknown-value fallback | Buffy | `feat/song-project-live` | `eos_screen.*`, `eos_app_panel.c`, `test/test_screen.c`, `docs/UI.md`, `docs/TASKS.md`, `docs/STATUS.md`, `usermanual.md` | The song list and editor draw the live song map and entries; the project page draws the loaded project name, tempo, key, scale and counts, or `EMPTY`; the SYSTEM page shows live swing, card state and version; screen tests cover each; the suite passes | — | — |
-| P3.7a | `claimed` | `P2` | Project page slot match: show the loaded project only on its own slot; a different selected slot is empty | Buffy | `fix/project-slot-match` | `eos_screen.*`, `eos_app_panel.c`, `test/test_screen.c`, `docs/UI.md`, `docs/TASKS.md`, `docs/STATUS.md` | The page shows the loaded project only when the selected slot matches the loaded slot; a different slot shows `EMPTY`; a screen test covers it; the suite passes | — | — |
+| P3.7a | `done` | `P2` | Project page slot match: show the loaded project only on its own slot; a different selected slot is empty | Buffy | `fix/project-slot-match` | `eos_screen.*`, `eos_app_panel.c`, `test/test_screen.c`, `docs/UI.md`, `docs/TASKS.md`, `docs/STATUS.md` | The page shows the loaded project only when the selected slot matches the loaded slot; a different slot shows `EMPTY`; a screen test covers it; the suite passes | — | — |
 | P4.2a | `done` | `P3` | Transport-independent MIDI input: parse CC and NRPN, then apply them through the parameter registry | Buffy | `feat/p4.2a-midi-input` | `eos_midi.*` (new), `test/test_midi.c` (new), `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | A raw MIDI byte stream changes the target part through the registry on the matching channel; running status, NRPN selection and data entry work; malformed, unknown and channel-mismatched messages do nothing; USB and the target MIDI task are not started; the host suite passes | — | — |
 | P4.2b | `done` | `P3` | Wire the MIDI input router to the kernel MIDI task and the app bridge; a CC or NRPN edit marks the pattern dirty and publishes it | Buffy | `feat/p4.2b-midi-wiring` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*` (new), `electribeos.c`, `cpu/src/kernel/knl_tasks.*`, `cpu/src/kernel/main.c`, `test/test_midi.c`, `test/test_app_routes.c`, `test/test_uevent.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel starts the TRS MIDI task; a CC or NRPN message on the selected part's channel changes that part, marks the pattern dirty and publishes the parameter; a channel mismatch or malformed message changes nothing; USB is unchanged; the host suite passes | — | — |
 
@@ -126,6 +126,20 @@ build.
 
 The evidence sections below are historical records: each count is the suite
 at that commit. The current count is in `docs/STATUS.md`.
+
+## P3.7a evidence
+
+- Claim `3e2ee5b`; the fix and this record follow on `fix/project-slot-match`.
+- The app keeps the loaded project's slot. The project page draws the loaded
+  name, tempo, key, scale and counts only when the selected slot matches that
+  slot. Any other selected slot draws `EMPTY` and the load and save keys.
+- `test_screen` adds 3 checks: the loaded slot shows the project, a different
+  slot shows empty, and the different slot matches the empty state. The
+  reference hashes do not change.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3265 logic,
+  64 queue and 217 render checks, all pass; sanitize is 3262, 217 and 64.
+  The host count moves from 3262 to 3265.
+- Host only; no LCD. The page is `BUILT-HOST`, not `TARGET-VERIFIED`.
 
 ## P3.7 evidence
 

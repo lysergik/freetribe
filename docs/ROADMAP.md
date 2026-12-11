@@ -18,8 +18,8 @@ not satisfy the gate or change a target claim.
 
 ## Current position (2026-12-11)
 
-Host-side, P2.1 to P2.8, P3.1, P3.2, P3.3, P3.4, P3.5, P3.6, P3.7, P4.2a
-and P4.2b are done and merged into `electribeos`: the UI frame, PERFORM,
+Host-side, P2.1 to P2.8, P3.1, P3.2, P3.3, P3.4, P3.5, P3.6, P3.7, P3.7a,
+P4.2a and P4.2b are done and merged into `electribeos`: the UI frame, PERFORM,
 SEQUENCE, SOUND, LIBRARY, the scene overlay, the feedback audit, the sample
 manager, the pattern lifecycle, the project container, the performance
 controls, the parameter registry, the live SONG and SYSTEM screens, the
@@ -32,8 +32,8 @@ has its profile request in but needs a target. P3.2 (pattern lifecycle), P3.3a
 (song model and file), P3.3b1 (song card path), P3.3b2a (song recovery and
 erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
 P3.4 (project container), P3.5 (performance controls), P3.6 (parameter
-registry and MIDI map) and P3.7 (live SONG and SYSTEM screens) are done on
-the host. No host task is ready; the next work is the hardware gates in
+registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
+(project page slot match) are done on the host. No host task is ready; the next work is the hardware gates in
 Phase 1.
 
 ## Phase 0 — Truth and control
