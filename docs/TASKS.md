@@ -10,9 +10,9 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-10)
 
 Integration branch: `electribeos`; the code head before this documentation
-pass was `ca6c9bf`. Fetch `origin/electribeos` for the current head. No
-active claims. P3.4 (project container), P3.6 (registry and MIDI map) and
-P3.3c (song panel route test) are done.
+pass was `ca6c9bf`. Fetch `origin/electribeos` for the current head. One active claim: P4.2a, the transport-independent MIDI CC/NRPN input router.
+P3.4 (project container), P3.6 (registry and MIDI map) and P3.3c (song panel
+route test) are done.
 
 ## Rules
 
@@ -92,6 +92,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.4a | `done` | `P3` | Project boot retry and SYSTEM PROJECT route: retry a card that mounts after attach; save, load and collect from the page | Buffy | `feat/p3.4a-project-route` | `eos_app_panel.c`, `eos_app.h`, `eos_screen.c`, `eos_screen.h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/UI.md`, `ELECTRIBEOS-CONTROLS.md`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A late card mount still boots the last project, and the page saves, loads and collects a project through the RAM card | `995767c` | Late-mount retry and the RAM-card route tests pass on the host. |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
 | P3.6 | `done` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `electribeos` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | — |
+| P4.2a | `claimed` | `P3` | Transport-independent MIDI input: parse CC and NRPN, then apply them through the parameter registry | Buffy | `feat/p4.2a-midi-input` | `eos_midi.*` (new), `test/test_midi.c` (new), `test/test_eos.c`, `test/Makefile`, `CMakeLists.txt`, `docs/TASKS.md`, `docs/STATUS.md` | A raw MIDI byte stream changes the target part through the registry on the matching channel; running status, NRPN selection and data entry work; malformed, unknown and channel-mismatched messages do nothing; USB and the target MIDI task are not started; the host suite passes | — | Add the parser and registry tests. |
 
 ## Backlog (Phase 4 and 5)
 
