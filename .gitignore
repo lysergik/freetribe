@@ -13,3 +13,4 @@ test/icount
 build/
 test/test_svc_midi
 test/test_svc_midi_san
+dsp/firmware/HACKTRIBE_BF523.ldr

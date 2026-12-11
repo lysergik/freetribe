@@ -23,7 +23,8 @@ SHA-256:
 
     83259e30eec2c6586c3756fa3a75d1f831f02e2436d950c4fdb648322a9ca774
 
-This is Korg firmware. Keep it local; do not redistribute it without checking
-the license. The build uses it when `attenuate.ldr` is absent or selected
-explicitly. It proves the SPI1 boot path, but the stock CPU protocol is not
-implemented here, so it does not yet give this CPU control of the DSP.
+This is Korg firmware and is **not tracked or redistributed** here. Keep a
+local copy at `dsp/firmware/HACKTRIBE_BF523.ldr` if you have one; the path is
+gitignored. The build uses it only when it exists and is selected explicitly.
+It proves the SPI1 boot path, but the stock CPU protocol is not implemented
+here, so it does not yet give this CPU control of the DSP.
