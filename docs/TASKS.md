@@ -14,7 +14,8 @@ Integration branch: `electribeos`; the code head before this record was
 the `attenuate` fallback and the local-only stock image, the sysex debug channel and the
 DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
 (project recovery), S7 (MIDI program-change load) and S8 (factory project on
-an empty card) and S9 (MIDI clock input timing) are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+an empty card), S9 (MIDI clock input timing) and S10 (MIDI clock output timing)
+are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
@@ -77,6 +78,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S7 | `done` | `P3` | MIDI program-change pattern load (host slice of P4.2) | openhands | `feat/midi-program-change` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*`, `test/test_midi.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | A bank-select CC followed by a program change loads the mapped pattern slot; the router reports channel, program and bank; a channel mismatch or an invalid slot loads nothing; the app route test loads a saved pattern through the registered callback; the host suite passes | Target MIDI input remains in P4.2 | Run the host router and app-route tests; leave the target gate blocked. |
 | S8 | `done` | `P3` | Factory project on an empty card (host slice of P5.4) | openhands | `feat/factory-project` | `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | A mounted card with no `PRJ.LAST` and no `PAT_000` gets a default pattern in slot 0 and a project in slot 0; the last pointer is set; a second attach loads it; an existing pattern or project is not overwritten; a failed factory save leaves the defaults; the host suite passes | Target blank-card boot, samples, song content and factory reset remain in P5.4 | Run the host first-run and second-boot tests; leave P5.4 blocked on hardware. |
 | S9 | `done` | `P3` | MIDI clock input timing (host slice of P4.2) | openhands | `feat/midi-clock-input` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_midi_clock.*`, `test/test_midi.c`, `test/test_midi_clock.c`, `test/Makefile`, `test/test_eos.c`, `docs/TASKS.md`, `docs/STATUS.md` | The router reports clock, start, continue and stop bytes through a callback without disturbing running data; a follower turns 24 half-millisecond ticks into a clamped BPM and tracks running state; jitter, zero intervals and long gaps are handled; the host suite passes | Clock source selection, live transport and clock send remain in P4.2 | Run the router and follower tests; leave the target gate blocked. |
+| S10 | `done` | `P3` | MIDI clock output timing (host slice of P4.2) | openhands | `feat/midi-clock-output` | `cpu/src/apps/electribeos/eos_midi_clock.*`, `test/test_midi_clock.c`, `test/test_eos.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md` | A tempo and half-millisecond timestamp produce the number of 0xF8 bytes due; 20 to 300 BPM is exact over one second, a tempo change keeps phase, stop sends nothing, and a gap over 500 ms drops the backlog instead of bursting; the host suite passes | App clock source, live transport and MIDI send remain in P4.2 | Run the output timing tests; leave the target gate blocked. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -1183,3 +1185,23 @@ Next action:
 - Host only. No controller has sent clock or transport bytes. The clock
   source selector, the live playhead/transport bridge and clock send remain
   in P4.2; this slice does not move that target gate.
+
+## S10 evidence
+
+- `eos_midi_clock.c` now has an output generator beside the input follower.
+  It takes a tempo and a monotonic half-millisecond timestamp and returns the
+  number of `0xF8` bytes due. The accumulator holds the fraction of one tick,
+  so the rate is exact over time and uses no floating point.
+- The rate is `BPM * 24` ticks per minute. A one-second run gives 48 bytes at
+  120 BPM, 24 at 60, 120 at 300 and 8 at 20. A tempo change keeps the phase
+  and the accumulated fraction. Stop sends nothing. A gap over 500 ms drops
+  the backlog rather than emitting a burst.
+- `test_midi_clock` adds 14 checks for the output rates, the tempo change,
+  stop, the gap and null arguments.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3447
+  logic, 64 queue, 10 MIDI and 217 render checks pass; sanitize is 3444
+  logic, 217 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Host only. No MIDI port or board has sent a clock byte. Clock source
+  selection, the live transport bridge and MIDI send remain in P4.2; this
+  slice does not move that target gate.

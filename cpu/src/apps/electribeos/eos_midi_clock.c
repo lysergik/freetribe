@@ -137,4 +137,100 @@ bool eos_midi_clock_running(const t_eos_midi_clock *clock) {
     return (clock != NULL) && clock->running;
 }
 
+/*----- Output generator ---------------------------------------------*/
+
+void eos_midi_clock_out_init(t_eos_midi_clock_out *clock, uint16_t bpm) {
+
+    if (clock == NULL) {
+        return;
+    }
+
+    memset(clock, 0, sizeof(*clock));
+    eos_midi_clock_out_set_bpm(clock, bpm);
+}
+
+void eos_midi_clock_out_set_bpm(t_eos_midi_clock_out *clock, uint16_t bpm) {
+
+    if (clock == NULL) {
+        return;
+    }
+
+    if (bpm < EOS_MIDI_CLOCK_BPM_MIN) {
+        bpm = EOS_MIDI_CLOCK_BPM_MIN;
+    } else if (bpm > EOS_MIDI_CLOCK_BPM_MAX) {
+        bpm = EOS_MIDI_CLOCK_BPM_MAX;
+    }
+
+    clock->bpm = bpm;
+}
+
+void eos_midi_clock_out_start(t_eos_midi_clock_out *clock,
+                              uint32_t now_half_ms) {
+
+    if (clock == NULL) {
+        return;
+    }
+
+    clock->running = true;
+    clock->have_last = true;
+    clock->last_half_ms = now_half_ms;
+    clock->accum = 0u;
+}
+
+void eos_midi_clock_out_stop(t_eos_midi_clock_out *clock) {
+
+    if (clock == NULL) {
+        return;
+    }
+
+    clock->running = false;
+    clock->have_last = false;
+    clock->accum = 0u;
+}
+
+uint8_t eos_midi_clock_out_tick(t_eos_midi_clock_out *clock,
+                                uint32_t now_half_ms) {
+
+    uint32_t delta;
+    uint32_t total;
+    uint32_t ticks;
+    uint64_t add;
+
+    if ((clock == NULL) || !clock->running || !clock->have_last) {
+        return 0u;
+    }
+
+    delta = now_half_ms - clock->last_half_ms;
+    clock->last_half_ms = now_half_ms;
+
+    if (delta == 0u) {
+        return 0u;
+    }
+
+    /* A stopped or interrupted call must not emit a burst of late bytes. */
+    if (delta > EOS_MIDI_CLOCK_GAP_HALF_MS) {
+        clock->accum = 0u;
+        return 0u;
+    }
+
+    /* One tick is 120000 / (BPM * 24) half-milliseconds. */
+    add = (uint64_t)delta * clock->bpm * EOS_MIDI_CLOCK_TICKS_PER_BEAT;
+    total = clock->accum + (uint32_t)(add % HALF_MS_PER_BEAT_NUMERATOR);
+    ticks = (uint32_t)(add / HALF_MS_PER_BEAT_NUMERATOR) +
+            (total / HALF_MS_PER_BEAT_NUMERATOR);
+    clock->accum = total % HALF_MS_PER_BEAT_NUMERATOR;
+
+    return (ticks > 255u) ? 255u : (uint8_t)ticks;
+}
+
+uint16_t eos_midi_clock_out_bpm(const t_eos_midi_clock_out *clock) {
+
+    return (clock == NULL) ? 0u : clock->bpm;
+}
+
+bool eos_midi_clock_out_running(const t_eos_midi_clock_out *clock) {
+
+    return (clock != NULL) && clock->running;
+}
+
 /*----- End of file --------------------------------------------------*/

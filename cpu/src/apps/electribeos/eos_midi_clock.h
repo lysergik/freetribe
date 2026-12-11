@@ -33,6 +33,11 @@
  * of intervals before it publishes a tempo, so a single late byte does not
  * move the BPM. A gap longer than EOS_MIDI_CLOCK_GAP_HALF_MS starts a new
  * measurement; the last published tempo stays until the next beat.
+ *
+ * The output side turns a tempo and a monotonic timestamp into the number of
+ * clock bytes due. It uses the same half-millisecond clock and an integer
+ * accumulator, so it neither drifts nor needs floating point. It does not
+ * own a transport or a MIDI port; the caller sends the bytes.
  */
 
 #ifndef EOS_MIDI_CLOCK_H
@@ -80,6 +85,33 @@ void eos_midi_clock_stop(t_eos_midi_clock *clock);
 /** The last complete beat, or zero until 24 intervals have arrived. */
 uint16_t eos_midi_clock_bpm(const t_eos_midi_clock *clock);
 bool eos_midi_clock_running(const t_eos_midi_clock *clock);
+
+/*----- Output generator ---------------------------------------------*/
+
+typedef struct {
+    uint32_t last_half_ms;
+    uint32_t accum; ///< Fraction of one clock tick, below 120000.
+    uint16_t bpm;
+    bool have_last;
+    bool running;
+} t_eos_midi_clock_out;
+
+void eos_midi_clock_out_init(t_eos_midi_clock_out *clock, uint16_t bpm);
+
+/** Change tempo without resetting the phase or the accumulated fraction. */
+void eos_midi_clock_out_set_bpm(t_eos_midi_clock_out *clock, uint16_t bpm);
+
+/** Start resets the phase; the first clock byte is one tick later. */
+void eos_midi_clock_out_start(t_eos_midi_clock_out *clock,
+                              uint32_t now_half_ms);
+void eos_midi_clock_out_stop(t_eos_midi_clock_out *clock);
+
+/** Return how many 0xF8 bytes are due since the previous call. */
+uint8_t eos_midi_clock_out_tick(t_eos_midi_clock_out *clock,
+                                uint32_t now_half_ms);
+
+uint16_t eos_midi_clock_out_bpm(const t_eos_midi_clock_out *clock);
+bool eos_midi_clock_out_running(const t_eos_midi_clock_out *clock);
 
 /*----- End of file --------------------------------------------------*/
 

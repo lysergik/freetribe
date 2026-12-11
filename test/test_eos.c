@@ -32,7 +32,7 @@
  * knob, storage and sample messages, test_param.c the parameter registry and
  * its generated page, lock and MIDI maps, test_midi.c the transport-free CC,
  * NRPN, program-change and realtime input, test_midi_clock.c the MIDI clock
- * follower, test_app_routes.c the panel save,
+ * follower and output generator, test_app_routes.c the panel save,
  * load and sample routes with no storage,
  * and test_proto.c the shared block ABI, publisher, patch file, live ring and
  * DSP request guard. A failure names its file and line.
