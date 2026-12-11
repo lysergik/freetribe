@@ -90,6 +90,7 @@ typedef struct {
     uint32_t hold_counter;
     float phase;
     float env;
+    float tone;
 } t_eos_insert_fx;
 
 /*----- Extern function prototypes -----------------------------------*/

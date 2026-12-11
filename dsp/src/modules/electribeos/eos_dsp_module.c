@@ -90,6 +90,11 @@ void module_init(void) {
         g_part[part].param[EOS_P_AMP_SUSTAIN] = 900;
         g_part[part].param[EOS_P_AMP_RELEASE] = 200;
         g_part[part].param[EOS_P_FILTER_EG_AMOUNT] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_IFX_TYPE] = EOS_FX_NONE;
+        g_part[part].param[EOS_P_IFX_MIX] = EOS_PARAM_MAX;
+        g_part[part].param[EOS_P_IFX_A] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_IFX_B] = EOS_PARAM_MAX / 2;
+        g_part[part].param[EOS_P_IFX_C] = EOS_PARAM_MAX / 2;
         g_part[part].param[EOS_P_MFX_SEND] = EOS_PARAM_MAX;
 
         eos_dsp_cache_part(part);

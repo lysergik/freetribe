@@ -126,17 +126,103 @@ static void test_fx(void) {
     check(fabsf(l) <= 1.0f, "overdrive bounded", __LINE__);
     check(l > 0.0f, "overdrive keeps polarity", __LINE__);
 
-    eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 0.0f, 0.0f);
+    eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 0.0f, 0.5f);
     l = eos_fx_insert_process(&insert, 0.137f);
     check(fabsf(l - 0.137f) > 1.0e-4f, "bitcrush quantises", __LINE__);
 
-    eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 1.0f, 0.0f, 0.0f);
+    eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 1.0f, 0.5f, 0.5f);
     l = eos_fx_insert_process(&insert, 3.7f);
     check((l <= 1.0f) && (l >= -1.0f), "fold bounded", __LINE__);
 
-    eos_fx_insert_set(&insert, EOS_FX_RING_MOD, 1.0f, 0.6f, 0.0f, 0.0f);
+    eos_fx_insert_set(&insert, EOS_FX_RING_MOD, 1.0f, 0.6f, 0.0f, 0.5f);
+    l = eos_fx_insert_process(&insert, 0.5f);
+    check(fabsf(l - 0.5f) < 1.0e-6f, "ring depth zero is dry", __LINE__);
+    eos_fx_insert_set(&insert, EOS_FX_RING_MOD, 1.0f, 0.6f, 1.0f, 0.5f);
     l = eos_fx_insert_process(&insert, 0.5f);
     check(fabsf(l) <= 0.5f, "ring mod bounded", __LINE__);
+
+    /* Every insert B and C control has to reach the audio. */
+    {
+        float dark;
+        float bright;
+        float held;
+        float open;
+        float flat;
+        float tilted;
+        float dec0;
+        float dec1;
+        float clean;
+        float crushed;
+        float quiet;
+        float loud;
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 0.0f, 0.5f);
+        dark = eos_fx_insert_process(&insert, 0.5f);
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 1.0f, 0.5f);
+        bright = eos_fx_insert_process(&insert, 0.5f);
+        check(bright > dark, "overdrive tone opens", __LINE__);
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 0.0f, 0.5f);
+        eos_fx_insert_process(&insert, 1.0f);
+        open = eos_fx_insert_process(&insert, 0.0f);
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_BITCRUSH, 1.0f, 1.0f, 1.0f, 0.5f);
+        eos_fx_insert_process(&insert, 1.0f);
+        held = eos_fx_insert_process(&insert, 0.0f);
+        check(fabsf(open) < 1.0e-6f, "bitcrush rate follows", __LINE__);
+        check(fabsf(held - 1.0f) < 1.0e-6f, "bitcrush rate holds", __LINE__);
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 0.0f, 0.0f, 0.5f);
+        flat = eos_fx_insert_process(&insert, 0.8f);
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_FOLD, 1.0f, 0.0f, 1.0f, 0.5f);
+        tilted = eos_fx_insert_process(&insert, 0.8f);
+        check(fabsf(tilted - flat) > 0.01f, "fold symmetry tilts",
+              __LINE__);
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_DECIMATOR, 1.0f, 1.0f, 0.0f, 0.5f);
+        dec0 = 0.0f;
+        for (i = 0; i < 128u; i++) {
+            dec0 += eos_fx_insert_process(&insert, (float)(i & 7u) / 7.0f);
+        }
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_DECIMATOR, 1.0f, 1.0f, 1.0f, 0.5f);
+        dec1 = 0.0f;
+        for (i = 0; i < 128u; i++) {
+            dec1 += eos_fx_insert_process(&insert, (float)(i & 7u) / 7.0f);
+        }
+        check(fabsf(dec1 - dec0) > 0.01f, "decimator jitter moves",
+              __LINE__);
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 0.0f, 0.5f);
+        for (i = 0; i < 100u; i++) {
+            clean = eos_fx_insert_process(&insert, 1.0f);
+        }
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 1.0f, 0.5f);
+        for (i = 0; i < 100u; i++) {
+            crushed = eos_fx_insert_process(&insert, 1.0f);
+        }
+        check(crushed < clean, "compressor ratio compresses", __LINE__);
+
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 1.0f, 0.0f);
+        for (i = 0; i < 100u; i++) {
+            quiet = eos_fx_insert_process(&insert, 1.0f);
+        }
+        eos_fx_insert_init(&insert, 48000);
+        eos_fx_insert_set(&insert, EOS_FX_COMPRESSOR, 1.0f, 0.0f, 1.0f, 1.0f);
+        for (i = 0; i < 100u; i++) {
+            loud = eos_fx_insert_process(&insert, 1.0f);
+        }
+        check(loud > quiet, "compressor makeup lifts", __LINE__);
+    }
 
     /* Time based effects stay off the per voice path. */
     eos_fx_insert_set(&insert, EOS_FX_DELAY, 1.0f, 0.3f, 0.5f, 0.5f);

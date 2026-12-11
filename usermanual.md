@@ -993,6 +993,8 @@ the summed bus and adds space or movement.
 
 Only these six are offered as inserts; time based effects belong on the
 master bus. A time-based insert value in an older file loads as bypass.
+The three insert knobs are A, B and C; the table names what each one does
+for the selected effect.
 
 `IFX_ON` bypasses the insert. Hold `SHIFT` and turn `INSERT` to change the
 mix. The part page 5 knobs 9 and 10 set the type and mix.

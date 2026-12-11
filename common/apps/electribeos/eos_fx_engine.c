@@ -330,12 +330,19 @@ void eos_fx_insert_set(t_eos_insert_fx *fx, uint8_t type, float mix, float a,
         type = EOS_FX_NONE;
     }
 
+    if (type != fx->type) {
+        fx->hold = 0.0f;
+        fx->hold_counter = 0;
+        fx->phase = 0.0f;
+        fx->env = 0.0f;
+        fx->tone = 0.0f;
+    }
+
     fx->type = type;
     fx->mix = _clamp01(mix);
     fx->a = _clamp01(a);
     fx->b = _clamp01(b);
     fx->c = _clamp01(c);
-    fx->hold_counter = 0;
 }
 
 float eos_fx_insert_process(t_eos_insert_fx *fx, float input) {
@@ -494,21 +501,27 @@ static float _insert_shaper(t_eos_insert_fx *fx, float input) {
     float drive;
     float bits;
     float out;
+    float level = fx->c * 2.0f;
 
     switch (fx->type) {
 
-    case EOS_FX_OVERDRIVE:
+    case EOS_FX_OVERDRIVE: {
+
+        float cutoff;
 
         drive = 1.0f + (fx->a * 20.0f);
-        out = _saturate(input * drive);
+        out = _saturate(input * drive) / (1.0f + (fx->a * 2.0f));
 
-        /* Compensate so turning drive up does not turn volume up. */
-        return out / (1.0f + (fx->a * 2.0f));
+        cutoff = 0.02f + (fx->b * 0.88f);
+        fx->tone += cutoff * (out - fx->tone);
+        return fx->tone * level;
+    }
 
     case EOS_FX_FOLD: {
 
         float amount = 1.0f + (fx->a * 8.0f);
-        float scaled = input * amount;
+        float bias = (fx->b - 0.5f) * 0.5f;
+        float scaled = (input * amount) + bias;
 
         out = scaled;
 
@@ -520,6 +533,8 @@ static float _insert_shaper(t_eos_insert_fx *fx, float input) {
             out = -2.0f - out;
         }
 
+        out -= bias;
+
         if (out > 1.0f) {
             out = 1.0f;
         }
@@ -528,27 +543,61 @@ static float _insert_shaper(t_eos_insert_fx *fx, float input) {
             out = -1.0f;
         }
 
-        return out;
+        return out * level;
     }
 
-    case EOS_FX_BITCRUSH:
+    case EOS_FX_BITCRUSH: {
 
-        bits = 1.0f + ((1.0f - fx->a) * 15.0f);
-        return roundf(input * powf(2.0f, bits)) / powf(2.0f, bits);
+        uint32_t period = 1u + (uint32_t)(fx->b * 31.0f);
+        float scale;
 
-    case EOS_FX_DECIMATOR:
-
-        fx->hold_counter++;
-
-        if (fx->hold_counter >=
-            (uint32_t)(1.0f + (fx->a * 63.0f))) {
+        if ((fx->hold_counter == 0u) || (fx->hold_counter >= period)) {
             fx->hold_counter = 0;
             fx->hold = input;
         }
 
-        return fx->hold;
+        fx->hold_counter++;
 
-    case EOS_FX_RING_MOD:
+        bits = 1.0f + ((1.0f - fx->a) * 15.0f);
+        scale = powf(2.0f, bits);
+        out = roundf(fx->hold * scale) / scale;
+
+        return out * level;
+    }
+
+    case EOS_FX_DECIMATOR: {
+
+        float jitter;
+        uint32_t period;
+
+        fx->phase += 0.01f;
+
+        if (fx->phase > 1.0f) {
+            fx->phase -= 1.0f;
+        }
+
+        jitter = (fx->phase < 0.5f) ? (fx->phase * 2.0f)
+                                    : ((1.0f - fx->phase) * 2.0f);
+        period = 1u + (uint32_t)(fx->a * 63.0f *
+                                 (1.0f + (fx->b * (jitter - 0.5f))));
+
+        if (period < 1u) {
+            period = 1u;
+        }
+
+        if ((fx->hold_counter == 0u) || (fx->hold_counter >= period)) {
+            fx->hold_counter = 0;
+            fx->hold = input;
+        }
+
+        fx->hold_counter++;
+
+        return fx->hold * level;
+    }
+
+    case EOS_FX_RING_MOD: {
+
+        float carrier;
 
         fx->phase += EOS_TWO_PI * (20.0f + (fx->a * 3000.0f)) /
                      (float)fx->sample_rate;
@@ -557,11 +606,18 @@ static float _insert_shaper(t_eos_insert_fx *fx, float input) {
             fx->phase -= EOS_TWO_PI;
         }
 
-        return input * sinf(fx->phase);
+        carrier = sinf(fx->phase);
+        out = input * ((1.0f - fx->b) + (fx->b * carrier));
+
+        return out * level;
+    }
 
     case EOS_FX_COMPRESSOR: {
 
         float peak = fabsf(input);
+        float threshold = 0.05f + (fx->a * 0.9f);
+        float ratio = 1.0f + (fx->b * 19.0f);
+        float gain = 1.0f;
 
         if (peak > fx->env) {
             fx->env += 0.01f * (peak - fx->env);
@@ -569,11 +625,11 @@ static float _insert_shaper(t_eos_insert_fx *fx, float input) {
             fx->env += 0.0005f * (peak - fx->env);
         }
 
-        if (fx->env < 1.0e-4f) {
-            return input;
+        if (fx->env > threshold) {
+            gain = (threshold + ((fx->env - threshold) / ratio)) / fx->env;
         }
 
-        out = input * ((0.2f + (fx->a * 0.7f)) / fx->env);
+        out = input * gain * (0.5f + fx->c);
 
         return (out > 1.0f) ? 1.0f : ((out < -1.0f) ? -1.0f : out);
     }
