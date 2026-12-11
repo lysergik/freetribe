@@ -291,6 +291,24 @@ static void _ram_clear(void) {
     memset(g_ram_files, 0, sizeof(g_ram_files));
 }
 
+/** Flip the stored CRC of a project, leaving its header and payload. */
+static bool _damage_project_crc(uint8_t slot) {
+
+    char path[EOS_STORAGE_PATH_LEN];
+    t_app_ram_file *ram;
+
+    eos_storage_project_path(path, sizeof(path), slot);
+    ram = _ram_lookup(path);
+
+    if ((ram == NULL) || (ram->length < 4u)) {
+        return false;
+    }
+
+    ram->data[ram->length - 1u] ^= 0xffu;
+
+    return true;
+}
+
 /** Replace a project file with a few bytes that cannot load. */
 static bool _corrupt_project(uint8_t slot) {
 
@@ -1426,6 +1444,64 @@ void run_app_routes(void) {
         check(g_pattern.bpm == 66u,
               "the stopped retry does not load after a corrupt file",
               __LINE__);
+    }
+
+    /* A valid project header with a bad CRC stops the retry too. */
+    {
+        t_eos_project project;
+
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        eos_app_panel_attach();
+
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        g_pattern.bpm = 132u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "CRCPAT");
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 8u,
+                                       &g_pattern) == EOS_STORAGE_OK,
+              "the bad-CRC pattern is saved", __LINE__);
+        eos_project_init(&project);
+        project.bpm = 133u;
+        project.root = 3u;
+        project.scale = 6u;
+        check(eos_project_add_pattern(&project, 8u),
+              "the bad-CRC project has a pattern", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 6u,
+                                       &project) == EOS_STORAGE_OK,
+              "the bad-CRC project is saved", __LINE__);
+        check(_damage_project_crc(6u), "the project CRC is damaged",
+              __LINE__);
+        eos_project_init(&project);
+        check(eos_storage_load_project(eos_storage_fatfs(), 0, 6u,
+                                       &project) != EOS_STORAGE_OK,
+              "the bad-CRC project does not load", __LINE__);
+
+        g_pattern.bpm = 55u;
+        g_pattern.root = 4u;
+        g_pattern.scale = 1u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "CRCLIVE");
+
+        eos_app_panel_paint(4000000u);
+        check(g_pattern.bpm == 55u,
+              "a bad project CRC keeps the live tempo", __LINE__);
+        check((g_pattern.root == 4u) && (g_pattern.scale == 1u) &&
+                  (strcmp(g_pattern.name, "CRCLIVE") == 0),
+              "a bad project CRC keeps the live pattern", __LINE__);
+
+        /* A good project saved after the stop must not load either. */
+        eos_project_init(&project);
+        project.bpm = 144u;
+        check(eos_project_add_pattern(&project, 8u),
+              "the later project has a pattern", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 7u,
+                                       &project) == EOS_STORAGE_OK,
+              "the later project is saved after the bad CRC", __LINE__);
+        eos_app_panel_paint(4001000u);
+        check(g_pattern.bpm == 55u,
+              "the stopped retry does not load after a bad CRC", __LINE__);
     }
 
     g_ram_present = false;
