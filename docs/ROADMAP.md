@@ -41,8 +41,8 @@ first-run factory-project host slice of P5.4, S9, the MIDI clock input host
 slice of P4.2, S10, the MIDI clock output host slice of P4.2, and S11, the
 clock source and live transport host slice of P4.2, are also done; P5.1, P5.4
 and the rest of P4.2 (a screen setting, clock send and target verification)
-remain blocked on hardware. No host task is ready; the next work is
-the hardware gates in Phase 1.
+remain blocked on hardware. The next target work is the hardware gates in
+Phase 1; host-only slices may continue ahead of them.
 
 ## Phase 0 — Truth and control
 
