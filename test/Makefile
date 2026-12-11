@@ -28,6 +28,7 @@ SOURCES := test_eos.c \
            test_sample.c \
            test_song.c \
            test_project.c \
+           test_param.c \
            test_storage.c \
            test_ui.c \
            test_screen.c \

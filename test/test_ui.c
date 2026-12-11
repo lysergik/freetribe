@@ -612,10 +612,13 @@ static void test_ui(void) {
     check(eos_patch_get(&pattern.part[ui.part], EOS_P_IFX_TYPE) == EOS_FX_OVERDRIVE,
           "insert back on", __LINE__);
 
-    /* Parameter locks: the step focused in the sequencer takes the knob. */
+    /* Parameter locks: the step focused in the sequencer takes the knob.
+     * The page is explicit: an earlier test left it on the sampler, whose
+     * sample slot has no lock flag. */
     ui.layer = EOS_LAYER_SEQUENCER;
     ui.page = 0;
     ui.part = 0;
+    ui.part_page = EOS_PAGE_SOUND;
     ui.lock_focus = false;
     check(!eos_ui_lock_knob(&ui, &pattern, 0, 400),
           "no lock without a focused step", __LINE__);

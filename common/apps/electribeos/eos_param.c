@@ -34,12 +34,20 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-#define CONT(name, def) {name, 0, EOS_PARAM_MAX, def, EOS_PFLAG_MOD | EOS_PFLAG_LOCK}
-#define BIP(name, def)                                                         \
-    {name, 0, EOS_PARAM_MAX, def,                                              \
-     EOS_PFLAG_MOD | EOS_PFLAG_LOCK | EOS_PFLAG_BIPOLAR}
-#define ENUM(name, last, def)                                                  \
-    {name, 0, (last), def, EOS_PFLAG_ENUM | EOS_PFLAG_LOCK | EOS_PFLAG_DISCRETE}
+#define NO_CC EOS_PARAM_NO_CC
+
+#define FIXED(name, lo, hi, def, fl, page, knob, cc)                           \
+    {name, (lo), (hi), (def), (fl), (page), (knob), (cc)}
+#define CONT(name, def, page, knob, cc)                                        \
+    FIXED(name, 0, EOS_PARAM_MAX, def, EOS_PFLAG_MOD | EOS_PFLAG_LOCK, page,  \
+          knob, cc)
+#define BIP(name, def, page, knob, cc)                                         \
+    FIXED(name, 0, EOS_PARAM_MAX, def,                                         \
+          EOS_PFLAG_MOD | EOS_PFLAG_LOCK | EOS_PFLAG_BIPOLAR, page, knob, cc)
+#define ENUM(name, last, def, page, knob, cc)                                  \
+    FIXED(name, 0, (last), def,                                                \
+          EOS_PFLAG_ENUM | EOS_PFLAG_LOCK | EOS_PFLAG_DISCRETE, page, knob,   \
+          cc)
 #define MID (EOS_PARAM_MAX / 2)
 
 /*----- Static variable definitions ----------------------------------*/
@@ -59,90 +67,103 @@ static const char *g_loop_names[] = {"Off", "Fwd", "Ping", "Rev"};
 
 static const t_eos_param_info g_params[EOS_PART_PARAM_COUNT] = {
 
-    /* Mixer and voice allocation. */
-    CONT("AMP LEVEL", 800),
-    BIP("PAN", MID),
-    ENUM("VOICE MODE", EOS_VOICE_LEGATO, EOS_VOICE_POLY),
-    {  "VOICE CAP", 1, EOS_VOICE_COUNT, 4,
-      EOS_PFLAG_LOCK | EOS_PFLAG_DISCRETE},
-    CONT("GLIDE", 0),
+    /* Mixer and voice allocation. The level record carries the fixed last
+     * knob, so every page ends on it without a second table. */
+    FIXED("AMP LEVEL", 0, EOS_PARAM_MAX, 800,
+          EOS_PFLAG_MOD | EOS_PFLAG_LOCK | EOS_PFLAG_LEVEL,
+          EOS_PARAM_PAGE_SOUND, 10, 7),
+    BIP("PAN", MID, EOS_PARAM_PAGE_SOUND, 0, 10),
+    ENUM("VOICE MODE", EOS_VOICE_LEGATO, EOS_VOICE_POLY,
+         EOS_PARAM_PAGE_SOUND, 2, NO_CC),
+    FIXED("VOICE CAP", 1, EOS_VOICE_COUNT, 4,
+          EOS_PFLAG_LOCK | EOS_PFLAG_DISCRETE, EOS_PARAM_PAGE_SOUND, 3,
+          NO_CC),
+    CONT("GLIDE", 0, EOS_PARAM_PAGE_SOUND, 1, NO_CC),
 
     /* Oscillator 1. */
-    ENUM("OSC1 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_ANALOG),
-    CONT("OSC1 LEVEL", 800),
-    BIP("OSC1 PITCH", MID),
-    BIP("OSC1 DETUNE", MID),
-    CONT("OSC1 SHAPE", 256),
-    CONT("OSC1 FM RATIO", MID),
-    CONT("OSC1 FM DEPTH", 0),
-    CONT("OSC1 PHASE", 0),
+    ENUM("OSC1 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_ANALOG, EOS_PARAM_PAGE_OSC1,
+         0, NO_CC),
+    CONT("OSC1 LEVEL", 800, EOS_PARAM_PAGE_OSC1, 1, NO_CC),
+    BIP("OSC1 PITCH", MID, EOS_PARAM_PAGE_OSC1, 2, NO_CC),
+    BIP("OSC1 DETUNE", MID, EOS_PARAM_PAGE_OSC1, 3, NO_CC),
+    CONT("OSC1 SHAPE", 256, EOS_PARAM_PAGE_OSC1, 4, NO_CC),
+    CONT("OSC1 FM RATIO", MID, EOS_PARAM_PAGE_OSC1, 5, NO_CC),
+    CONT("OSC1 FM DEPTH", 0, EOS_PARAM_PAGE_OSC1, 6, NO_CC),
+    CONT("OSC1 PHASE", 0, EOS_PARAM_PAGE_OSC1, 7, NO_CC),
 
     /* Oscillator 2. */
-    ENUM("OSC2 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_ANALOG),
-    CONT("OSC2 LEVEL", 500),
-    BIP("OSC2 PITCH", MID),
-    BIP("OSC2 DETUNE", MID),
-    CONT("OSC2 SHAPE", 768),
-    CONT("OSC2 FM RATIO", MID),
-    CONT("OSC2 FM DEPTH", 0),
+    ENUM("OSC2 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_ANALOG, EOS_PARAM_PAGE_OSC1,
+         8, NO_CC),
+    CONT("OSC2 LEVEL", 500, EOS_PARAM_PAGE_OSC1, 9, NO_CC),
+    BIP("OSC2 PITCH", MID, EOS_PARAM_PAGE_OSC2, 0, NO_CC),
+    BIP("OSC2 DETUNE", MID, EOS_PARAM_PAGE_OSC2, 1, NO_CC),
+    CONT("OSC2 SHAPE", 768, EOS_PARAM_PAGE_OSC2, 2, NO_CC),
+    CONT("OSC2 FM RATIO", MID, EOS_PARAM_PAGE_OSC2, 3, NO_CC),
+    CONT("OSC2 FM DEPTH", 0, EOS_PARAM_PAGE_OSC2, 4, NO_CC),
 
     /* Oscillator 3, optional voice expander. */
-    ENUM("OSC3 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_OFF),
-    CONT("OSC3 LEVEL", 400),
-    BIP("OSC3 PITCH", MID),
-    BIP("OSC3 DETUNE", MID),
-    ENUM("OSC3 MODE", 2, 0),
+    ENUM("OSC3 TYPE", EOS_OSC_COUNT - 1, EOS_OSC_OFF, EOS_PARAM_PAGE_OSC2, 5,
+         NO_CC),
+    CONT("OSC3 LEVEL", 400, EOS_PARAM_PAGE_OSC2, 6, NO_CC),
+    BIP("OSC3 PITCH", MID, EOS_PARAM_PAGE_OSC2, 7, NO_CC),
+    BIP("OSC3 DETUNE", MID, EOS_PARAM_PAGE_OSC2, 8, NO_CC),
+    ENUM("OSC3 MODE", 2, 0, EOS_PARAM_PAGE_OSC2, 9, NO_CC),
 
     /* Filter. */
-    ENUM("FILTER TYPE", EOS_FILTER_COUNT - 1, EOS_FILTER_LP),
-    CONT("CUTOFF", 800),
-    CONT("RESONANCE", 128),
-    CONT("DRIVE", 0),
-    BIP("KEYTRACK", MID),
-    BIP("FILTER EG AMT", 600),
+    ENUM("FILTER TYPE", EOS_FILTER_COUNT - 1, EOS_FILTER_LP,
+         EOS_PARAM_PAGE_SOUND, 4, NO_CC),
+    CONT("CUTOFF", 800, EOS_PARAM_PAGE_SOUND, 5, 74),
+    CONT("RESONANCE", 128, EOS_PARAM_PAGE_SOUND, 6, 71),
+    CONT("DRIVE", 0, EOS_PARAM_PAGE_SOUND, 7, NO_CC),
+    BIP("KEYTRACK", MID, EOS_PARAM_PAGE_SOUND, 8, NO_CC),
+    BIP("FILTER EG AMT", 600, EOS_PARAM_PAGE_SOUND, 9, 78),
 
     /* Amp envelope. */
-    CONT("AMP ATTACK", 0),
-    CONT("AMP DECAY", 400),
-    CONT("AMP SUSTAIN", EOS_PARAM_MAX),
-    CONT("AMP RELEASE", 200),
+    CONT("AMP ATTACK", 0, EOS_PARAM_PAGE_ENVELOPES, 0, 73),
+    CONT("AMP DECAY", 400, EOS_PARAM_PAGE_ENVELOPES, 1, 75),
+    CONT("AMP SUSTAIN", EOS_PARAM_MAX, EOS_PARAM_PAGE_ENVELOPES, 2, NO_CC),
+    CONT("AMP RELEASE", 200, EOS_PARAM_PAGE_ENVELOPES, 3, 72),
 
     /* Filter envelope. */
-    CONT("FILT ATTACK", 0),
-    CONT("FILT DECAY", 500),
-    CONT("FILT SUSTAIN", 300),
-    CONT("FILT RELEASE", 300),
+    CONT("FILT ATTACK", 0, EOS_PARAM_PAGE_ENVELOPES, 4, NO_CC),
+    CONT("FILT DECAY", 500, EOS_PARAM_PAGE_ENVELOPES, 5, NO_CC),
+    CONT("FILT SUSTAIN", 300, EOS_PARAM_PAGE_ENVELOPES, 6, NO_CC),
+    CONT("FILT RELEASE", 300, EOS_PARAM_PAGE_ENVELOPES, 7, NO_CC),
 
     /* Pitch envelope. */
-    CONT("PITCH ATTACK", 0),
-    CONT("PITCH DECAY", 300),
-    BIP("PITCH DEPTH", MID),
+    CONT("PITCH ATTACK", 0, EOS_PARAM_PAGE_ENVELOPES, 8, NO_CC),
+    CONT("PITCH DECAY", 300, EOS_PARAM_PAGE_ENVELOPES, 9, NO_CC),
+    BIP("PITCH DEPTH", MID, EOS_PARAM_PAGE_MOD, 0, NO_CC),
 
     /* LFOs. */
-    ENUM("LFO1 TYPE", EOS_LFO_COUNT - 1, EOS_LFO_SINE),
-    CONT("LFO1 RATE", 400),
-    CONT("LFO1 DEPTH", 0),
-    ENUM("LFO2 TYPE", EOS_LFO_COUNT - 1, EOS_LFO_TRIANGLE),
-    CONT("LFO2 RATE", 300),
-    CONT("LFO2 DEPTH", 0),
+    ENUM("LFO1 TYPE", EOS_LFO_COUNT - 1, EOS_LFO_SINE, EOS_PARAM_PAGE_MOD, 2,
+         NO_CC),
+    CONT("LFO1 RATE", 400, EOS_PARAM_PAGE_MOD, 3, 76),
+    CONT("LFO1 DEPTH", 0, EOS_PARAM_PAGE_MOD, 4, 77),
+    ENUM("LFO2 TYPE", EOS_LFO_COUNT - 1, EOS_LFO_TRIANGLE,
+         EOS_PARAM_PAGE_MOD, 5, NO_CC),
+    CONT("LFO2 RATE", 300, EOS_PARAM_PAGE_MOD, 6, NO_CC),
+    CONT("LFO2 DEPTH", 0, EOS_PARAM_PAGE_MOD, 7, NO_CC),
 
     /* Insert effect. */
-    ENUM("IFX TYPE", EOS_FX_COUNT - 1, EOS_FX_NONE),
-    CONT("IFX MIX", EOS_PARAM_MAX),
-    CONT("IFX PARAM A", 512),
-    CONT("IFX PARAM B", 512),
-    CONT("IFX PARAM C", 512),
+    ENUM("IFX TYPE", EOS_FX_COUNT - 1, EOS_FX_NONE, EOS_PARAM_PAGE_MOD, 8,
+         NO_CC),
+    CONT("IFX MIX", EOS_PARAM_MAX, EOS_PARAM_PAGE_MOD, 9, NO_CC),
+    CONT("IFX PARAM A", 512, EOS_PARAM_PAGE_SAMPLER, 5, NO_CC),
+    CONT("IFX PARAM B", 512, EOS_PARAM_PAGE_SAMPLER, 6, NO_CC),
+    CONT("IFX PARAM C", 512, EOS_PARAM_PAGE_SAMPLER, 7, NO_CC),
 
     /* Sampler. */
-    {  "SAMPLE SLOT", 0, 63, 0, EOS_PFLAG_ENUM | EOS_PFLAG_DISCRETE},
-    CONT("SAMPLE START", 0),
-    CONT("SAMPLE END", EOS_PARAM_MAX),
-    ENUM("SAMPLE LOOP", 3, 0),
-    BIP("SAMPLE TUNE", MID),
+    FIXED("SAMPLE SLOT", 0, 63, 0, EOS_PFLAG_ENUM | EOS_PFLAG_DISCRETE,
+          EOS_PARAM_PAGE_SAMPLER, 0, NO_CC),
+    CONT("SAMPLE START", 0, EOS_PARAM_PAGE_SAMPLER, 1, NO_CC),
+    CONT("SAMPLE END", EOS_PARAM_MAX, EOS_PARAM_PAGE_SAMPLER, 2, NO_CC),
+    ENUM("SAMPLE LOOP", 3, 0, EOS_PARAM_PAGE_SAMPLER, 3, NO_CC),
+    BIP("SAMPLE TUNE", MID, EOS_PARAM_PAGE_SAMPLER, 4, NO_CC),
 
     /* Performance. */
-    CONT("AMP VELOCITY", 600),
-    CONT("MFX SEND", 0),
+    CONT("AMP VELOCITY", 600, EOS_PARAM_PAGE_MOD, 1, NO_CC),
+    CONT("MFX SEND", 0, EOS_PARAM_PAGE_SAMPLER, 8, NO_CC),
 };
 
 /*----- Extern function implementations ------------------------------*/
@@ -201,9 +222,67 @@ bool eos_param_is_bipolar(uint16_t index) {
 const char *eos_param_name(uint16_t index) {
 
     const t_eos_param_info *info = eos_param_info(index);
-
     return (info == NULL) ? "?" : info->name;
 }
+
+uint8_t eos_param_cc(uint16_t index) {
+
+    const t_eos_param_info *info = eos_param_info(index);
+
+    return (info == NULL) ? EOS_PARAM_NO_CC : info->cc;
+}
+
+uint16_t eos_param_by_cc(uint8_t cc) {
+
+    uint16_t i;
+
+    if (cc == EOS_PARAM_NO_CC) {
+        return EOS_PARAM_NONE;
+    }
+
+    for (i = 0; i < eos_param_count(); i++) {
+
+        const t_eos_param_info *info = eos_param_info(i);
+
+        if ((info != NULL) && (info->cc == cc)) {
+            return i;
+        }
+    }
+
+    return EOS_PARAM_NONE;
+}
+
+uint8_t eos_param_nrpn_msb(uint16_t index) {
+
+    if (index >= eos_param_count()) {
+        return 0xffu;
+    }
+
+    return (uint8_t)(index / EOS_PARAM_NRPN_PER_PAGE);
+}
+
+uint8_t eos_param_nrpn_lsb(uint16_t index) {
+
+    if (index >= eos_param_count()) {
+        return 0xffu;
+    }
+
+    return (uint8_t)(index % EOS_PARAM_NRPN_PER_PAGE);
+}
+
+uint16_t eos_param_by_nrpn(uint8_t msb, uint8_t lsb) {
+
+    uint16_t index;
+
+    if ((msb >= EOS_PARAM_NRPN_PAGES) || (lsb >= EOS_PARAM_NRPN_PER_PAGE)) {
+        return EOS_PARAM_NONE;
+    }
+
+    index = (uint16_t)(((uint16_t)msb * EOS_PARAM_NRPN_PER_PAGE) + lsb);
+
+    return (index < eos_param_count()) ? index : EOS_PARAM_NONE;
+}
+
 
 /**
  * @brief   Human readable name for an enumerated parameter value.

@@ -29,8 +29,9 @@
  * bank and WAV import, test_storage.c storage and patch sync, test_ui.c the
  * panel and display, test_screen.c the shell, test_panel.c the screen stack
  * mapping, test_panel_led.c the LED message cache, test_actions.c the real
- * knob, storage and sample messages, test_app_routes.c the panel save, load
- * and sample routes with no storage,
+ * knob, storage and sample messages, test_param.c the parameter registry and
+ * its generated page, lock and MIDI maps, test_app_routes.c the panel save,
+ * load and sample routes with no storage,
  * and test_proto.c the shared block ABI, publisher, patch file, live ring and
  * DSP request guard. A failure names its file and line.
  */
@@ -57,6 +58,7 @@ void run_storage(void);
 void run_sample(void);
 void run_song(void);
 void run_project(void);
+void run_param(void);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -78,6 +80,7 @@ int main(void) {
     run_sample();
     run_song();
     run_project();
+    run_param();
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
 

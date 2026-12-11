@@ -34,6 +34,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "eos_param.h"
 #include "eos_patch.h"
 #include "eos_proto.h"
 #include "eos_song.h"
@@ -79,19 +80,20 @@
 #define EOS_BAR_COUNT 4
 #define EOS_PAGE_COUNT 8
 #define EOS_UI_NO_LED 0xff
-#define EOS_PART_PAGES 6
-#define EOS_KNOB_COUNT 11
+#define EOS_PART_PAGES EOS_PARAM_PAGE_COUNT
+#define EOS_KNOB_COUNT EOS_PARAM_KNOB_COUNT
 
 /* Character pages the pads type a scene name from. */
 #define EOS_NAME_PAGES 3
 
-/* Knob page order. The last knob is always the part level. */
-#define EOS_PAGE_SOUND 0
-#define EOS_PAGE_OSC1 1
-#define EOS_PAGE_OSC2 2
-#define EOS_PAGE_ENVELOPES 3
-#define EOS_PAGE_MOD 4
-#define EOS_PAGE_SAMPLER 5
+/* Knob page order. The last knob is always the part level. The numbers live
+ * in the registry, so the page map and the screen shell share one source. */
+#define EOS_PAGE_SOUND EOS_PARAM_PAGE_SOUND
+#define EOS_PAGE_OSC1 EOS_PARAM_PAGE_OSC1
+#define EOS_PAGE_OSC2 EOS_PARAM_PAGE_OSC2
+#define EOS_PAGE_ENVELOPES EOS_PARAM_PAGE_ENVELOPES
+#define EOS_PAGE_MOD EOS_PARAM_PAGE_MOD
+#define EOS_PAGE_SAMPLER EOS_PARAM_PAGE_SAMPLER
 
 /* 256 storage slots, one bit each. */
 #define EOS_UI_BANK_MAP_BYTES 32

@@ -62,62 +62,6 @@ static const char g_name_chars[EOS_NAME_PAGES][EOS_PAD_COUNT] = {
      ')', '#'},
 };
 
-/*
- * The eleven knobs in panel order, one row per part page. Six pages hold
- * every part parameter, so nothing needs a menu: sound, oscillator one,
- * oscillator two and three, the envelopes, modulation, then the sampler.
- * The last knob is the part level on every page.
- */
-static const uint16_t g_knob_param[EOS_PART_PAGES][11] = {
-    {
-        EOS_P_PAN,             EOS_P_GLIDE,
-        EOS_P_VOICE_MODE,      EOS_P_VOICE_CAP,
-        EOS_P_FILTER_TYPE,     EOS_P_CUTOFF,
-        EOS_P_RESONANCE,       EOS_P_DRIVE,
-        EOS_P_KEYTRACK,        EOS_P_FILTER_EG_AMOUNT,
-        EOS_P_AMP_LEVEL,
-    },
-    {
-        EOS_P_OSC1_TYPE,       EOS_P_OSC1_LEVEL,
-        EOS_P_OSC1_PITCH,      EOS_P_OSC1_DETUNE,
-        EOS_P_OSC1_SHAPE,      EOS_P_OSC1_FM_RATIO,
-        EOS_P_OSC1_FM_DEPTH,   EOS_P_OSC1_PHASE,
-        EOS_P_OSC2_TYPE,       EOS_P_OSC2_LEVEL,
-        EOS_P_AMP_LEVEL,
-    },
-    {
-        EOS_P_OSC2_PITCH,      EOS_P_OSC2_DETUNE,
-        EOS_P_OSC2_SHAPE,      EOS_P_OSC2_FM_RATIO,
-        EOS_P_OSC2_FM_DEPTH,   EOS_P_OSC3_TYPE,
-        EOS_P_OSC3_LEVEL,      EOS_P_OSC3_PITCH,
-        EOS_P_OSC3_DETUNE,     EOS_P_OSC3_MODE,
-        EOS_P_AMP_LEVEL,
-    },
-    {
-        EOS_P_AMP_ATTACK,      EOS_P_AMP_DECAY,
-        EOS_P_AMP_SUSTAIN,     EOS_P_AMP_RELEASE,
-        EOS_P_FILTER_ATTACK,   EOS_P_FILTER_DECAY,
-        EOS_P_FILTER_SUSTAIN,  EOS_P_FILTER_RELEASE,
-        EOS_P_PITCH_ATTACK,    EOS_P_PITCH_DECAY,
-        EOS_P_AMP_LEVEL,
-    },
-    {
-        EOS_P_PITCH_DEPTH,     EOS_P_AMP_VELOCITY,
-        EOS_P_LFO1_TYPE,       EOS_P_LFO1_RATE,
-        EOS_P_LFO1_DEPTH,      EOS_P_LFO2_TYPE,
-        EOS_P_LFO2_RATE,       EOS_P_LFO2_DEPTH,
-        EOS_P_IFX_TYPE,        EOS_P_IFX_MIX,
-        EOS_P_AMP_LEVEL,
-    },
-    {
-        EOS_P_SAMPLE_SLOT,     EOS_P_SAMPLE_START,
-        EOS_P_SAMPLE_END,      EOS_P_SAMPLE_LOOP,
-        EOS_P_SAMPLE_TUNE,     EOS_P_IFX_A,
-        EOS_P_IFX_B,           EOS_P_IFX_C,
-        EOS_P_MFX_SEND,        0xffffu,
-        EOS_P_AMP_LEVEL,
-    },
-};
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -221,13 +165,45 @@ uint8_t eos_ui_note_of(uint8_t pad) {
     return (uint8_t)(48u + pad);
 }
 
+/**
+ * @brief   Parameter under a knob, read from the registry.
+ *
+ * The last knob is the record flagged EOS_PFLAG_LEVEL on every page. Every
+ * other cell is the record whose page and knob match. A cell with no record
+ * returns EOS_PARAM_NONE, which the panel treats as an empty target.
+ */
 uint16_t eos_ui_knob_param_for(uint8_t page, uint8_t knob) {
 
-    if ((page >= EOS_PART_PAGES) || (knob >= 11u)) {
-        return 0xffffu;
+    uint16_t i;
+
+    if ((page >= EOS_PART_PAGES) || (knob >= EOS_KNOB_COUNT)) {
+        return EOS_PARAM_NONE;
     }
 
-    return g_knob_param[page][knob];
+    if (knob == (EOS_KNOB_COUNT - 1u)) {
+
+        for (i = 0; i < eos_param_count(); i++) {
+
+            const t_eos_param_info *info = eos_param_info(i);
+
+            if ((info != NULL) && ((info->flags & EOS_PFLAG_LEVEL) != 0)) {
+                return i;
+            }
+        }
+
+        return EOS_PARAM_NONE;
+    }
+
+    for (i = 0; i < eos_param_count(); i++) {
+
+        const t_eos_param_info *info = eos_param_info(i);
+
+        if ((info != NULL) && (info->page == page) && (info->knob == knob)) {
+            return i;
+        }
+    }
+
+    return EOS_PARAM_NONE;
 }
 
 uint16_t eos_ui_knob_param(uint8_t knob) {
@@ -250,8 +226,16 @@ bool eos_ui_lock_knob(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t knob,
 
     param = eos_ui_knob_param_for(ui->part_page, knob);
 
-    if ((param == 0xffffu) || (param >= EOS_PART_PARAM_COUNT)) {
+    if ((param == EOS_PARAM_NONE) || (param >= EOS_PART_PARAM_COUNT)) {
         return false;
+    }
+
+    {
+        const t_eos_param_info *info = eos_param_info(param);
+
+        if ((info == NULL) || ((info->flags & EOS_PFLAG_LOCK) == 0)) {
+            return false;
+        }
     }
 
     if (value > EOS_PARAM_MAX) {
