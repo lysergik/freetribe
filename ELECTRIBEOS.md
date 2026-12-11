@@ -700,8 +700,11 @@ Verified on host:
   mark and unmark from the sequencer
 * filter keys: LPF, HPF and BPF select the part's filter model, and IFX_ON
   bypasses the insert and brings it back
-* knob pages: TRIGGER steps the eleven knobs through three rows, the rows
+* knob pages: TRIGGER steps the eleven knobs through six pages, the pages
   wrap, and out of range pages and knobs report no target
+* registry: one record per part parameter holds its page, knob, CC and flags;
+  the knob page, the lock gate and the CC and NRPN lookups come from it, and
+  the host test walks every record
 * parts: ENTER copies the selected part to a clipboard, SHIFT + ENTER pastes
   it onto another part, and a copy alone changes nothing
 * tempo: `TAP` averages the last four taps, restarts after two seconds,

@@ -1592,6 +1592,9 @@ can be relearned.
 | 78 | Filter envelope amount |
 | 79 | Mod matrix depth |
 
+CC 79 names a modulation slot depth, which is not a part parameter. The part
+registry has no record for it, so the generated part map ends at CC 78.
+
 The map is per part, so the same CC on channel 3 edits part 3. A CC that is
 not in the map is ignored, not echoed. `R11`.
 
@@ -1995,7 +1998,7 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | MIDI and USB | `SPEC` |
 | System menu | `SPEC` |
 | Songs and projects | `SPEC` |
-| Parameter registry and MIDI map | `SPEC` |
+| Parameter registry and MIDI map | `BUILT-HOST`; the registry and the map data are host-tested, MIDI input is `SPEC` |
 | Graphics UI toolkit | `WIRED` |
 | Hardware boot | `BLOCKED` |
 

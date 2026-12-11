@@ -28,7 +28,7 @@ reports implementation and target evidence separately.
 | Panel and controls | 10% | 90% | 0% | every route host-tested; no panel |
 | Boot and DSP handshake | 8% | 70% | 0% | host policy; no serial log or ready observation |
 | Songs, projects, system menu | 5% | 80% | 0% | song model, tick, file, card, recovery, LIBRARY list and editor; project container, COLLECT and boot load |
-| MIDI and USB | 3% | 5% | 0% | stubs only |
+| MIDI and USB | 3% | 10% | 0% | registry and CC/NRPN map data; no input path |
 | Docs and workflow | 2% | 90% | — | this pass |
 | **Weighted** | **100%** | **~85%** | **0%** | |
 
@@ -50,7 +50,7 @@ runs the code. The blend is a planning convention, not a measurement.
 | `P0` | P1.1 boot log, P1.2 DSP handshake, P1.3 audio clock | host-tested; P1.3 profile request in; blocked on a board |
 | `P1` | P1.4 pattern playback, P1.5 panel input, P1.6 card round trip, P1.7 WAV round trip | host-tested, blocked on a board |
 | `P2` | P3.3b songs and chain | done on the host; no card or LCD |
-| `P3` | P3.3c song panel route test, P3.6 registry and MIDI map, Phase 4 and 5 | ready, later |
+| `P3` | P3.3c song panel route test, Phase 4 and 5 | ready, later |
 
 ## How to update
 

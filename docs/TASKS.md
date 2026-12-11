@@ -91,7 +91,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.3c | `ready` | `P2` | Song panel route test: drive the LIBRARY song list load, save and erase through the panel callbacks with the RAM card | — | — | `test/test_app_routes.c`, `test/Makefile` | The panel callbacks load, save and erase a song through the fake card, and the suite passes | — | Add the song routes to the RAM card fixture. |
 | P3.4 | `done` | `P3` | Project container: project file, slots, settings, boot load and `COLLECT` | Buffy | `feat/p3.4-project` | `eos_project.*`, `eos_storage.*`, `eos_app_panel.c`, `eos_app.h`, `test/test_project.c`, `test/test_eos.c`, `test/test_app_routes.c`, `test/Makefile`, docs | A project with patterns, scenes, songs and samples survives a power cycle and boots into the last project | — | — |
 | P3.5 | `done` | `P2` | Performance controls: touch strip, chord, gate arp, fill, slide, scene morph and control-all | openhands | `electribeos` | `eos_panel_actions.c`, `test/test_actions.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md` | Each performance control changes the live pattern or scene and is visible on the panel | — | — |
-| P3.6 | `claimed` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `feat/p3.6-registry` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | Walk every record in the new host test and read the CC and NRPN map back. |
+| P3.6 | `done` | `P3` | Parameter registry and MIDI map: one record per parameter; pages, locks and CC/NRPN generated from it | Buffy | `electribeos` | `eos_param.*`, `eos_ui.*`, `eos_panel_actions.c`, `test/test_param.c`, `test/test_ui.c`, `test/Makefile`, `test/test_eos.c`, `ELECTRIBEOS.md`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md` | Every parameter has one record; pages, locks and MIDI CC/NRPN are generated from it | — | — |
 
 ## Backlog (Phase 4 and 5)
 
@@ -813,3 +813,33 @@ Next action:
 - Not verified: no card and no LCD. The new app branches are compiled and the
   screen is drawn, but no host route test drives load/save/erase through the
   panel; the storage and UI pieces are tested separately.
+
+## P3.6 evidence
+
+- Claim `cac654e`; implementation `61d7d35`; this record follows on the same branch.
+- `t_eos_param_info` now carries the page, the knob and the MIDI CC beside
+  the name, range, default and flags. `EOS_PFLAG_LEVEL` marks the one record
+  that is the last knob on every page. NRPN is the record's position: 16
+  addresses per page, page in the MSB and index on the page in the LSB, as
+  `usermanual.md` section 14.4 states. The old `g_knob_param` page table is
+  gone; `eos_ui_knob_param_for()` reads the registry.
+- The lock gate reads `EOS_PFLAG_LOCK`. A parameter without the flag cannot
+  be locked; the sample slot is the one such part parameter. The panel route
+  then edits the part value instead of adding a lock.
+- The CC map comes from the factory map in `usermanual.md` section 14.3:
+  CC 7 level, 10 pan, 71 resonance, 72 amp release, 73 amp attack, 74 cutoff,
+  75 amp decay, 76 LFO rate and 77 LFO depth, and 78 filter envelope amount.
+  CC 79 in the manual is a modulation slot depth, not a part parameter, so
+  the part registry has no record for it. Every record has an NRPN address.
+- `test_param` walks all 60 records: name, range, page and knob round trip,
+  unique names and CCs, one NRPN address each, the factory CC map and the
+  NRPN bounds. It also checks that the level knob reads back on all six pages,
+  that the sampler page keeps an empty cell, and that the lock flag refuses
+  the sample slot. `test_ui` now sets the sound page explicitly before its
+  lock checks; an earlier test left the page on the sampler.
+- Check: `make -C test clean test dsp sanitize syntax kernel_syntax`: 3121
+  logic, 64 queue and 217 render checks, all pass; ASan and UBSan pass with
+  3118 logic, 64 queue and 217 render checks; both syntax passes are clean.
+- Not target-verified: no MIDI input path exists, so no CC or NRPN has been
+  received. The map is host data read back by the test. No panel or board has
+  used the generated pages.
