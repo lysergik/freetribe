@@ -35,8 +35,10 @@ P1.1 and P1.2 now wait only on the board; the evidence procedure is `docs/BRINGU
 erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
 P3.4 (project container), P3.5 (performance controls), P3.6 (parameter
 registry and MIDI map), P3.7 (live SONG and SYSTEM screens) and P3.7a
-(project page slot match) are done on the host. No host task is ready; the next work is the hardware gates in
-Phase 1.
+(project page slot match) are done on the host. S6, the project-recovery host
+slice of P5.1, is also done; P5.1 itself remains blocked on a card pull or
+interrupted install. No host task is ready; the next work is the hardware
+gates in Phase 1.
 
 ## Phase 0 — Truth and control
 

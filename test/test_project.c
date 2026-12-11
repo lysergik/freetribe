@@ -31,7 +31,7 @@
 
 /*----- Macros -------------------------------------------------------*/
 
-#define PROJ_RAM_FILES 8u
+#define PROJ_RAM_FILES 24u
 #define PROJ_RAM_SIZE (8u * 1024u)
 #define PROJ_MEM_SIZE 1024u
 
@@ -624,6 +624,120 @@ static void _test_storage(void) {
     _proj_put("/EOS/PRJ.LAST", marker, sizeof(marker));
     check(!eos_storage_last_project(storage, 0, &last),
           "a torn last pointer is refused", __LINE__);
+
+    /* A power cut after the old project moved aside leaves only the backup;
+     * recovery puts it back and the last project still loads. */
+    {
+        _proj_reset();
+        _build_project(&first);
+
+        check(eos_storage_save_project(storage, 0, 3u, &first) ==
+                  EOS_STORAGE_OK,
+              "the project to interrupt saves", __LINE__);
+        check(_proj_rename(NULL, "/EOS/PRJ_003.eosproj",
+                           "/EOS/PRJ_003.bak") == 0,
+              "the interrupted project leaves a backup", __LINE__);
+        check(!eos_storage_has_project(storage, 0, 3u),
+              "the interrupted slot has no live project", __LINE__);
+
+        check(eos_storage_recover(storage, 0) == EOS_STORAGE_OK,
+              "project recovery runs", __LINE__);
+        check(eos_storage_has_project(storage, 0, 3u),
+              "the project backup is restored", __LINE__);
+        check(!_proj_exists(NULL, "/EOS/PRJ_003.bak"),
+              "the project backup is consumed", __LINE__);
+
+        memset(&loaded, 0, sizeof(loaded));
+        check(eos_storage_load_project(storage, 0, 3u, &loaded) ==
+                  EOS_STORAGE_OK,
+              "the recovered project loads", __LINE__);
+        check((strcmp(loaded.name, "LIVE SET") == 0) &&
+                  (loaded.bpm == 128u),
+              "the recovered project keeps its settings", __LINE__);
+    }
+
+    /* A backup beside a live project is stale: the live file wins. */
+    {
+        t_proj_ram *live;
+
+        _proj_reset();
+        _build_project(&first);
+
+        check(eos_storage_save_project(storage, 0, 4u, &first) ==
+                  EOS_STORAGE_OK,
+              "the project with a stale backup saves", __LINE__);
+
+        live = _proj_find("/EOS/PRJ_004.eosproj");
+        check(live != NULL, "the live project is on the card", __LINE__);
+
+        if (live != NULL) {
+            _proj_put("/EOS/PRJ_004.bak", live->data, live->length);
+        }
+
+        check(_proj_exists(NULL, "/EOS/PRJ_004.bak"),
+              "the stale project backup exists", __LINE__);
+        check(eos_storage_recover(storage, 0) == EOS_STORAGE_OK,
+              "stale project recovery runs", __LINE__);
+        check(eos_storage_has_project(storage, 0, 4u),
+              "the live project survives", __LINE__);
+        check(!_proj_exists(NULL, "/EOS/PRJ_004.bak"),
+              "the stale project backup is removed", __LINE__);
+    }
+
+    /* A temporary is never a project; recovery only removes it. */
+    {
+        static const uint8_t junk[1] = {0u};
+
+        _proj_reset();
+        _proj_put("/EOS/PRJ_006.tmp", junk, sizeof(junk));
+        check(_proj_exists(NULL, "/EOS/PRJ_006.tmp"),
+              "a stray project temporary exists", __LINE__);
+
+        check(eos_storage_recover(storage, 0) == EOS_STORAGE_OK,
+              "project temporary recovery runs", __LINE__);
+        check(!_proj_exists(NULL, "/EOS/PRJ_006.tmp"),
+              "the project temporary is removed", __LINE__);
+        check(!eos_storage_has_project(storage, 0, 6u),
+              "a temporary is not a project", __LINE__);
+    }
+
+    /* More than one recovery batch: ten project backups are restored. */
+    {
+        char path[EOS_STORAGE_PATH_LEN];
+        char backup[EOS_STORAGE_PATH_LEN];
+        uint8_t slot;
+        bool saved_all = true;
+        bool staged_all = true;
+        bool restored_all = true;
+
+        _proj_reset();
+        _build_project(&first);
+
+        for (slot = 0u; slot < 10u; slot++) {
+            saved_all = saved_all &&
+                        (eos_storage_save_project(storage, 0, slot, &first) ==
+                         EOS_STORAGE_OK);
+            eos_storage_project_path(path, sizeof(path), slot);
+            eos_storage_project_backup_path(backup, sizeof(backup), slot);
+            staged_all = staged_all && (_proj_rename(NULL, path, backup) == 0);
+        }
+
+        check(saved_all, "ten projects save before recovery", __LINE__);
+        check(staged_all, "ten projects become backups", __LINE__);
+
+        check(eos_storage_recover(storage, 0) == EOS_STORAGE_OK,
+              "project recovery handles more than eight backups", __LINE__);
+
+        for (slot = 0u; slot < 10u; slot++) {
+            eos_storage_project_backup_path(backup, sizeof(backup), slot);
+            restored_all = restored_all &&
+                           eos_storage_has_project(storage, 0, slot) &&
+                           !_proj_exists(NULL, backup);
+        }
+
+        check(restored_all, "all ten project backups were restored",
+              __LINE__);
+    }
 }
 
 static void _test_power_cycle(void) {

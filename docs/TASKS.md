@@ -10,10 +10,10 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-11)
 
 Integration branch: `electribeos`; the code head before this record was
-`18185e9`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
+`42f94a2`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
 the `attenuate` fallback and the local-only stock image, the sysex debug channel and the
-DSP parser reset are integrated from the `dsp/bf523-fallback` line. No task
-is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
+(project recovery) is done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
@@ -72,6 +72,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S3 | `done` | `P1` | Drive the NULL-storage save, load and sample routes on the host (S2 follow-up) | Buffy | `electribeos` | `test/Makefile`, `test/test_eos.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | The host suite links `eos_app_panel.c` and `eos_app_sample.c`, calls the panel save, load and sample routes with NULL storage, and checks each mount dialog | — | — |
 | S4 | `done` | `P1` | Validate patch files semantically (audit P1.7) | Buffy | `electribeos` | `eos_patch.*`, `eos_seq.h`, `eos_proto.h`, `eos_ui.h`, `eos_storage.*`, `test_proto.c`, `test_storage.c`, `usermanual.md`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | A well-formed file with an out-of-range channel, pad, scale, root, step, master or chain field is refused with a distinct error; fields the parser can clamp safely are repaired; scene mute/solo bits are masked; the live pattern stays; boundary values still load; the host suite passes | — | — |
 | S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
+| S6 | `done` | `P3` | Recover interrupted project saves (host slice of P5.1) | openhands | `fix/project-recovery` | `cpu/src/apps/electribeos/eos_storage.*`, `test/test_project.c`, `docs/TASKS.md`, `docs/STATUS.md` | A project save interrupted after the old file moved to `.bak` is restored by `eos_storage_recover()`; a stale `.bak` and a `.tmp` are removed; the recovered project loads; more than eight project backups are repaired; the host suite passes | Target card-pull/install observation remains in P5.1 | Run the host recovery tests; leave P5.1 blocked on hardware. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -1082,3 +1083,25 @@ Next action:
 - Not target-verified: no MIDI input path exists, so no CC or NRPN has been
   received. The map is host data read back by the test. No panel or board has
   used the generated pages.
+
+## S6 evidence
+
+- The project save already used the pattern order: write `PRJ_nnn.tmp`, move
+  the old file to `PRJ_nnn.bak`, rename the temporary over the live name and
+  remove the backup. `eos_storage_recover()` now runs a third pass for
+  projects, so a power cut between those renames restores the last good
+  project instead of leaving it unloadable.
+- `eos_storage_project_temp_path()` and
+  `eos_storage_project_backup_path()` expose the two recovery paths. The
+  recovery pass uses the same batch of eight and repeat-until-clean rule as
+  patterns and songs.
+- `test_project` covers a backup-only project restored and loaded, a stale
+  backup beside a live project removed, a temporary removed without becoming
+  a project, and ten project backups restored across more than one batch.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3371
+  logic, 64 queue, 10 MIDI and 217 render checks pass; sanitize is 3368
+  logic, 217 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Host only. No card pull, interrupted install or target boot has been
+  observed, so P5.1 remains `BLOCKED` on hardware; this task does not move
+  any P1 gate.

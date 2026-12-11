@@ -61,12 +61,18 @@ typedef int (*t_storage_read)(void *object, t_eos_read_fn read, void *ctx);
  * of the 250 slots. */
 #define EOS_STORAGE_RECOVER_PASSES 64
 
+typedef enum {
+    RECOVER_PATTERN = 0,
+    RECOVER_SONG,
+    RECOVER_PROJECT
+} t_recover_kind;
+
 typedef struct {
     uint8_t backups[EOS_STORAGE_RECOVER_MAX];
     uint8_t temps[EOS_STORAGE_RECOVER_MAX];
     uint8_t backup_count;
     uint8_t temp_count;
-    bool song;
+    t_recover_kind kind;
 } t_recover;
 
 typedef struct {
@@ -86,7 +92,8 @@ static int _song_slot_of_name(const char *name);
 static void _map_visit(void *user, const char *name);
 static void _song_map_visit(void *user, const char *name);
 static void _recover_visit(void *user, const char *name);
-static int _recover_kind(const t_eos_storage *storage, void *ctx, bool song);
+static int _recover_kind(const t_eos_storage *storage, void *ctx,
+                         t_recover_kind kind);
 static int _save_stream(const t_eos_storage *storage, void *ctx,
                         const char *path, const char *temp,
                         const char *backup, t_storage_write writer,
@@ -145,6 +152,18 @@ void eos_storage_project_path(char *buffer, uint32_t size, uint8_t slot) {
 
     _path(buffer, size, slot, EOS_STORAGE_PROJECT_PREFIX,
           EOS_PROJECT_FILE_EXT);
+}
+
+void eos_storage_project_temp_path(char *buffer, uint32_t size,
+                                   uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_PROJECT_PREFIX, ".tmp");
+}
+
+void eos_storage_project_backup_path(char *buffer, uint32_t size,
+                                     uint8_t slot) {
+
+    _path(buffer, size, slot, EOS_STORAGE_PROJECT_PREFIX, ".bak");
 }
 
 bool eos_storage_is_atomic(const t_eos_storage *storage) {
@@ -228,8 +247,7 @@ static int _read_project(void *object, t_eos_read_fn read, void *ctx) {
  * the pattern path has always used: write the temporary, move the old file
  * to the backup, rename the temporary over the live name and remove the
  * backup. A power cut between the renames leaves the backup as the only
- * copy. Pattern recovery repairs that; song recovery is still open, so an
- * interrupted song save leaves a `.bak` beside the slot.
+ * copy; eos_storage_recover() repairs that for patterns, songs and projects.
  */
 static int _save_stream(const t_eos_storage *storage, void *ctx,
                         const char *path, const char *temp,
@@ -879,8 +897,44 @@ int eos_storage_pattern_map(const t_eos_storage *storage, void *ctx,
                                                       : EOS_STORAGE_E_IO;
 }
 
+static void _recover_temp_path(char *buffer, uint32_t size,
+                               t_recover_kind kind, uint8_t slot) {
+
+    if (kind == RECOVER_SONG) {
+        eos_storage_song_temp_path(buffer, size, slot);
+    } else if (kind == RECOVER_PROJECT) {
+        eos_storage_project_temp_path(buffer, size, slot);
+    } else {
+        eos_storage_temp_path(buffer, size, slot);
+    }
+}
+
+static void _recover_live_path(char *buffer, uint32_t size,
+                               t_recover_kind kind, uint8_t slot) {
+
+    if (kind == RECOVER_SONG) {
+        eos_storage_song_path(buffer, size, slot);
+    } else if (kind == RECOVER_PROJECT) {
+        eos_storage_project_path(buffer, size, slot);
+    } else {
+        eos_storage_path(buffer, size, slot);
+    }
+}
+
+static void _recover_backup_path(char *buffer, uint32_t size,
+                                 t_recover_kind kind, uint8_t slot) {
+
+    if (kind == RECOVER_SONG) {
+        eos_storage_song_backup_path(buffer, size, slot);
+    } else if (kind == RECOVER_PROJECT) {
+        eos_storage_project_backup_path(buffer, size, slot);
+    } else {
+        eos_storage_backup_path(buffer, size, slot);
+    }
+}
+
 static int _recover_kind(const t_eos_storage *storage, void *ctx,
-                         bool song) {
+                         t_recover_kind kind) {
 
     char path[EOS_STORAGE_PATH_LEN];
     char other[EOS_STORAGE_PATH_LEN];
@@ -894,7 +948,7 @@ static int _recover_kind(const t_eos_storage *storage, void *ctx,
         t_recover state = {0};
         uint8_t i;
 
-        state.song = song;
+        state.kind = kind;
 
         if (storage->list(ctx, _recover_visit, &state) != 0) {
             return EOS_STORAGE_E_IO;
@@ -906,12 +960,7 @@ static int _recover_kind(const t_eos_storage *storage, void *ctx,
 
         for (i = 0; i < state.temp_count; i++) {
 
-            if (song) {
-                eos_storage_song_temp_path(other, sizeof(other),
-                                           state.temps[i]);
-            } else {
-                eos_storage_temp_path(other, sizeof(other), state.temps[i]);
-            }
+            _recover_temp_path(other, sizeof(other), kind, state.temps[i]);
 
             if (storage->exists(ctx, other) &&
                 (storage->remove(ctx, other) != 0)) {
@@ -921,15 +970,9 @@ static int _recover_kind(const t_eos_storage *storage, void *ctx,
 
         for (i = 0; i < state.backup_count; i++) {
 
-            if (song) {
-                eos_storage_song_path(path, sizeof(path), state.backups[i]);
-                eos_storage_song_backup_path(other, sizeof(other),
-                                             state.backups[i]);
-            } else {
-                eos_storage_path(path, sizeof(path), state.backups[i]);
-                eos_storage_backup_path(other, sizeof(other),
-                                        state.backups[i]);
-            }
+            _recover_live_path(path, sizeof(path), kind, state.backups[i]);
+            _recover_backup_path(other, sizeof(other), kind,
+                                 state.backups[i]);
 
             if (!storage->exists(ctx, path)) {
 
@@ -956,13 +999,19 @@ int eos_storage_recover(const t_eos_storage *storage, void *ctx) {
         return EOS_STORAGE_E_ARG;
     }
 
-    result = _recover_kind(storage, ctx, false);
+    result = _recover_kind(storage, ctx, RECOVER_PATTERN);
 
     if (result != EOS_STORAGE_OK) {
         return result;
     }
 
-    return _recover_kind(storage, ctx, true);
+    result = _recover_kind(storage, ctx, RECOVER_SONG);
+
+    if (result != EOS_STORAGE_OK) {
+        return result;
+    }
+
+    return _recover_kind(storage, ctx, RECOVER_PROJECT);
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -1116,9 +1165,16 @@ static void _recover_visit(void *user, const char *name) {
         return;
     }
 
-    prefix = state->song ? "SONG_" : "PAT_";
-    slots = state->song ? EOS_STORAGE_SONG_SLOTS
-                        : EOS_STORAGE_PATTERN_SLOTS;
+    if (state->kind == RECOVER_SONG) {
+        prefix = "SONG_";
+        slots = EOS_STORAGE_SONG_SLOTS;
+    } else if (state->kind == RECOVER_PROJECT) {
+        prefix = "PRJ_";
+        slots = EOS_STORAGE_PROJECT_SLOTS;
+    } else {
+        prefix = "PAT_";
+        slots = EOS_STORAGE_PATTERN_SLOTS;
+    }
 
     slot = _slot_of_suffixed(name, prefix, ".bak");
 
