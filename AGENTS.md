@@ -27,9 +27,10 @@ This file is for whoever, or whatever, is changing the code.
 
 `electribeos` is the integration branch. Fetch `origin/electribeos` for the
 current head and branch from it, not from a stale local branch. There are no
-active claims and no `ready` task: P3.3c, P3.4 (with P3.4a and P3.4b), P3.6
-and P4.2a (transport-free MIDI input) are done. The next work is the hardware
-gates in `docs/ROADMAP.md` and the blocked tasks in `docs/TASKS.md`.
+active claims and no `ready` task: P3.3c, P3.4 (with P3.4a to P3.4d), P3.6 and
+P4.2a to P4.2c (MIDI router, task bridge and service init) are done. The next
+work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
+`docs/TASKS.md`.
 
 The authoritative host and sanitizer counts are in `docs/STATUS.md`; do not
 copy them here. Target verification is still 0.
@@ -73,7 +74,7 @@ anything:
 
     make -C test            # host logic suite
     make -C test dsp        # rendered DSP suite
-    make -C test sanitize   # all three suites under ASan and UBSan
+    make -C test sanitize   # all host suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only
     make -C test kernel_syntax  # kernel sources against stubs built from the real config
 

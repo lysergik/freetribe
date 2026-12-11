@@ -9,14 +9,14 @@ This board holds the work that is ready or in progress. The order comes from
 
 ## Current state (2026-12-11)
 
-Integration branch: `electribeos`; the base of the active claim is `03cae12`.
-Fetch `origin/electribeos` for the current head. P3.7a (project page slot
-match) and P3.7 (live SONG and SYSTEM screens) are done. P4.2c (fix the MIDI
-task init result check and test the run state) is claimed by Buffy. P4.2b
-(wire the MIDI input router to the kernel MIDI task and the app bridge),
-P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with P3.4a to
-P3.4d) and P3.6 are done. The next work after the claim is the hardware gates
-in `docs/ROADMAP.md` and the blocked tasks on this board.
+Integration branch: `electribeos`; the code head before this record was
+`03cae12`. Fetch `origin/electribeos` for the current head. No task is
+claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+screens) are done. P4.2c (fix the MIDI task init result check and test the run
+state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
+bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
+P3.4a to P3.4d) and P3.6 are done. The next work is the hardware gates in
+`docs/ROADMAP.md` and the blocked tasks on this board.
 
 ## Rules
 
@@ -102,7 +102,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | P3.7a | `done` | `P2` | Project page slot match: show the loaded project only on its own slot; a different selected slot is empty | Buffy | `fix/project-slot-match` | `eos_screen.*`, `eos_app_panel.c`, `test/test_screen.c`, `docs/UI.md`, `docs/TASKS.md`, `docs/STATUS.md` | The page shows the loaded project only when the selected slot matches the loaded slot; a different slot shows `EMPTY`; a screen test covers it; the suite passes | — | — |
 | P4.2a | `done` | `P3` | Transport-independent MIDI input: parse CC and NRPN, then apply them through the parameter registry | Buffy | `feat/p4.2a-midi-input` | `eos_midi.*` (new), `test/test_midi.c` (new), `test/test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | A raw MIDI byte stream changes the target part through the registry on the matching channel; running status, NRPN selection and data entry work; malformed, unknown and channel-mismatched messages do nothing; USB and the target MIDI task are not started; the host suite passes | — | — |
 | P4.2b | `done` | `P3` | Wire the MIDI input router to the kernel MIDI task and the app bridge; a CC or NRPN edit marks the pattern dirty and publishes it | Buffy | `feat/p4.2b-midi-wiring` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*` (new), `electribeos.c`, `cpu/src/kernel/knl_tasks.*`, `cpu/src/kernel/main.c`, `test/test_midi.c`, `test/test_app_routes.c`, `test/test_uevent.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md` | The kernel starts the TRS MIDI task; a CC or NRPN message on the selected part's channel changes that part, marks the pattern dirty and publishes the parameter; a channel mismatch or malformed message changes nothing; USB is unchanged; the host suite passes | — | — |
-| P4.2c | `claimed` | `P3` | Fix the MIDI task init result check and prove the task reaches the run state | Buffy | `fix/p4.2c-midi-init` | `cpu/src/kernel/service/svc_midi.c`, `test/test_svc_midi.c` (new), `test/stubs/freertos/task.h`, `test/Makefile`, `AGENTS.md`, `README.md`, `docs/TASKS.md`, `docs/STATUS.md` | A successful `midi_init_fsm()` enters the run state; one queued byte reaches `midi_receive_byte`; init runs once; USB is unchanged; the host suite passes | — | — |
+| P4.2c | `done` | `P3` | Fix the MIDI task init result check and prove the task reaches the run state | Buffy | `fix/p4.2c-midi-init` | `cpu/src/kernel/service/svc_midi.c`, `test/test_svc_midi.c` (new), `test/stubs/freertos/task.h`, `test/Makefile`, `AGENTS.md`, `README.md`, `docs/TASKS.md`, `docs/STATUS.md` | A successful `midi_init_fsm()` enters the run state; one queued byte reaches `midi_receive_byte`; init runs once; USB is unchanged; the host suite passes | — | — |
 
 ## Backlog (Phase 4 and 5)
 
@@ -217,9 +217,35 @@ at that commit. The current count is in `docs/STATUS.md`.
   `CMakeLists.txt` needed no edit.
 - Not verified: the host test calls the registered callback directly. It does
   not run the kernel MIDI task, the TRS UART or a controller. The queue and
-  task table are host stubs, not a scheduler. `svc_midi.c` is not in the
-  kernel syntax list because its existing callback cast and ISR declaration
-  fail that host check. USB is unchanged. Target verification stays 0.
+  task table are host stubs, not a scheduler. P4.2c later adds `svc_midi.c` to
+  kernel syntax after fixing its callback type. USB is unchanged. Target
+  verification stays 0.
+
+## P4.2c evidence
+
+- Claim `61aad57`; the implementation is `382c6e4`; this record and the status
+  update follow on `fix/p4.2c-midi-init`.
+- `_midi_init` now compares `midi_init_fsm()` with `MIDI_FSM_OK` (zero). The
+  old `if (!midi_init_fsm())` treated success as failure, so the service stayed
+  in INIT and never consumed a byte. A failed init still leaves it in INIT.
+- Sysex registration uses an adapter with the exact callback signature instead
+  of a function pointer cast. The unused `_midi_tx_buffer` was removed so the
+  file passes the host warning gate.
+- New `test_svc_midi` links the real service with FSM and UART stubs. It adds
+  10 checks: init runs once, TRS init runs once, the sysex handler registers,
+  no byte is parsed during init, the next call reaches the run state and passes
+  one byte with the exact value, and an empty run does not init or parse again.
+- `test/Makefile` adds the service binary to `test`, `sanitize` and `clean`,
+  and adds `svc_midi.c` to kernel syntax. The FreeRTOS task stub now declares
+  `vTaskNotifyGiveFromISR`. `AGENTS.md` and `README.md` say `all host suites`
+  for the sanitizer target.
+- `make -C test clean test dsp sanitize syntax kernel_syntax`: 3265 logic,
+  64 queue, 10 service and 217 render checks, all pass; sanitize is 3262, 217,
+  64 and 10. `svc_midi.c` now passes kernel syntax. The final base added 12
+  P3.7 logic checks; the service test is a new suite.
+- Not verified: the test replaces the FSM and UART with stubs. It does not run
+  the FreeRTOS scheduler, a controller, the target UART or a board. USB is
+  unchanged. Target verification stays 0.
 
 ## P3.3c evidence
 

@@ -138,7 +138,7 @@ kernel carries the DSP image inside it.
 ```sh
 make -C test            # host logic: sequencer, editor, formats, storage, screen, queue
 make -C test dsp        # rendered DSP suite: the sound engine on the host
-make -C test sanitize   # all three suites under ASan and UBSan
+make -C test sanitize   # all host suites under ASan and UBSan
 make -C test syntax     # -Werror -fsyntax-only on the target only sources
 make -C test bench      # time a 128 frame block at a chosen load
 ```
