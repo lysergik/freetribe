@@ -9,7 +9,7 @@ ends with the check that says it worked.
 
 ## Run everything that can run here
 
-    make -C test clean test dsp sanitize syntax kernel_syntax
+    make -C test clean test dsp sanitize syntax kernel_syntax docs
 
 The host logic suite, the rendered DSP suite, all of them again under ASan and
 UBSan, then the target sources compiled for warnings only. Counts are recorded
@@ -22,7 +22,7 @@ runs the first; the cross compilations need `./build.sh --install` first.
 2. Claim one ready row in `docs/TASKS.md`; name the branch and files.
 3. `git checkout -b <branch> origin/electribeos`.
 4. Edit only the claimed files; add the tests and docs the change needs.
-5. `make -C test clean test dsp sanitize syntax kernel_syntax`.
+5. `make -C test clean test dsp sanitize syntax kernel_syntax docs`.
 6. `git fetch origin && git rebase origin/electribeos`.
 7. `git checkout electribeos && git merge --ff-only <branch>`.
 8. `git push origin electribeos && git branch -d <branch>`.

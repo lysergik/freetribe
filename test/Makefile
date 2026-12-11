@@ -77,9 +77,12 @@ SOURCES := test_eos.c \
            ../cpu/src/kernel/device/dev_dsp_boot.c \
            ../cpu/src/kernel/device/dev_dsp_guard.c
 
-.PHONY: all test dsp sanitize syntax kernel_syntax clean
+.PHONY: all test dsp sanitize syntax kernel_syntax docs clean
 
 all: test dsp
+
+docs:
+	python3 check_docs.py
 
 test: test_eos test_uevent test_svc_midi
 	./test_eos

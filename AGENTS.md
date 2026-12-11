@@ -54,7 +54,7 @@ small separate task first. Two agents must not edit the same file.
 6. Before a broad documentation, cleanup or branch-deletion pass, tag and
    push `snapshot/<date>`.
 7. Before merging: `git fetch origin && git rebase origin/electribeos`, run
-   `make -C test clean test dsp sanitize syntax kernel_syntax`, then
+   `make -C test clean test dsp sanitize syntax kernel_syntax docs`, then
    `git checkout electribeos && git merge --ff-only <branch>`,
    `git push origin electribeos`, and delete the feature branch.
 
@@ -81,6 +81,7 @@ anything:
     make -C test sanitize   # all host suites under ASan and UBSan
     make -C test syntax     # the target sources, compiled for warnings only
     make -C test kernel_syntax  # kernel sources against stubs built from the real config
+    make -C test docs       # Markdown links and merge markers
 
 `./build.sh host` runs the first of those. On a machine with both toolchains,
 `./build.sh firmware` configures with `cmake --preset electribeos-debug` and
@@ -152,7 +153,7 @@ Do not copy a status fact into a second document. Link to the authority in
 
 ## Before saying it works
 
-1. `make -C test clean test dsp sanitize syntax kernel_syntax` and read the output.
+1. `make -C test clean test dsp sanitize syntax kernel_syntax docs` and read the output.
 2. If it changed cost or behaviour, re-measure and update the table in
    `ELECTRIBEOS.md`; if it changed a control, update `ELECTRIBEOS-CONTROLS.md`;
    if it changed a screen, update `docs/UI.md`.

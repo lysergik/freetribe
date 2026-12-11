@@ -27,6 +27,12 @@ jobs:
       - name: Check the firmware sources the cross compilers cannot reach
         run: make -C test syntax
 
+      - name: Check the kernel sources against the real configuration
+        run: make -C test kernel_syntax
+
+      - name: Check Markdown links and merge markers
+        run: make -C test docs
+
   # This is the only job that proves the Dockerfile still installs both cross
   # compilers: the image is built from it and then builds the firmware.
   firmware:

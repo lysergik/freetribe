@@ -40,7 +40,7 @@ rows.
     git fetch origin
     git checkout -b <branch> origin/electribeos
     # claim in docs/TASKS.md, then edit
-    make -C test clean test dsp sanitize syntax kernel_syntax
+    make -C test clean test dsp sanitize syntax kernel_syntax docs
     git fetch origin && git rebase origin/electribeos
     git checkout electribeos
     git merge --ff-only <branch>
