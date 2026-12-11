@@ -97,11 +97,23 @@ static const u8 VSB_HEADER_STUB[] = {
 };
 static const u32 VSB_ENTRY_ADDR = 0xC0000000u;
 
+/* Flat kernel.bin: 64-byte FTKERNL1 trailer, payload at the DDR base. */
+#define RAW_TRAILER_SIZE 64u
+#define RAW_ENTRY_ADDR   ALLOWED_DDR_START
+static const u8 RAW_TRAILER_MAGIC[8] = {
+        'F', 'T', 'K', 'E', 'R', 'N', 'L', '1'
+};
+static const u8 RAW_TRAILER_VERSION[8] = {
+        '0', '0', '0', '0', '0', '0', '0', '1'
+};
+
 
 /*----- Static function prototypes -----------------------------------*/
 
 static progldr_status_t _elf_detect(struct progldr *ldr, struct program *prog);
 static progldr_status_t _vsb_detect(struct progldr *ldr, struct program *prog);
+static progldr_status_t _raw_detect(struct progldr *ldr, struct program *prog);
+static bool _parse_hex_u32(const u8 *text, u32 *value);
 static bool _allowed_memory_range(u32 address, u32 size);
 
 /*----- Extern function implementations ------------------------------*/
@@ -122,6 +134,11 @@ progldr_status_t program_identify(struct progldr *ldr, struct program *prog)
 	}
 
 	status = _vsb_detect(ldr, prog);
+	if (PROGRAM_ERR_INVALID != status) {
+		return status;
+	}
+
+	status = _raw_detect(ldr, prog);
 	if (PROGRAM_ERR_INVALID != status) {
 		return status;
 	}
@@ -277,6 +294,7 @@ static progldr_status_t _vsb_detect(struct progldr *ldr, struct program *prog)
 		return PROGRAM_ERR_INVALID;
 	}
 	bool ver_is_sampler = ('S' == scratch[0x12]);
+	(void)ver_is_sampler;
 
 	// Load entire VSB (except header ofcourse) at 0xC0000000
 	prog->entry = VSB_ENTRY_ADDR;
@@ -288,6 +306,75 @@ static progldr_status_t _vsb_detect(struct progldr *ldr, struct program *prog)
 	seg->mem_size  = 0x200000;
 
 	return PROGRAM_VALID_VSB;
+}
+
+static progldr_status_t _raw_detect(struct progldr *ldr, struct program *prog)
+{
+        u8 trailer[RAW_TRAILER_SIZE];
+
+        if (ldr->source_size < RAW_TRAILER_SIZE) {
+                return PROGRAM_ERR_INVALID;
+        }
+
+        u32 trailer_offset = ldr->source_size - RAW_TRAILER_SIZE;
+        u32 bytes_read = ldr->read_bytes_cb(
+                trailer,
+                trailer_offset,
+                RAW_TRAILER_SIZE
+        );
+        if (bytes_read != RAW_TRAILER_SIZE) {
+                return PROGRAM_ERR_READ;
+        }
+
+        if (0 != memcmp(trailer, RAW_TRAILER_MAGIC,
+                        sizeof(RAW_TRAILER_MAGIC))) {
+                return PROGRAM_ERR_INVALID;
+        }
+
+        u32 payload_size;
+
+        if (0 != memcmp(&trailer[8], RAW_TRAILER_VERSION,
+                        sizeof(RAW_TRAILER_VERSION))
+         || !_parse_hex_u32(&trailer[16], &payload_size)
+         || (0 == payload_size)
+         || (payload_size != trailer_offset)
+         || !_allowed_memory_range(RAW_ENTRY_ADDR, payload_size)) {
+                return PROGRAM_ERR_INVALID;
+        }
+
+        prog->entry = RAW_ENTRY_ADDR;
+        prog->num_segments = 1;
+        struct segment *segment = &prog->segments[0];
+        segment->foffset   = 0;
+        segment->vaddr     = RAW_ENTRY_ADDR;
+        segment->file_size = payload_size;
+        segment->mem_size  = payload_size;
+
+        return PROGRAM_VALID_RAW;
+}
+
+static bool _parse_hex_u32(const u8 *text, u32 *value)
+{
+        u32 result = 0;
+
+        for (u32 i = 0; i < 8u; i++) {
+                u8 digit;
+
+                if (text[i] >= '0' && text[i] <= '9') {
+                        digit = (u8)(text[i] - '0');
+                } else if (text[i] >= 'A' && text[i] <= 'F') {
+                        digit = (u8)(text[i] - 'A' + 10);
+                } else if (text[i] >= 'a' && text[i] <= 'f') {
+                        digit = (u8)(text[i] - 'a' + 10);
+                } else {
+                        return false;
+                }
+
+                result = (result << 4) | digit;
+        }
+
+        *value = result;
+        return true;
 }
 
 static bool _allowed_memory_range(u32 address, u32 size)

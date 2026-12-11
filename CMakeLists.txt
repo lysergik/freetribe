@@ -223,21 +223,6 @@ set(bootloader_sources
 )
 list(REMOVE_DUPLICATES bootloader_sources)
 
-set(sysex_boot_sources
-  ${cpu_lib_root_sources}
-  ${cpu_lib_csl_sources}
-  ${cpu_lib_am18x_sources}
-  "${CPU_SRC_ROOT}/bootloader/core/init.S"
-  "${CPU_SRC_ROOT}/bootloader/core/startup.c"
-  "${CPU_SRC_ROOT}/sysex_boot/main.c"
-  "${CPU_SRC_ROOT}/sysex_boot/boot_proto.c"
-  "${CPU_SRC_ROOT}/sysex_boot/vectors.S"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_ddr.c"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_pinmux.c"
-  "${CPU_SRC_ROOT}/kernel/peripheral/per_uart.c"
-)
-list(REMOVE_DUPLICATES sysex_boot_sources)
-
 set(ddr_bringup_sources
   "${CPU_SRC_ROOT}/ddr_bringup.c"
   "${CPU_SRC_ROOT}/kernel/system/startup/startup.c"
@@ -646,21 +631,6 @@ add_firmware_target(
 )
 
 add_firmware_target(
-  NAME sysex_boot
-  COMPILER "${ARM_GCC}"
-  LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cpu/sysex_boot.lds"
-  OBJCOPY_TOOL "${ARM_OBJCOPY}"
-  OBJCOPY_OPTIONS --gap-fill 0x00
-  SOURCES ${sysex_boot_sources}
-  INCLUDE_DIRS ${cpu_include_dirs}
-  C_FLAGS ${bootloader_c_flags}
-  ASM_FLAGS ${bootloader_asm_flags}
-  LINK_OPTIONS ${bootloader_link_options}
-  LINK_DIRS ${cpu_link_dirs}
-  LINK_LIBS ${cpu_link_libraries}
-)
-
-add_firmware_target(
   NAME ddr_bringup
   COMPILER "${ARM_GCC}"
   LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/cpu/ddr_bringup.lds"
@@ -695,7 +665,6 @@ if(EMULATOR)
 else()
   add_custom_target(build_all ALL
     DEPENDS bootloader
-    DEPENDS sysex_boot
     DEPENDS kernel
     DEPENDS ddr_bringup
     DEPENDS dsp

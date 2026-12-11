@@ -31,7 +31,7 @@ clean:
 help:
 	@printf '%s\n' \
 		'make            build tools/sysex_boot' \
-		'make test       run the codec and kernel-trailer self-test' \
+		'make test       run the codec self-test' \
 		'make clean      remove the binary' \
 		'' \
 		'Needs librtmidi-dev (Debian/Ubuntu):' \

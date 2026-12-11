@@ -238,7 +238,7 @@ cmd_firmware() {
     [ -n "${NEWLIB_LIB:-}" ] && set -- "$@" "-DNEWLIB_LIB=$NEWLIB_LIB"
     cmake "$@"
 
-    say "building kernel, DSP and SysEx bootloader"
+    say "building kernel, DSP and SD-card bootloader"
     cmake --build --preset electribeos-kernel --parallel "$JOBS"
 
     say "artifacts"

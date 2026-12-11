@@ -320,7 +320,9 @@ static void _run_program_file(const fb_command_t *command)
 		&loader,
 		&s_program_source.descriptor
 	);
-	if (PROGRAM_VALID_ELF != status && PROGRAM_VALID_VSB != status) {
+	if (PROGRAM_VALID_ELF != status
+	 && PROGRAM_VALID_VSB != status
+	 && PROGRAM_VALID_RAW != status) {
 		f_close(&s_program_source.file);
 		_show_modal("Boot failed", _program_error_message(status), MODAL_DISMISS);
 		return;

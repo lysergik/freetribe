@@ -132,8 +132,9 @@ cmake --build --preset electribeos-kernel
 
 `APP` and `MODULE` both default to `electribeos` and must match, so that
 `common/apps/electribeos` is on both include paths. The output images are
-`build/kernel/kernel.bin` for the ARM and `build/dsp/boot.ldr` for the DSP; the
-kernel carries the DSP image inside it.
+`build/kernel/kernel.bin` for the ARM, `build/dsp/boot.ldr` for the DSP and
+`build/bootloader/bootloader.bin` for the SD-card bootloader; the kernel
+carries the DSP image inside it.
 
 **Host tests** need nothing but a C compiler:
 
@@ -146,11 +147,11 @@ make -C test docs       # Markdown links and merge markers
 make -C test bench      # time a 128 frame block at a chosen load
 ```
 
-The C++ SysEx bootloader host loader is separate and needs `librtmidi-dev`:
+The C++ SD-card bootloader host loader is separate and needs `librtmidi-dev`:
 
 ```sh
 make -C tools           # build tools/sysex_boot
-make -C tools test      # codec and kernel-trailer self-test
+make -C tools test      # codec self-test
 ```
 
 `BENCH_VOICES=8 make -C test bench` runs the engine with eight voices, every

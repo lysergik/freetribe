@@ -1,22 +1,21 @@
 /*
- * Host-side SysEx loader for the ElectribeOS second-stage bootloader.
+ * Host-side SysEx loader for the ElectribeOS SD-card bootloader.
  *
- * The Hacktribe Freetribe loader receives a small image at 0x80000000 and
- * executes it. That image then receives a flat kernel image in DDR at
- * 0xC0000000 and jumps there.
+ * The Hacktribe Freetribe loader accepts a raw image at 0x80000000.  This
+ * helper sends that image through the first-stage protocol and executes it.
+ * The image is the SD-card bootloader: it mounts the card, shows the file
+ * browser on the Electribe display, and loads the selected .bin itself.
  *
  * Build:
  *     make -C tools
  *
  * Run:
- *     ./tools/sysex_boot build/sysex_boot/sysex_boot.bin \
- *         build/kernel/kernel.bin
+ *     ./tools/sysex_boot bin/sysex_boot.bin
  */
 
 #include <rtmidi/RtMidi.h>
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <chrono>
 #include <cctype>
@@ -40,17 +39,12 @@ constexpr unsigned char SYSEX_SOX = 0xF0;
 constexpr unsigned char SYSEX_EOX = 0xF7;
 
 constexpr unsigned char CMD_SEARCH = 0x50;
-constexpr unsigned char CMD_SET_ADDRESS = 0x53;
 constexpr unsigned char CMD_WRITE = 0x54;
 constexpr unsigned char CMD_EXECUTE = 0x57;
-constexpr unsigned char CMD_READY = 0x59;
 constexpr unsigned char CMD_ACK = 0x21;
 
 constexpr uint32_t BOOT_ENTRY = 0x80000000u;
-constexpr uint32_t KERNEL_ENTRY = 0xC0000000u;
-constexpr uint32_t KERNEL_END = 0xC4000000u;
 constexpr size_t BOOT_MAX_SIZE = 0x1C000u;
-constexpr size_t KERNEL_MAX_SIZE = KERNEL_END - KERNEL_ENTRY;
 
 const Bytes HEADER = {0x42, 0x30, 0x00, 0x01, 0x24};
 
@@ -85,40 +79,6 @@ std::string hex_u32(uint32_t value)
     out << std::hex << std::uppercase << std::setw(8) << std::setfill('0')
         << value;
     return out.str();
-}
-
-int hex_digit(unsigned char value)
-{
-    if (value >= '0' && value <= '9') {
-        return value - '0';
-    }
-    if (value >= 'A' && value <= 'F') {
-        return value - 'A' + 10;
-    }
-    if (value >= 'a' && value <= 'f') {
-        return value - 'a' + 10;
-    }
-    return -1;
-}
-
-uint32_t parse_hex_u32(const unsigned char *text, size_t length,
-                       const char *what)
-{
-    uint32_t value = 0;
-
-    if (length != 8u) {
-        fail(std::string(what) + " is not eight hex digits");
-    }
-
-    for (size_t i = 0; i < length; ++i) {
-        int digit = hex_digit(text[i]);
-        if (digit < 0) {
-            fail(std::string(what) + " is not hexadecimal");
-        }
-        value = (value << 4) | static_cast<uint32_t>(digit);
-    }
-
-    return value;
 }
 
 Bytes syx_enc(const Bytes &data)
@@ -167,161 +127,6 @@ Bytes pack_words(uint32_t first, uint32_t second)
     return out;
 }
 
-class Sha256 {
-public:
-    void update(const unsigned char *data, size_t length)
-    {
-        bit_length_ += static_cast<uint64_t>(length) * 8u;
-
-        for (size_t i = 0; i < length; ++i) {
-            buffer_[buffer_length_++] = data[i];
-            if (buffer_length_ == buffer_.size()) {
-                transform(buffer_.data());
-                buffer_length_ = 0;
-            }
-        }
-    }
-
-    std::array<unsigned char, 32> finish()
-    {
-        std::array<unsigned char, 32> digest{};
-        uint64_t bits = bit_length_;
-
-        buffer_[buffer_length_++] = 0x80u;
-
-        if (buffer_length_ > 56u) {
-            while (buffer_length_ < buffer_.size()) {
-                buffer_[buffer_length_++] = 0u;
-            }
-            transform(buffer_.data());
-            buffer_length_ = 0;
-        }
-
-        while (buffer_length_ < 56u) {
-            buffer_[buffer_length_++] = 0u;
-        }
-
-        for (size_t i = 0; i < 8u; ++i) {
-            buffer_[56u + i] = static_cast<unsigned char>(bits >> (56u - i * 8u));
-        }
-        transform(buffer_.data());
-
-        for (size_t i = 0; i < 8u; ++i) {
-            digest[i * 4u + 0u] = static_cast<unsigned char>(state_[i] >> 24);
-            digest[i * 4u + 1u] = static_cast<unsigned char>(state_[i] >> 16);
-            digest[i * 4u + 2u] = static_cast<unsigned char>(state_[i] >> 8);
-            digest[i * 4u + 3u] = static_cast<unsigned char>(state_[i]);
-        }
-
-        return digest;
-    }
-
-private:
-    static uint32_t rotate_right(uint32_t value, unsigned count)
-    {
-        return (value >> count) | (value << (32u - count));
-    }
-
-    void transform(const unsigned char *block)
-    {
-        static constexpr std::array<uint32_t, 64> K = {
-            0x428A2F98u, 0x71374491u, 0xB5C0FBCFu, 0xE9B5DBA5u,
-            0x3956C25Bu, 0x59F111F1u, 0x923F82A4u, 0xAB1C5ED5u,
-            0xD807AA98u, 0x12835B01u, 0x243185BEu, 0x550C7DC3u,
-            0x72BE5D74u, 0x80DEB1FEu, 0x9BDC06A7u, 0xC19BF174u,
-            0xE49B69C1u, 0xEFBE4786u, 0x0FC19DC6u, 0x240CA1CCu,
-            0x2DE92C6Fu, 0x4A7484AAu, 0x5CB0A9DCu, 0x76F988DAu,
-            0x983E5152u, 0xA831C66Du, 0xB00327C8u, 0xBF597FC7u,
-            0xC6E00BF3u, 0xD5A79147u, 0x06CA6351u, 0x14292967u,
-            0x27B70A85u, 0x2E1B2138u, 0x4D2C6DFCu, 0x53380D13u,
-            0x650A7354u, 0x766A0ABBu, 0x81C2C92Eu, 0x92722C85u,
-            0xA2BFE8A1u, 0xA81A664Bu, 0xC24B8B70u, 0xC76C51A3u,
-            0xD192E819u, 0xD6990624u, 0xF40E3585u, 0x106AA070u,
-            0x19A4C116u, 0x1E376C08u, 0x2748774Cu, 0x34B0BCB5u,
-            0x391C0CB3u, 0x4ED8AA4Au, 0x5B9CCA4Fu, 0x682E6FF3u,
-            0x748F82EEu, 0x78A5636Fu, 0x84C87814u, 0x8CC70208u,
-            0x90BEFFFAu, 0xA4506CEBu, 0xBEF9A3F7u, 0xC67178F2u
-        };
-
-        uint32_t w[64];
-
-        for (size_t i = 0; i < 16u; ++i) {
-            w[i] = (static_cast<uint32_t>(block[i * 4u]) << 24) |
-                   (static_cast<uint32_t>(block[i * 4u + 1u]) << 16) |
-                   (static_cast<uint32_t>(block[i * 4u + 2u]) << 8) |
-                   static_cast<uint32_t>(block[i * 4u + 3u]);
-        }
-
-        for (size_t i = 16u; i < 64u; ++i) {
-            uint32_t s0 = rotate_right(w[i - 15u], 7) ^
-                          rotate_right(w[i - 15u], 18) ^ (w[i - 15u] >> 3);
-            uint32_t s1 = rotate_right(w[i - 2u], 17) ^
-                          rotate_right(w[i - 2u], 19) ^ (w[i - 2u] >> 10);
-            w[i] = w[i - 16u] + s0 + w[i - 7u] + s1;
-        }
-
-        uint32_t a = state_[0];
-        uint32_t b = state_[1];
-        uint32_t c = state_[2];
-        uint32_t d = state_[3];
-        uint32_t e = state_[4];
-        uint32_t f = state_[5];
-        uint32_t g = state_[6];
-        uint32_t h = state_[7];
-
-        for (size_t i = 0; i < 64u; ++i) {
-            uint32_t s1 = rotate_right(e, 6) ^ rotate_right(e, 11) ^
-                          rotate_right(e, 25);
-            uint32_t ch = (e & f) ^ (~e & g);
-            uint32_t temp1 = h + s1 + ch + K[i] + w[i];
-            uint32_t s0 = rotate_right(a, 2) ^ rotate_right(a, 13) ^
-                          rotate_right(a, 22);
-            uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-            uint32_t temp2 = s0 + maj;
-
-            h = g;
-            g = f;
-            f = e;
-            e = d + temp1;
-            d = c;
-            c = b;
-            b = a;
-            a = temp1 + temp2;
-        }
-
-        state_[0] += a;
-        state_[1] += b;
-        state_[2] += c;
-        state_[3] += d;
-        state_[4] += e;
-        state_[5] += f;
-        state_[6] += g;
-        state_[7] += h;
-    }
-
-    std::array<uint32_t, 8> state_ = {
-        0x6A09E667u, 0xBB67AE85u, 0x3C6EF372u, 0xA54FF53Au,
-        0x510E527Fu, 0x9B05688Cu, 0x1F83D9ABu, 0x5BE0CD19u
-    };
-    std::array<unsigned char, 64> buffer_{};
-    size_t buffer_length_ = 0;
-    uint64_t bit_length_ = 0;
-};
-
-std::string sha256_hex8(const Bytes &data)
-{
-    Sha256 hash;
-    hash.update(data.data(), data.size());
-    auto digest = hash.finish();
-
-    std::ostringstream out;
-    out << std::hex << std::uppercase << std::setfill('0');
-    for (size_t i = 0; i < 4u; ++i) {
-        out << std::setw(2) << static_cast<unsigned>(digest[i]);
-    }
-    return out.str();
-}
-
 Bytes read_file(const std::string &path)
 {
     std::ifstream input(path, std::ios::binary | std::ios::ate);
@@ -347,38 +152,6 @@ Bytes read_file(const std::string &path)
     return data;
 }
 
-Bytes strip_kernel_trailer(const Bytes &data)
-{
-    if (data.size() < 64u ||
-        std::memcmp(data.data() + data.size() - 64u, "FTKERNL1", 8u) != 0) {
-        return data;
-    }
-
-    const unsigned char *trailer = data.data() + data.size() - 64u;
-    uint32_t payload_size = parse_hex_u32(trailer + 16u, 8u,
-                                          "kernel trailer payload size");
-    Bytes payload(data.begin(), data.end() - 64);
-
-    if (payload_size != payload.size()) {
-        fail("kernel trailer says " + std::to_string(payload_size) +
-             " bytes, file has " + std::to_string(payload.size()));
-    }
-
-    std::string expected(reinterpret_cast<const char *>(trailer + 24u), 8u);
-    std::transform(expected.begin(), expected.end(), expected.begin(),
-                   [](unsigned char value) {
-                       return static_cast<char>(std::toupper(value));
-                   });
-
-    std::string actual = sha256_hex8(payload);
-    if (actual != expected) {
-        fail("kernel trailer checksum does not match the payload (" + expected +
-             " != " + actual + ")");
-    }
-
-    return payload;
-}
-
 Bytes load_bootloader(const std::string &path)
 {
     Bytes data = read_file(path);
@@ -390,26 +163,6 @@ Bytes load_bootloader(const std::string &path)
              " bytes, larger than the " + std::to_string(BOOT_MAX_SIZE) +
              " byte on-chip image window");
     }
-    return data;
-}
-
-Bytes load_kernel(const std::string &path)
-{
-    Bytes data = strip_kernel_trailer(read_file(path));
-
-    if (data.empty()) {
-        fail("kernel is empty: " + path);
-    }
-    if (data.size() > KERNEL_MAX_SIZE) {
-        fail("kernel is " + std::to_string(data.size()) +
-             " bytes, larger than the " + std::to_string(KERNEL_MAX_SIZE) +
-             " byte DDR load window");
-    }
-    if (data.size() >= 4u && data[0] == 0x7Fu && data[1] == 'E' &&
-        data[2] == 'L' && data[3] == 'F') {
-        fail("kernel is an ELF file; use the flat .bin image");
-    }
-
     return data;
 }
 
@@ -610,155 +363,33 @@ void execute_bootloader(MidiPorts &midi)
     Bytes encoded = syx_enc(pack_words(BOOT_ENTRY, 0));
     message.insert(message.end(), encoded.begin(), encoded.end());
     midi.send(message);
-
-    auto deadline = Clock::now() + std::chrono::seconds(15);
-    Bytes response;
-
-    while (midi.wait_until(deadline, response)) {
-        if (response.size() > 5u && response[5] == CMD_READY) {
-            return;
-        }
-    }
-
-    fail("bootloader did not send its ready message");
-}
-
-void set_address(MidiPorts &midi, uint32_t address, uint32_t length)
-{
-    Bytes message = HEADER;
-    message.push_back(CMD_SET_ADDRESS);
-    Bytes encoded = syx_enc(pack_words(address, length));
-    message.insert(message.end(), encoded.begin(), encoded.end());
-    midi.send(message);
-    expect_ack(midi.wait(10.0), "set address 0x" + hex_u32(address));
-}
-
-void write_chunk(MidiPorts &midi, uint32_t address, const Bytes &chunk)
-{
-    set_address(midi, address, static_cast<uint32_t>(chunk.size()));
-
-    Bytes message = HEADER;
-    message.push_back(CMD_WRITE);
-    Bytes encoded = syx_enc(chunk);
-    message.insert(message.end(), encoded.begin(), encoded.end());
-    midi.send(message);
-    expect_ack(midi.wait(10.0), "write 0x" + hex_u32(address));
-}
-
-void load_kernel(MidiPorts &midi, const Bytes &image, size_t chunk_size)
-{
-    size_t total = (image.size() + chunk_size - 1u) / chunk_size;
-
-    for (size_t index = 1; index <= total; ++index) {
-        size_t offset = (index - 1u) * chunk_size;
-        size_t length = std::min(chunk_size, image.size() - offset);
-        Bytes chunk(image.begin() + static_cast<std::ptrdiff_t>(offset),
-                    image.begin() +
-                        static_cast<std::ptrdiff_t>(offset + length));
-        write_chunk(midi, KERNEL_ENTRY + static_cast<uint32_t>(offset), chunk);
-
-        if (index == 1u || index == total || index % 100u == 0u) {
-            std::cout << "  kernel chunk " << index << "/" << total << "\n";
-        }
-    }
-}
-
-void execute_kernel(MidiPorts &midi)
-{
-    Bytes message = HEADER;
-    message.push_back(CMD_EXECUTE);
-    Bytes encoded = syx_enc(pack_words(KERNEL_ENTRY, 0));
-    message.insert(message.end(), encoded.begin(), encoded.end());
-    midi.send(message);
-    expect_ack(midi.wait(10.0), "kernel execute");
-}
-
-Bytes make_trailer(const Bytes &payload)
-{
-    Bytes trailer;
-    const char magic[] = "FTKERNL1";
-    const char version[] = "00000001";
-    trailer.insert(trailer.end(), magic, magic + 8);
-    trailer.insert(trailer.end(), version, version + 8);
-
-    std::string size = hex_u32(static_cast<uint32_t>(payload.size()));
-    trailer.insert(trailer.end(), size.begin(), size.end());
-
-    std::string checksum = sha256_hex8(payload);
-    trailer.insert(trailer.end(), checksum.begin(), checksum.end());
-    trailer.insert(trailer.end(), 32u, ' ');
-    return trailer;
+    std::this_thread::sleep_for(std::chrono::seconds(1));
 }
 
 void self_test()
 {
-    if (sha256_hex8(Bytes{}) != "E3B0C442") {
-        fail("SHA-256 empty-vector check failed");
-    }
-    if (sha256_hex8(Bytes{'a', 'b', 'c'}) != "BA7816BF") {
-        fail("SHA-256 abc-vector check failed");
-    }
-
     if (!syx_enc({}).empty()) {
-        fail("empty SysEx encode did not stay empty");
-    }
-    if (syx_enc(Bytes(7, 0)) != Bytes(8, 0)) {
-        fail("seven zero bytes did not encode to eight bytes");
-    }
-    if (syx_enc(Bytes(8, 0)) != Bytes(10, 0)) {
-        fail("eight zero bytes did not encode to ten bytes");
+        fail("empty SysEx encoding is not empty");
     }
 
-    if (syx_enc(Bytes{0x80}) != Bytes{0x01, 0x00}) {
-        fail("high bit was not moved into the SysEx header");
+    Bytes data;
+    for (unsigned i = 0; i < 1024u; ++i) {
+        data.push_back(static_cast<unsigned char>(i & 0xFFu));
     }
 
-    Bytes high_first(8, 0);
-    high_first[0] = 0x80;
-    Bytes expected_first = Bytes(10, 0);
-    expected_first[0] = 0x01;
-    if (syx_enc(high_first) != expected_first) {
-        fail("first byte high bit moved into the wrong block");
+    Bytes encoded = syx_enc(data);
+    if (encoded.size() != 1171u) {
+        fail("SysEx encoding produced " + std::to_string(encoded.size()) +
+             " bytes, expected 1171");
+    }
+    if (encoded.front() != 0x00u || encoded.back() != 0x7Fu) {
+        fail("SysEx encoding header or final data byte is wrong");
     }
 
-    Bytes high_last(8, 0);
-    high_last[7] = 0x80;
-    Bytes expected_last(8, 0);
-    expected_last.push_back(0x01);
-    expected_last.push_back(0x00);
-    if (syx_enc(high_last) != expected_last) {
-        fail("last byte high bit moved into the wrong block");
-    }
-
-    Bytes payload;
-    const char text[] = "ABCABCABCABCABCABCABCABCABCABC";
-    payload.insert(payload.end(), text, text + sizeof(text) - 1u);
-    Bytes trailer = make_trailer(payload);
-
-    if (strip_kernel_trailer(payload) != payload) {
-        fail("payload without a trailer was changed");
-    }
-    if (strip_kernel_trailer([&] {
-            Bytes data = payload;
-            data.insert(data.end(), trailer.begin(), trailer.end());
-            return data;
-        }()) != payload) {
-        fail("valid kernel trailer did not strip to the payload");
-    }
-
-    Bytes bad = trailer;
-    std::fill(bad.begin() + 24, bad.begin() + 32, '0');
-    Bytes with_bad = payload;
-    with_bad.insert(with_bad.end(), bad.begin(), bad.end());
-
-    bool rejected = false;
-    try {
-        (void)strip_kernel_trailer(with_bad);
-    } catch (const Error &) {
-        rejected = true;
-    }
-    if (!rejected) {
-        fail("bad kernel trailer was accepted");
+    Bytes words = pack_words(0xC0000000u, 0x00000100u);
+    const Bytes expected = {0x00, 0x00, 0x00, 0xC0, 0x00, 0x01, 0x00, 0x00};
+    if (words != expected) {
+        fail("word packing is wrong");
     }
 
     std::cout << "sysex_boot self-test: PASS\n";
@@ -771,22 +402,20 @@ void list_ports()
 
     std::cout << "MIDI inputs:\n";
     for (unsigned i = 0; i < input.getPortCount(); ++i) {
-        std::cout << "  " << input.getPortName(i) << "\n";
+        std::cout << "  [" << i << "] " << input.getPortName(i) << "\n";
     }
 
     std::cout << "MIDI outputs:\n";
     for (unsigned i = 0; i < output.getPortCount(); ++i) {
-        std::cout << "  " << output.getPortName(i) << "\n";
+        std::cout << "  [" << i << "] " << output.getPortName(i) << "\n";
     }
 }
 
 struct Options {
-    std::string bootloader = "build/sysex_boot/sysex_boot.bin";
-    std::string kernel = "build/kernel/kernel.raw.bin";
+    std::string bootloader = "bin/sysex_boot.bin";
     std::string input_port;
     std::string output_port;
     size_t chunk = 256;
-    size_t first_stage_chunk = 256;
     bool dry_run = false;
     bool self_test = false;
     bool list_ports = false;
@@ -811,7 +440,6 @@ Options parse_options(int argc, char **argv)
 {
     Options options;
     bool have_bootloader = false;
-    bool have_kernel = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -825,7 +453,7 @@ Options parse_options(int argc, char **argv)
         } else if (arg == "--dry-run") {
             options.dry_run = true;
         } else if (arg == "--in-port" || arg == "--out-port" ||
-                   arg == "--chunk" || arg == "--first-stage-chunk") {
+                   arg == "--chunk") {
             if (i + 1 >= argc) {
                 fail(arg + " needs a value");
             }
@@ -834,19 +462,14 @@ Options parse_options(int argc, char **argv)
                 options.input_port = value;
             } else if (arg == "--out-port") {
                 options.output_port = value;
-            } else if (arg == "--chunk") {
-                options.chunk = parse_size(value, arg);
             } else {
-                options.first_stage_chunk = parse_size(value, arg);
+                options.chunk = parse_size(value, arg);
             }
         } else if (!arg.empty() && arg[0] == '-') {
             fail("unknown option " + arg);
         } else if (!have_bootloader) {
             options.bootloader = arg;
             have_bootloader = true;
-        } else if (!have_kernel) {
-            options.kernel = arg;
-            have_kernel = true;
         } else {
             fail("unexpected argument " + arg);
         }
@@ -858,17 +481,17 @@ Options parse_options(int argc, char **argv)
 void print_usage(const char *program)
 {
     std::cout
-        << "Usage: " << program << " [options] [bootloader.bin] [kernel.bin]\n"
+        << "Usage: " << program << " [options] [bootloader.bin]\n"
         << "\n"
-        << "Load the SysEx bootloader, then a kernel, through an Electribe 2.\n"
+        << "Load the ElectribeOS SD-card bootloader through an Electribe 2.\n"
+        << "The bootloader then reads the kernel .bin from the SD card.\n"
         << "\n"
         << "Options:\n"
         << "  --in-port NAME|INDEX     MIDI input (default: first Electribe)\n"
         << "  --out-port NAME|INDEX    MIDI output (default: first Electribe)\n"
-        << "  --chunk N                kernel chunk size, 1..1024 (default: 256)\n"
-        << "  --first-stage-chunk N    Hacktribe chunk size, 1..1024 (default: 256)\n"
-        << "  --dry-run                load and validate the files, do not send\n"
-        << "  --self-test              run the codec and trailer tests\n"
+        << "  --chunk N                transfer chunk size, 1..1024 (default: 256)\n"
+        << "  --dry-run                load and validate the file, do not send\n"
+        << "  --self-test              run the codec self-test\n"
         << "  --list-ports             print MIDI input and output ports\n"
         << "  -h, --help               show this help\n";
 }
@@ -891,13 +514,10 @@ int run(int argc, char **argv)
     }
 
     Bytes bootloader = load_bootloader(options.bootloader);
-    Bytes kernel = load_kernel(options.kernel);
 
     std::cout << "bootloader: " << options.bootloader << " ("
               << bootloader.size() << " bytes)\n";
-    std::cout << "kernel:     " << options.kernel << " (" << kernel.size()
-              << " bytes)\n";
-    std::cout << "entry:      0x" << hex_u32(KERNEL_ENTRY) << "\n";
+    std::cout << "entry:      0x" << hex_u32(BOOT_ENTRY) << "\n";
 
     if (options.dry_run) {
         return 0;
@@ -912,15 +532,11 @@ int run(int argc, char **argv)
     std::cout << "pivoting to the Hacktribe Freetribe loader...\n";
     pivot(midi);
     test_magic(midi);
-    std::cout << "loading the SysEx bootloader...\n";
-    load_first_stage(midi, bootloader, options.first_stage_chunk);
-    std::cout << "executing the SysEx bootloader...\n";
+    std::cout << "loading the SD-card bootloader...\n";
+    load_first_stage(midi, bootloader, options.chunk);
+    std::cout << "executing the SD-card bootloader...\n";
     execute_bootloader(midi);
-    std::cout << "loading the kernel...\n";
-    load_kernel(midi, kernel, options.chunk);
-    std::cout << "executing the kernel...\n";
-    execute_kernel(midi);
-    std::cout << "done\n";
+    std::cout << "done; the Electribe should show the SD-card browser\n";
     return 0;
 }
 

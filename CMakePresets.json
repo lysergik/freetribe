@@ -57,7 +57,7 @@
         {
             "name": "bootloader",
             "displayName": "Bootloader",
-            "configurePreset": "firmware-debug",
+            "configurePreset": "electribeos-debug",
             "targets": [
                 "bootloader"
             ]
@@ -69,15 +69,7 @@
             "targets": [
                 "kernel",
                 "dsp",
-                "sysex_boot"
-            ]
-        },
-        {
-            "name": "sysex-boot",
-            "displayName": "SysEx Bootloader",
-            "configurePreset": "electribeos-debug",
-            "targets": [
-                "sysex_boot"
+                "bootloader"
             ]
         },
         {

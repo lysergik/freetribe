@@ -1,4 +1,4 @@
-# SysEx bootloader
+# SD-card bootloader
 
 Status: built on the host
 Owner: platform/boot
@@ -7,13 +7,41 @@ Last reviewed: 2026-12-11
 This is the two-stage path for running the ElectribeOS kernel from RAM without
 flashing it:
 
-1. The Hacktribe Freetribe loader copies a small image to on-chip RAM at
+1. The Hacktribe Freetribe loader copies `sysex_boot` to on-chip RAM at
    `0x80000000` and jumps there.
-2. That image, `sysex_boot`, receives a flat kernel image over TRS MIDI SysEx,
-   writes it to DDR at `0xC0000000`, and jumps to the kernel entry.
+2. That image is the SD-card bootloader. It mounts the card, shows a file
+   browser on the Electribe display, and loads the selected `.bin` into DDR at
+   `0xC0000000` before jumping to it.
 
-The bootloader is not a firmware updater. It does not write flash and it does
-not survive a power cycle. A power cycle returns to Hacktribe.
+The kernel is not transferred over MIDI. The first stage loads only the
+bootloader; after that the SD card is the source. The bootloader is not a
+firmware updater. It does not write flash and it does not survive a power
+cycle. A power cycle returns to Hacktribe.
+
+## What the screen does
+
+At startup the bootloader looks for an SD card:
+
+- No card: the browser shows `No SD card detected` and only the flash actions.
+- Card present: the browser lists `Boot from flash`, `Install bootloader`,
+  `Dump flash to SD`, the parent entry (`..` or `.`), then directories and
+  files. Directories sort before files.
+
+The main encoder scrolls. `ENTER` opens a directory or boots the selected
+file. Holding the power button shuts down. A selected program is checked by
+`cpu/src/bootloader/cmd/program_loader.c`:
+
+- an ELF image with a loadable segment in the DDR window;
+- a VSB image;
+- a flat `.bin` with the 64-byte `FTKERNL1` trailer that the kernel build
+  produces. The trailer carries the ASCII version `00000001` and the payload
+  size in hex at offset 16; the loader checks the magic, version, size and
+  range before copying.
+
+Copy `build/kernel/kernel.bin` to the card. `build/kernel/kernel.raw.bin` has
+no trailer and is rejected. The bootloader does not verify the trailer's
+SHA-256 checksum; the size and the short-read check catch a truncated file,
+not a corrupt bit.
 
 ## Memory layout
 
@@ -22,14 +50,15 @@ not survive a power cycle. A power cycle returns to Hacktribe.
 | Bootloader code and data | `0x80000000` | 112 KiB before the MMU page table |
 | Bootloader MMU page table | `0x8001C000` | 16 KiB |
 | Bootloader stack and vectors | `0xFFFF0000` | 8 KiB |
-| Kernel load window | `0xC0000000` to `0xC4000000` | 64 MiB |
+| Kernel load window | `0xC0000000` to `0xC3C00000` | 60 MiB |
 | Kernel entry | `0xC0000000` | exact |
 
 The linker asserts that the bootloader image and BSS stay below the page table.
-The current build uses 9,808 bytes of the 112 KiB region and produces a 6,248
-byte `.bin`.
+The production image uses 95,908 bytes of the 112 KiB region and produces a
+95,908 byte `.bin`. The bootloader's own BSS lives in `DDR2_RESERVED` at
+`0xC3C00000`, outside the program load window.
 
-## Protocol
+## First-stage protocol
 
 Requests use the Korg SysEx header:
 
@@ -52,20 +81,14 @@ F0 42 50 01 30 <echo> 24 01 01 00 00 00 00 00 F7
 | Command | Meaning |
 | --- | --- |
 | `0x50` | Search device request, `F0 42 50 00 <echo> F7` |
-| `0x53` | Set write address and length, 8 decoded bytes |
-| `0x54` | Write data; the decoded length must equal the length from `0x53` |
-| `0x57` | Execute; the decoded address must be `0xC0000000` |
-| `0x59` | Bootloader ready, sent once at startup |
+| `0x54` | Write data; the first-stage loader appends it to the image |
+| `0x57` | Execute `0x80000000` |
 | `0x21` | Acknowledge |
-| `0x22` | Error |
 
-`0x53` and `0x57` carry two little-endian 32-bit words encoded with the same
-7-bit SysEx codec the rest of the firmware uses. `0x54` carries the chunk
-directly. A write is accepted only inside the kernel load window; the
-bootloader never writes its own RAM or the page table.
-
-The chunk limit is 1024 bytes. The host loader defaults to 256 bytes because
-that is the known-working size for the Hacktribe first-stage loader.
+`0x57` carries the entry as two little-endian 32-bit words encoded with the
+same 7-bit SysEx codec the rest of the firmware uses. The chunk limit is 1024
+bytes. The host loader defaults to 256 bytes because that is the known-working
+size for the Hacktribe first-stage loader.
 
 ## Build and run
 
@@ -76,37 +99,37 @@ sudo apt-get install -y librtmidi-dev
 ./build.sh --install
 ./build.sh firmware
 make -C tools
-./tools/sysex_boot \
-    build/sysex_boot/sysex_boot.bin \
-    build/kernel/kernel.raw.bin
+./tools/sysex_boot bin/sysex_boot.bin
 ```
 
-`tools/sysex_boot` also accepts `build/kernel/kernel.bin`. It removes and
-verifies the 64-byte `FTKERNL1` trailer before transfer, so the bootloader
-receives the same flat image the kernel linker produced. The checked-in
-`bin/sysex_boot.bin` is the same image for the first-stage loader.
+`build.sh firmware` builds `build/bootloader/bootloader.bin` from the
+`electribeos-debug` preset. The checked-in `bin/sysex_boot.bin` is the
+production image built with the bootloader install check enabled and the early
+debug delay disabled. Either image fits the 112 KiB window.
 
-Run `make -C tools test` for the codec and kernel-trailer self-test.
-
-The loader uses the first-stage protocol from Hacktribe:
+Run `make -C tools test` for the codec self-test. The loader uses the
+first-stage protocol from Hacktribe:
 
 - search the device;
 - pivot to the Freetribe loader;
 - test its magic word;
 - send `sysex_boot` in 256-byte chunks;
-- execute `0x80000000`;
-- wait for the `0x59` ready response;
-- send the kernel with `0x53`/`0x54`;
-- execute `0xC0000000`.
+- execute `0x80000000`.
+
+It does not send `0x53` set-address commands or a kernel. Those belonged to the
+removed second-stage SysEx receiver.
 
 ## Limits and unverified parts
 
-- This has never run on an Electribe 2. The bootloader cross-builds and the
-  protocol parser has host tests, but the UART timing, the first-stage handoff
-  and the kernel jump are not target-verified.
+- This has never run on an Electribe 2. The bootloader cross-builds, the
+  program detector has host tests, and the first-stage codec is tested, but
+  the panel, LCD, SD-card mount, UART timing, first-stage handoff and kernel
+  jump are not target-verified.
 - The transfer is RAM only. A power cycle loses the kernel and returns to
   Hacktribe.
 - The first-stage Hacktribe loader must be present. The bootloader does not
   replace the factory bootloader or the SD-card firmware update path.
-- A 1.1 MB kernel at 31,250 baud takes minutes, not seconds. The loader prints
-  progress every 100 chunks.
+- The card must be FAT-formatted. Without a card the bootloader cannot load a
+  kernel; it still offers the flash actions.
+- A selected `.bin` must carry the `FTKERNL1` trailer. The loader checks the
+  size but not the checksum.
