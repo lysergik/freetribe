@@ -52,7 +52,7 @@ never returns. A normal boot writes:
 ```text
 boot: bootloader ready
 program: /kernel.bin
-size: 0x10d1e2
+size: 0x10d222
 identify: 3
 load: start
 load: 0
@@ -60,11 +60,11 @@ entry: 0xc0000000
 handoff: jump
 ```
 
-The values are the program-loader status (`0` is `PROGRAM_OK`) and the entry
-address. If the file stops at `load: start`, the SD read did not finish. If it
-stops after `handoff: jump`, the bootloader reached the kernel; the next
-failure is in the kernel or in the hardware state it inherits. Remove or
-rename the file to start a fresh log.
+The values are the program-loader status (`0` is `PROGRAM_OK`), the file size
+and the entry address. If the file stops at `load: start`, the SD read did
+not finish. If it stops after `handoff: jump`, the bootloader reached the
+kernel; the next failure is in the kernel or in the hardware state it
+inherits. Remove or rename the file to start a fresh log.
 
 The handoff disables the MMU and caches before `bx` and leaves GPIO, pinmux,
 AINTC and the vector table to the kernel. The kernel reset path expects that
