@@ -23,10 +23,10 @@ The rules below exist to make parallel work boring.
 
 ## Current state (2026-12-11)
 
-The integration branch is `electribeos`; the head before this documentation
-pass was `2c45bec`. Fetch `origin/electribeos` for the current head. No task
-is claimed and no task is `ready`: P3.3c, P3.4 and P3.6 are done. The next
-work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
+The integration branch is `electribeos`. Fetch `origin/electribeos` for the
+current head. No task is claimed and no task is `ready`: P3.3c, P3.4 (with
+P3.4a and P3.4b), P3.6 and P4.2a (transport-free MIDI input) are done. The
+next work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
 `docs/TASKS.md`.
 
 Claim one task in `docs/TASKS.md` before the first edit. If a task needs a

@@ -18,11 +18,11 @@ not satisfy the gate or change a target claim.
 
 ## Current position (2026-12-11)
 
-Host-side, P2.1 to P2.8, P3.1, P3.2, P3.3, P3.4, P3.5 and P3.6 are done and
-merged into `electribeos`: the UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY,
-the scene overlay, the feedback audit, the sample manager, the pattern
-lifecycle, the project container, the performance controls and the parameter
-registry. The test-use priorities are in `docs/TASKS.md`; the owner's planning
+Host-side, P2.1 to P2.8, P3.1, P3.2, P3.3, P3.4, P3.5, P3.6 and P4.2a are
+done and merged into `electribeos`: the UI frame, PERFORM, SEQUENCE, SOUND,
+LIBRARY, the scene overlay, the feedback audit, the sample manager, the
+pattern lifecycle, the project container, the performance controls, the
+parameter registry and the transport-free MIDI input router. The test-use priorities are in `docs/TASKS.md`; the owner's planning
 estimate is in `docs/PROGRESS.md`.
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to

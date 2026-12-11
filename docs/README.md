@@ -21,21 +21,17 @@ estimate, not a status claim.
 Do not read the whole repository before choosing a task. Read the task, then
 the documents and files it names.
 
-## Current parallel start (2026-12-10)
+## Current state (2026-12-11)
 
-The integration branch is `electribeos`; the code head before this
-documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
-head. No task is claimed. Three ready tasks have disjoint primary files:
+The integration branch is `electribeos`. Fetch `origin/electribeos` for the
+current head. No task is claimed and no task is `ready`: P3.3c, P3.4 (with
+P3.4a and P3.4b), P3.6 and P4.2a (transport-free MIDI input) are done. The
+next work is the hardware gates in `docs/ROADMAP.md` and the blocked tasks in
+`docs/TASKS.md`.
 
-- P3.4 project container: `eos_project.*`, `eos_storage.*`,
-  `eos_app_panel.c`, `test/test_project.c`.
-- P3.6 parameter registry and MIDI map: `eos_param.*`, `eos_ui.*`,
-  `eos_panel_actions.c`, `test/test_param.c`.
-- P3.3c song panel route test: `test/test_app_routes.c`, `test/Makefile`.
-
-Claim one row in `docs/TASKS.md` before the first edit. `docs/WORKFLOW.md`
-has the branch, test, rebase and merge commands. If a task needs a file from
-another row, split the interface first.
+Claim one task in `docs/TASKS.md` before the first edit. `docs/WORKFLOW.md`
+has the branch, test, rebase and merge commands. If a task needs a file owned
+by another task, split the interface first.
 
 ## Authority table
 

@@ -2,7 +2,7 @@
 
 Status: front door and quick orientation
 Owner: integrator
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 A clean-room replacement operating system for the **Korg Electribe 2** /
 **2S** music production station.
@@ -43,7 +43,7 @@ rejected by GitHub until a history bridge is deliberately made. Snapshot tags
 The test-use milestone and priorities are in [docs/TASKS.md](docs/TASKS.md);
 the owner's planning estimate is in [docs/PROGRESS.md](docs/PROGRESS.md).
 If you are an agent starting work, read [docs/README.md](docs/README.md)
-first; it names the current parallel-safe tasks and the claim procedure.
+first; it names the claim procedure and the current integration state.
 
 ## What it does
 
@@ -56,8 +56,8 @@ first; it names the current parallel-safe tasks and the claim procedure.
 | **Modulation** | 8 slot matrix, 2 LFOs, amp and filter envelopes, velocity and key track |
 | **Effects** | 16: chorus, flanger, phaser, tremolo, delay, ping pong, tape echo, plate, hall, spring, compressor, overdrive, fold, bitcrush, decimator, ring mod |
 | **Sequencing** | Swing, micro timing, ratchets, probability, per step parameter locks, glide, gate arp, fill |
-| **Performance** | 8 mute scenes with crossfade, 64 entry pattern chain, played notes through a 32 entry ring so a pad sounds on the engine's next sample |
-| **Storage** | SD card, patterns and samples, tagged sections with CRC32, WAV import |
+| **Performance** | 8 mute scenes with crossfade, 64 entry song chain, played notes through a 32 entry ring so a pad sounds on the engine's next sample |
+| **Storage** | SD card, patterns, songs, projects and samples, tagged sections with CRC32, WAV import |
 
 ## How it fits together
 

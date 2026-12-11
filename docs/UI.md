@@ -3,7 +3,7 @@
 Status: `SPEC` for the target; the frame contract is `BUILT-HOST` and the
 existing shell is `WIRED`
 Owner: UI workstream
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 This document is the design contract for the screen and the controls. It is
 deliberately opinionated. `usermanual.md` is the player-facing manual;
@@ -563,7 +563,8 @@ These need a decision before the UI work is considered settled:
 - Scenes are **8**. This document, the manual, the control map and the scene
   model agree, and no document says 16 any more (decision 0002).
 - Where a saved song lives is settled: `SONG_nnn.eosong` on the card. The
-  project file that collects the songs is not built.
+  project file that collects the songs is built and host-tested; no card or
+  LCD has run it.
 - Whether the home grid shows 16 parts as 4 by 4 cells with a meter or a
   larger selected-part panel with a smaller grid. The 4 by 4 grid is the
   default because it preserves the performance overview.

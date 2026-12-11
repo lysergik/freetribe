@@ -2,7 +2,7 @@
 
 Status: target behaviour and player-facing reference
 Owner: product/UI workstream
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 ElectribeOS is a clean-room operating system for the Korg Electribe 2.
 This manual describes the instrument as a finished music product: what each
@@ -1368,8 +1368,8 @@ copied to another card needs the samples; `CARD > COLLECT` copies them. `M22`.
 The chain belongs to the song, so loading the next pattern keeps the running
 order. A song file (`.eossong`) writes its entries, bar counts, transpose and
 scene and reads them back; the card path and the project that collects songs
-are the next step. The target stores the chain with the song, not with the
-pattern. `M16`, `R8`.
+are host-tested, with no card or LCD. The target stores the chain with the
+song, not with the pattern. `M16`, `R8`.
 
 ### 11.7 Format versions
 
@@ -1995,10 +1995,10 @@ The collect command is target work. `M22`, `R8`, `R9`.
 | Part editor | `WIRED` |
 | Note entry and record | `BUILT-HOST` |
 | Sample manager | `WIRED`; list, waveform, start/end/loop/tune/root edit, import, assign, detail and audition |
-| MIDI and USB | `SPEC` |
-| System menu | `SPEC` |
-| Songs and projects | `SPEC` |
-| Parameter registry and MIDI map | `BUILT-HOST`; the registry and the map data are host-tested, MIDI input is `SPEC` |
+| MIDI and USB | `BUILT-HOST` for the transport-free CC/NRPN input router; `SPEC` for USB and the target MIDI task |
+| System menu | `SPEC`; the PROJECT page is `BUILT-HOST` |
+| Songs and projects | `BUILT-HOST`; the song and project models, files and panel routes are host-tested, no card or LCD |
+| Parameter registry and MIDI map | `BUILT-HOST`; the registry, the map data and the transport-free input router are host-tested; USB and the target MIDI task are not started |
 | Graphics UI toolkit | `WIRED` |
 | Hardware boot | `BLOCKED` |
 

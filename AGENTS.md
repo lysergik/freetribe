@@ -25,10 +25,10 @@ This file is for whoever, or whatever, is changing the code.
 
 ## Current integration state (2026-12-11)
 
-`electribeos` is the integration branch; the head before this documentation
-pass was `2c45bec`. Fetch `origin/electribeos` for the current head and branch
-from it, not from a stale local branch. There are no active claims and no
-`ready` task: P3.3c, P3.4 and P3.6 are done. The next work is the hardware
+`electribeos` is the integration branch. Fetch `origin/electribeos` for the
+current head and branch from it, not from a stale local branch. There are no
+active claims and no `ready` task: P3.3c, P3.4 (with P3.4a and P3.4b), P3.6
+and P4.2a (transport-free MIDI input) are done. The next work is the hardware
 gates in `docs/ROADMAP.md` and the blocked tasks in `docs/TASKS.md`.
 
 The authoritative host and sanitizer counts are in `docs/STATUS.md`; do not
