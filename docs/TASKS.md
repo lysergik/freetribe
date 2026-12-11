@@ -10,11 +10,11 @@ This board holds the work that is ready or in progress. The order comes from
 ## Current state (2026-12-11)
 
 Integration branch: `electribeos`; the code head before this record was
-`b4a4775`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
+`c255f47`. Fetch `origin/electribeos` for the current head. The BF523 DSP,
 the `attenuate` fallback and the local-only stock image, the sysex debug channel and the
 DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
-(project recovery) and S7 (MIDI program-change load) are done; no task is
-claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
+(project recovery), S7 (MIDI program-change load) and S8 (factory project on
+an empty card) are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
 screens) are done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
@@ -75,6 +75,7 @@ The first build that is useful to a player, not a demo. It is met when every
 | S5 | `done` | `P1` | Reduce panel and screen work in the 1 kHz loop (audit P1.8) | Buffy | `electribeos` | `eos_app_panel.*`, `eos_app.h`, `electribeos.c`, `svc_panel.*`, `svc_panel_led.*`, `CMakeLists.txt`, `test_app_routes.c`, `test_panel_led.c`, `test_eos.c`, `test/Makefile`, `docs/TASKS.md`, `docs/STATUS.md`, `ELECTRIBEOS.md` | Panel paint is time-throttled to 30 Hz on the 500 us clock, a repeated LED state sends no MCU message, toast and overlay timers use real elapsed time, and the host suite passes | — | — |
 | S6 | `done` | `P3` | Recover interrupted project saves (host slice of P5.1) | openhands | `fix/project-recovery` | `cpu/src/apps/electribeos/eos_storage.*`, `test/test_project.c`, `docs/TASKS.md`, `docs/STATUS.md` | A project save interrupted after the old file moved to `.bak` is restored by `eos_storage_recover()`; a stale `.bak` and a `.tmp` are removed; the recovered project loads; more than eight project backups are repaired; the host suite passes | Target card-pull/install observation remains in P5.1 | Run the host recovery tests; leave P5.1 blocked on hardware. |
 | S7 | `done` | `P3` | MIDI program-change pattern load (host slice of P4.2) | openhands | `feat/midi-program-change` | `cpu/src/apps/electribeos/eos_midi.*`, `cpu/src/apps/electribeos/eos_app_midi.*`, `test/test_midi.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | A bank-select CC followed by a program change loads the mapped pattern slot; the router reports channel, program and bank; a channel mismatch or an invalid slot loads nothing; the app route test loads a saved pattern through the registered callback; the host suite passes | Target MIDI input remains in P4.2 | Run the host router and app-route tests; leave the target gate blocked. |
+| S8 | `done` | `P3` | Factory project on an empty card (host slice of P5.4) | openhands | `feat/factory-project` | `cpu/src/apps/electribeos/eos_app_panel.c`, `test/test_app_routes.c`, `docs/TASKS.md`, `docs/STATUS.md` | A mounted card with no `PRJ.LAST` and no `PAT_000` gets a default pattern in slot 0 and a project in slot 0; the last pointer is set; a second attach loads it; an existing pattern or project is not overwritten; a failed factory save leaves the defaults; the host suite passes | Target blank-card boot, samples, song content and factory reset remain in P5.4 | Run the host first-run and second-boot tests; leave P5.4 blocked on hardware. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -1128,3 +1129,30 @@ Next action:
   Markdown checks pass.
 - Host only. No controller, TRS input or board has sent a program change;
   the target gate remains P4.2.
+
+## S8 evidence
+
+- `eos_app_panel.c` now tries `_factory_project()` when a mounted card has no
+  `PRJ.LAST`. It refuses when slot 0 already holds a pattern or a project, so
+  user files are never overwritten. Otherwise it writes a default pattern
+  named `FACTORY` to slot 0, writes a project named `FACTORY` that points at
+  that pattern, and the project save sets `PRJ.LAST`.
+- The live pattern keeps its tempo, root and scale. The factory save is
+  atomic through the existing pattern and project save paths. A failed
+  pattern save restores the old live name; a failed project save erases the
+  pattern this pass wrote and restores the name, so the next attach can retry
+  instead of leaving a half-created project.
+- `test_app_routes` adds 13 checks: the first attach writes the last project,
+  the pattern and the selected slot; a second attach loads the factory
+  project and its `FACTORY` pattern; an existing slot-0 pattern is not
+  claimed or overwritten; a failed write leaves no last pointer and no
+  pattern and restores the live name; the next attach retries and succeeds.
+  The old no-last stop test now asserts the factory result instead of a load
+  stop.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3403
+  logic, 64 queue, 10 MIDI and 217 render checks pass; sanitize is 3400
+  logic, 217 render, 64 queue and 10 MIDI; both syntax passes and the 29
+  Markdown checks pass.
+- Host only. No blank card, power cycle or real factory content has run on
+  target. The eight samples, short song and factory reset remain in P5.4;
+  this slice does not move the P5.4 hardware gate.

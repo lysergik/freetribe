@@ -84,6 +84,7 @@ static void _mark_unsaved(void);
 static void _scan_bank(void);
 static void _load_pattern(void);
 static void _save_slot(uint8_t slot);
+static bool _factory_project(void);
 static bool _project_boot_try(void);
 static void _project_apply(const t_eos_project *project);
 static void _project_name(void);
@@ -507,6 +508,57 @@ static void _project_name(void) {
     }
 }
 
+/**
+ * Create the first-run project on an empty mounted card.
+ *
+ * Slot 0 holds the default pattern and project; the project save sets
+ * PRJ.LAST, so the next boot takes the normal load path. An existing
+ * pattern or project in slot 0 is never overwritten, and a failed project
+ * save removes the pattern this function just wrote so the next boot can
+ * retry cleanly.
+ */
+static bool _factory_project(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    t_eos_project project;
+    char old_name[EOS_PATTERN_NAME_LEN];
+
+    if ((storage == NULL) || eos_storage_has_pattern(storage, 0, 0u) ||
+        eos_storage_has_project(storage, 0, 0u)) {
+        return false;
+    }
+
+    memcpy(old_name, g_pattern.name, sizeof(old_name));
+    memcpy(g_pattern.name, "FACTORY", 8u);
+
+    if (eos_storage_save_pattern(storage, 0, 0u, &g_pattern) != 0) {
+        memcpy(g_pattern.name, old_name, sizeof(old_name));
+        return false;
+    }
+
+    eos_project_init(&project);
+    memcpy(project.name, "FACTORY", 8u);
+    project.bpm = g_pattern.bpm;
+    project.root = g_pattern.root;
+    project.scale = g_pattern.scale;
+    (void)eos_project_add_pattern(&project, 0u);
+
+    if (eos_storage_save_project(storage, 0, 0u, &project) != 0) {
+        (void)eos_storage_erase_pattern(storage, 0, 0u);
+        memcpy(g_pattern.name, old_name, sizeof(old_name));
+        return false;
+    }
+
+    g_project = project;
+    g_project_loaded = true;
+    g_project_slot = 0u;
+    g_screen.project = 0u;
+    g_dirty = 1;
+    g_unsaved = 0;
+
+    return true;
+}
+
 /** Boot load: the last saved project, its settings and its first pattern.
  *
  * @return true when the card is ready, or when there is nothing to load.
@@ -526,6 +578,7 @@ static bool _project_boot_try(void) {
     }
 
     if (!eos_storage_last_project(storage, 0, &slot)) {
+        (void)_factory_project();
         return true;
     }
 

@@ -108,6 +108,7 @@ struct t_eos_file {
 
 static t_app_ram_file g_ram_files[APP_RAM_FILES];
 static bool g_ram_present;
+static bool g_ram_write_fail;
 static t_eos_pattern g_stored;
 
 /*----- Static function implementations ------------------------------*/
@@ -205,7 +206,7 @@ static int _ram_write(t_eos_file *file, const uint8_t *data,
 
     t_app_ram_file *ram = file->file;
 
-    if ((ram->pos + length) > APP_RAM_SIZE) {
+    if (g_ram_write_fail || ((ram->pos + length) > APP_RAM_SIZE)) {
         return -1;
     }
 
@@ -1480,7 +1481,7 @@ void run_app_routes(void) {
               "the boot retry stops after the load", __LINE__);
     }
 
-    /* A mounted card with no PRJ.LAST stops the retry without a load. */
+    /* A mounted empty card gets the factory project and stops the retry. */
     {
         t_eos_project project;
 
@@ -1499,12 +1500,16 @@ void run_app_routes(void) {
 
         eos_app_panel_paint(2000000u);
         check(g_pattern.bpm == 88u,
-              "no last project keeps the live tempo", __LINE__);
+              "the factory project keeps the live tempo", __LINE__);
         check((g_pattern.root == 1u) && (g_pattern.scale == 2u) &&
-                  (strcmp(g_pattern.name, "KEEP") == 0),
-              "no last project keeps the live pattern", __LINE__);
+                  (strcmp(g_pattern.name, "FACTORY") == 0),
+              "the factory project names the default pattern", __LINE__);
+        check(eos_storage_has_pattern(eos_storage_fatfs(), 0, 0u),
+              "the factory pattern is on the card", __LINE__);
+        check(g_screen.project == 0u,
+              "the factory project selects slot zero", __LINE__);
 
-        /* A project saved after the stop must not load on a later paint. */
+        /* A project saved after the first run must not load on a later paint. */
         eos_project_init(&project);
         project.bpm = 123u;
         check(eos_storage_save_project(eos_storage_fatfs(), 0, 4u,
@@ -1513,6 +1518,8 @@ void run_app_routes(void) {
         eos_app_panel_paint(2001000u);
         check(g_pattern.bpm == 88u,
               "the stopped retry does not load a later project", __LINE__);
+        check(strcmp(g_pattern.name, "FACTORY") == 0,
+              "the stopped retry keeps the factory pattern", __LINE__);
     }
 
     /* A corrupt last project stops the retry and keeps the live pattern. */
@@ -1681,6 +1688,73 @@ void run_app_routes(void) {
         check((g_pattern.root == 5u) && (g_pattern.scale == 2u) &&
                   (strcmp(g_pattern.name, "WAITING") == 0),
               "a card after the limit keeps the live pattern", __LINE__);
+    }
+
+    /* A mounted empty card gets the factory project on the first attach. */
+    {
+        static t_eos_pattern existing;
+        uint8_t slot = 0xffu;
+
+        _reset_panel_state();
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        eos_app_panel_attach();
+
+        check(eos_storage_last_project(eos_storage_fatfs(), 0, &slot) &&
+                  (slot == 0u),
+              "the first run writes the last project", __LINE__);
+        check(eos_storage_has_pattern(eos_storage_fatfs(), 0, 0u),
+              "the first run writes the default pattern", __LINE__);
+        check(g_screen.project == 0u,
+              "the first run selects the factory project", __LINE__);
+
+        eos_patch_defaults(&g_pattern);
+        g_pattern.bpm = 77u;
+        eos_app_panel_attach();
+
+        check((g_pattern.bpm == 120u) &&
+                  (strcmp(g_pattern.name, "FACTORY") == 0),
+              "the second boot loads the factory project", __LINE__);
+
+        _ram_clear();
+        g_ram_present = true;
+        eos_patch_defaults(&existing);
+        existing.bpm = 99u;
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 0u,
+                                       &existing) == EOS_STORAGE_OK,
+              "an existing pattern saves before the attach", __LINE__);
+
+        eos_app_panel_attach();
+
+        check(!eos_storage_last_project(eos_storage_fatfs(), 0, &slot),
+              "an existing pattern is not claimed as factory", __LINE__);
+        check((eos_storage_load_pattern(eos_storage_fatfs(), 0, 0u,
+                                        &existing) == EOS_STORAGE_OK) &&
+                  (existing.bpm == 99u),
+              "the existing pattern is not overwritten", __LINE__);
+
+        _ram_clear();
+        g_ram_present = true;
+        _reset_panel_state();
+        g_pattern.bpm = 88u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "KEEP");
+        g_ram_write_fail = true;
+
+        eos_app_panel_attach();
+
+        check(!eos_storage_last_project(eos_storage_fatfs(), 0, &slot) &&
+                  !eos_storage_has_pattern(eos_storage_fatfs(), 0, 0u),
+              "a failed factory save leaves no files", __LINE__);
+        check((g_pattern.bpm == 88u) &&
+                  (strcmp(g_pattern.name, "KEEP") == 0),
+              "a failed factory save leaves the live pattern", __LINE__);
+
+        g_ram_write_fail = false;
+        eos_app_panel_attach();
+        check(eos_storage_last_project(eos_storage_fatfs(), 0, &slot),
+              "the next attach retries the factory save", __LINE__);
     }
 
     g_ram_present = false;
