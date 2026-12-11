@@ -380,9 +380,11 @@ of the selected sample. A slot opened from the list is a preview until it is
 assigned, so its trim knobs do not silently edit another part. A missing file
 is `NO SAMPLE` with `WRITE TO IMPORT`; it is never a silent empty slot.
 
-The song view is a list of entries with the playing entry inverted. The
-pattern picker is the same pattern grid, used to choose an entry, not to load
-the live pattern.
+The song view is a list of entries with the playing entry inverted. Each
+entry shows its pattern, repeats, transpose, scene and bars. The list shows
+the selected slot's saved or empty state, and the loaded song's length and
+tempo. The pattern picker is the same pattern grid, used to choose an entry,
+not to load the live pattern.
 
 ### Pattern lifecycle
 
@@ -428,7 +430,10 @@ The `PROJECT` page works on one of the sixteen project slots. The pads select
 the slot; `ENTER` loads it with its settings and first pattern, `WRITE` saves
 the working project, and `SHIFT` + `WRITE` collects the card's used patterns,
 songs and samples before it saves. A toast names the result. The page shows
-the selected slot as `PROJECT nn/16`.
+the selected slot as `PROJECT nn/16`, the loaded project's name, tempo, key,
+scale and pattern, song and sample counts, or `EMPTY` when no project is
+loaded. The `GLOBAL` page shows the live swing, card state and shared-block
+version; no row uses a placeholder.
 
 A destructive action asks twice. The first dialog names the action and the
 object; the second requires `ENTER` again on a different line. A card format

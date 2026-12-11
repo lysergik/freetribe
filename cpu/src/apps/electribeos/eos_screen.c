@@ -142,6 +142,14 @@ static void _draw_song_list(t_eos_gfx *gfx, const t_eos_screen *screen,
             (status->song_map_valid &&
              ((status->song_map[selected >> 3] >> (selected & 7u)) & 1u))
                 ? "SAVED" : "EMPTY");
+
+    if ((status->song != NULL) && (selected == screen->song)) {
+        _append(line, &pos, " LEN ");
+        _append_num(line, &pos, status->song->length, 2);
+        _append(line, &pos, " BPM ");
+        _append_num(line, &pos, status->bpm, 3);
+    }
+
     eos_gfx_text(gfx, 1, 32, line, 1);
 
     _footer(gfx, "PAD SLOT  BAR PAGE  LOAD SAVE");
@@ -1368,10 +1376,15 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
 
         int16_t y = (int16_t)(12 + (i * 10));
         uint8_t entry = (uint8_t)(screen->entry + i);
+        const t_eos_song_entry *song_entry;
+        int16_t transpose;
 
         if ((status->song == 0) || (entry >= count)) {
             break;
         }
+
+        song_entry = &status->song->entry[entry];
+        transpose = song_entry->transpose;
 
         if (entry == playing) {
             eos_gfx_fill(gfx, 0, y, EOS_GFX_WIDTH, 9, true);
@@ -1381,10 +1394,16 @@ static void _draw_song(t_eos_gfx *gfx, const t_eos_screen *screen,
         _append_num(line, &pos, (uint16_t)(entry + 1u), 2);
         _append(line, &pos, " A");
         _append_num(line, &pos,
-                    (uint16_t)((status->song->entry[entry].pattern % 16u) + 1u),
-                    2);
-        _append(line, &pos, " BARS ");
-        _append_num(line, &pos, status->song->entry[entry].bars, 1);
+                    (uint16_t)((song_entry->pattern % 16u) + 1u), 2);
+        _append(line, &pos, " x");
+        _append_num(line, &pos, song_entry->repeats, 2);
+        _append(line, &pos, (transpose < 0) ? " T-" : " T+");
+        _append_num(line, &pos,
+                    (uint16_t)((transpose < 0) ? -transpose : transpose), 2);
+        _append(line, &pos, " S");
+        _append_num(line, &pos, (uint16_t)(song_entry->scene + 1u), 1);
+        _append(line, &pos, " B");
+        _append_num(line, &pos, song_entry->bars, 2);
 
         if (entry == playing) {
             eos_gfx_text_inv(gfx, 1, y, line, 1);
@@ -1634,24 +1653,56 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
 
     if (page == 5u) {
 
+        char name[EOS_PATTERN_NAME_LEN];
+
         pos = 0;
         _append(line, &pos, "PROJECT ");
         _append_num(line, &pos, (uint16_t)(screen->project + 1u), 2);
         _append(line, &pos, "/");
         _append_num(line, &pos, (uint16_t)EOS_PROJECT_SLOTS, 2);
+        _append(line, &pos, status->project_loaded ? " LOADED" : " EMPTY");
         eos_gfx_text(gfx, 1, 14, line, 1);
 
-        eos_gfx_text(gfx, 1, 24, "PAD SELECT SLOT", 1);
-        eos_gfx_text(gfx, 1, 34, "ENTER LOAD  WRITE SAVE", 1);
-        eos_gfx_text(gfx, 1, 44, "SHIFT WRITE COLLECT", 1);
-        _footer(gfx, "LEFT RIGHT PAGE  EXIT");
+        if (status->project_loaded && (status->project != NULL)) {
+            _copy_text(name, sizeof(name), status->project->name);
+
+            pos = 0;
+            _append(line, &pos, "NAME ");
+            _append(line, &pos, name);
+            eos_gfx_text(gfx, 1, 24, line, 1);
+
+            pos = 0;
+            _append(line, &pos, "BPM ");
+            _append_num(line, &pos, status->project->bpm, 3);
+            _append(line, &pos, " KEY ");
+            _append(line, &pos, g_note_names[status->project->root % 12u]);
+            _append(line, &pos, " SCALE ");
+            _append_num(line, &pos, status->project->scale, 2);
+            eos_gfx_text(gfx, 1, 34, line, 1);
+
+            pos = 0;
+            _append(line, &pos, "PAT ");
+            _append_num(line, &pos, status->project->pattern_count, 2);
+            _append(line, &pos, " SONG ");
+            _append_num(line, &pos, status->project->song_count, 2);
+            _append(line, &pos, " SMP ");
+            _append_num(line, &pos, status->project->sample_count, 2);
+            eos_gfx_text(gfx, 1, 44, line, 1);
+        } else {
+            eos_gfx_text(gfx, 1, 24, "PAD SELECT SLOT", 1);
+            eos_gfx_text(gfx, 1, 34, "NO PROJECT LOADED", 1);
+            eos_gfx_text(gfx, 1, 44, "WRITE SAVES A NEW ONE", 1);
+        }
+
+        _footer(gfx, "ENTER LOAD WRITE SAVE SH COLLECT");
         return;
     }
 
     pos = 0;
     _append(line, &pos, "TEMPO ");
     _append_num(line, &pos, status->bpm, 3);
-    _append(line, &pos, " SWING --");
+    _append(line, &pos, " SWING ");
+    _append_num(line, &pos, status->swing, 2);
     eos_gfx_text(gfx, 1, 14, line, 1);
 
     pos = 0;
@@ -1673,8 +1724,11 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append(line, &pos, status->dirty ? "UNSAVED" : "CLEAN");
     eos_gfx_text(gfx, 1, 38, line, 1);
 
-    eos_gfx_text(gfx, 1, 46, "CARD --", 1);
-    eos_gfx_text(gfx, 1, 54, "VERSION --", 1);
+    pos = 0;
+    _append(line, &pos, status->card_ready ? "CARD OK" : "CARD NO");
+    _append(line, &pos, " VERSION ");
+    _append_num(line, &pos, status->version, 2);
+    eos_gfx_text(gfx, 1, 46, line, 1);
 
     _footer(gfx, "KNOB EDIT LEFT RIGHT PAGE");
 }

@@ -37,6 +37,7 @@
 
 #include "eos_gfx.h"
 #include "eos_patch.h"
+#include "eos_project.h"
 #include "eos_song.h"
 #include "eos_ui.h"
 
@@ -77,6 +78,11 @@ typedef struct {
     bool playing;
     bool recording;
     bool dirty; ///< The live pattern has unsaved edits.
+    uint8_t swing; ///< Live pattern swing.
+    bool card_ready; ///< The card is mounted.
+    uint16_t version; ///< Shared block version.
+    const t_eos_project *project; ///< Loaded project, or NULL.
+    bool project_loaded; ///< `project` is the live project.
     uint8_t bank_map[EOS_UI_BANK_MAP_BYTES]; ///< Storage occupancy.
     bool bank_map_valid; ///< `bank_map` was read from the medium.
     uint8_t song_map[EOS_SONG_MAP_BYTES]; ///< Song slot occupancy.

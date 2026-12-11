@@ -733,6 +733,11 @@ static void _paint_display(uint16_t elapsed_ms) {
     status.playing = g_playing;
     status.recording = g_ui.recording;
     status.dirty = (g_unsaved != 0);
+    status.swing = g_pattern.swing;
+    status.card_ready = (eos_storage_fatfs() != NULL);
+    status.version = EOS_SHARED_VERSION;
+    status.project = g_project_loaded ? &g_project : NULL;
+    status.project_loaded = g_project_loaded;
     status.song = &g_chain_song;
     status.song_map_valid = g_screen.song_map_valid;
     memcpy(status.song_map, g_screen.song_map, sizeof(status.song_map));

@@ -1546,7 +1546,7 @@ Hold `SHIFT` and press `MASTER_FX`. The first page is `GLOBAL`; `LEFT` and
 | `USB` | MIDI or mass storage mode |
 | `CARD` | Free space, collect, verify, format, speed test |
 | `INFO` | Firmware, DSP load, CPU load, memory, self test |
-| `PROJECT` | Load, save, save as, new, rename |
+| `PROJECT` | Load, save and collect; the page shows the project name, tempo, key and contents |
 
 `KNOB_1` to `KNOB_11` edit the visible rows. `ENTER` opens a row or starts
 an action. `SHIFT` + `ENTER` resets the focused row. `WRITE` saves the

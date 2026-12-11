@@ -37,13 +37,14 @@
 static t_eos_gfx g_gfx;
 static t_eos_pattern g_pattern;
 static t_eos_song g_song;
+static t_eos_project g_project;
 static t_eos_ui g_ui;
 static t_eos_screen g_screen;
 static t_eos_screen_status g_status;
 
 static const uint32_t g_hashes[EOS_SCREEN_COUNT] = {
     0xad7eec40u, 0x44adbf92u, 0xdeb9cd51u, 0x1016db48u,
-    0x68f4b04du, 0x121f0587u, 0x91582ac2u, 0x30d92483u,
+    0x57ab9418u, 0x121f0587u, 0x82cc6815u, 0x30d92483u,
     0x697c93ebu, 0x9e65b90fu};
 
 static const uint32_t g_dialog_hash = 0x223391bfu;
@@ -668,6 +669,119 @@ void run_screen(void) {
         g_screen.system_page = 0;
     }
 
+    /* The song list and editor follow the live song and card map. */
+    {
+        uint32_t list_hash;
+        uint32_t editor_hash;
+
+        g_screen.dialog_open = false;
+        g_screen.toast = false;
+        g_screen.overlay = false;
+        g_ui.browse_songs = true;
+        g_screen.slot = 0;
+        g_screen.song = 0;
+        g_status.song = &g_song;
+        g_status.song_map[0] = 0x05u;
+        g_status.song_map_valid = true;
+        _draw(EOS_SCREEN_PATTERN);
+        list_hash = _hash(&g_gfx);
+
+        g_status.song_map[0] = 0x01u;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != list_hash,
+              "the song list follows the card map", __LINE__);
+
+        g_status.song_map[0] = 0x05u;
+        g_screen.slot = 1;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != list_hash,
+              "the song list follows the selected slot", __LINE__);
+
+        g_screen.slot = 0;
+        g_song.length = 2;
+        _draw(EOS_SCREEN_PATTERN);
+        list_hash = _hash(&g_gfx);
+        g_song.length = 3;
+        _draw(EOS_SCREEN_PATTERN);
+        check(_hash(&g_gfx) != list_hash,
+              "the song list follows the live length", __LINE__);
+
+        g_song.length = 2;
+        g_screen.kind = EOS_SCREEN_SONG;
+        g_screen.song = 0;
+        g_screen.entry = 0;
+        _draw(EOS_SCREEN_SONG);
+        editor_hash = _hash(&g_gfx);
+        g_song.entry[0].repeats = 3;
+        _draw(EOS_SCREEN_SONG);
+        check(_hash(&g_gfx) != editor_hash,
+              "the song editor follows the live entry", __LINE__);
+
+        g_song.entry[0].repeats = 1;
+        g_ui.browse_songs = false;
+    }
+
+    /* The project page follows the loaded project, and says when it is empty. */
+    {
+        uint32_t loaded_hash;
+
+        g_screen.kind = EOS_SCREEN_SYSTEM;
+        g_screen.system_page = 5u;
+        g_screen.project = 2u;
+        g_status.project = &g_project;
+        g_status.project_loaded = true;
+        _draw(EOS_SCREEN_SYSTEM);
+        loaded_hash = _hash(&g_gfx);
+
+        g_project.bpm = 140;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != loaded_hash,
+              "the project page follows the live tempo", __LINE__);
+
+        g_project.bpm = 128;
+        g_status.project = NULL;
+        g_status.project_loaded = false;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != loaded_hash,
+              "the project page shows the empty state", __LINE__);
+
+        g_status.project = &g_project;
+        g_status.project_loaded = true;
+    }
+
+    /* The utility page shows live swing, card and version values. */
+    {
+        uint32_t system_hash;
+
+        g_screen.kind = EOS_SCREEN_SYSTEM;
+        g_screen.system_page = 0u;
+        g_status.swing = 0u;
+        g_status.card_ready = true;
+        g_status.version = 3u;
+        _draw(EOS_SCREEN_SYSTEM);
+        system_hash = _hash(&g_gfx);
+
+        g_status.swing = 7u;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != system_hash,
+              "the system page follows swing", __LINE__);
+
+        g_status.swing = 0u;
+        g_status.card_ready = false;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != system_hash,
+              "the system page follows the card state", __LINE__);
+
+        g_status.card_ready = true;
+        g_status.version = 4u;
+        _draw(EOS_SCREEN_SYSTEM);
+        check(_hash(&g_gfx) != system_hash,
+              "the system page shows the version", __LINE__);
+
+        g_status.version = 3u;
+        g_screen.system_page = 0u;
+    }
+
     /* The data the engine uses reaches the drawing. */
     _draw(EOS_SCREEN_HOME);
     check(eos_gfx_get(&g_gfx, 127, 0), "the home header is drawn", __LINE__);
@@ -720,6 +834,15 @@ static void _setup(void) {
     g_song.entry[1].pattern = 4;
     g_song.entry[1].bars = 2;
 
+    eos_project_init(&g_project);
+    strcpy(g_project.name, "LIVE SET");
+    g_project.bpm = 128;
+    g_project.root = 2;
+    g_project.scale = 1;
+    g_project.pattern_count = 3;
+    g_project.song_count = 2;
+    g_project.sample_count = 4;
+
     g_status.bpm = 120;
     g_status.scene = 0;
     g_status.part = 0;
@@ -728,6 +851,11 @@ static void _setup(void) {
     g_status.playing = true;
     g_status.recording = false;
     g_status.dirty = false;
+    g_status.swing = 0;
+    g_status.card_ready = true;
+    g_status.version = 3;
+    g_status.project = NULL;
+    g_status.project_loaded = false;
     g_status.bank_map[0] = 0x25u; /* slots 0, 2 and 5 */
     g_status.bank_map_valid = true;
     g_status.song = &g_song;
