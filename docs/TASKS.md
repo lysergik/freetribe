@@ -16,9 +16,10 @@ DSP parser reset are integrated from the `dsp/bf523-fallback` line. S6
 (project recovery), S7 (MIDI program-change load) and S8 (factory project on
 an empty card), S9 (MIDI clock input timing), S10 (MIDI clock output timing)
 and S11 (MIDI clock source and live transport bridge) are done; S12 (per-part
-master-effect send), S13 (insert effect catalog) and S14 (insert B and C
-parameters) and S15 (master effect controls) are done; no task is claimed. P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM
-screens) are done. P4.2c (fix the MIDI task init result check and test the run
+master-effect send), S13 (insert effect catalog), S14 (insert B and C
+parameters) and S15 (master effect controls) are done; no task is claimed.
+P3.7a (project page slot match) and P3.7 (live SONG and SYSTEM screens) are
+done. P4.2c (fix the MIDI task init result check and test the run
 state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
 P3.4a to P3.4d) and P3.6 are done. The Unicorn ARM emulator from
@@ -1303,8 +1304,8 @@ Next action:
   logic, 220 render, 64 queue and 10 MIDI; both syntax passes and the 29
   Markdown checks pass.
 - Firmware: `kernel.bin` 1,101,066 B, `dsp.elf` 177,081 B, `boot.ldr`
-  51,692 B. Host only. The master labels, delay sync and target verification
-  remain.
+  51,692 B. Host only. The master controls were completed in S15, while
+  tempo sync and target verification remain.
 
 ## S15 evidence
 
