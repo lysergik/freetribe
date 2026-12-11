@@ -25,9 +25,12 @@ state), P4.2b (wire the MIDI input router to the kernel MIDI task and the app
 bridge), P4.2a (transport-free MIDI CC/NRPN input router), P3.3c, P3.4 (with
 P3.4a to P3.4d) and P3.6 are done. The Unicorn ARM emulator from
 `platform/emulator` is integrated; `docs/EMULATOR.md` owns its build, run and
-limits. It is host-only and does not move a target gate. The next work is the
-hardware gates in `docs/ROADMAP.md` and the blocked tasks on this board. The authoritative host
-counts are in `docs/STATUS.md`. The nine blocked tasks share the board procedure and evidence table in `docs/BRINGUP.md`; a task moves only when that evidence exists.
+limits. It is host-only and does not move a target gate. B2 (bootloader
+handoff and the SD boot log) is done on the host; the board run is the next
+gate. The next work is the hardware gates in `docs/ROADMAP.md` and the blocked
+tasks on this board. The authoritative host counts are in `docs/STATUS.md`.
+The nine blocked tasks share the board procedure and evidence table in
+`docs/BRINGUP.md`; a task moves only when that evidence exists.
 
 ## Rules
 
@@ -90,7 +93,8 @@ The first build that is useful to a player, not a demo. It is met when every
 | S15 | `done` | `P3` | Make the master effect A, B and C controls match their labels (host slice of P4.3) | openhands | `feat/master-controls` | `common/apps/electribeos/eos_fx.c`, `eos_fx_engine.c`, `eos_fx_engine.h`, `test/test_engine.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `TODO.md` | Chorus, flanger and phaser use A rate, B depth and C feedback; tremolo uses A rate, B depth and C shape; pingpong C is width; tape echo C is wow; reverb B is damp and C is predelay; compressor B is ratio and C is makeup; the host suite passes | Target verification remains in P4.3 | Run the master control tests; leave the target gate blocked. |
 | S16 | `done` | `P3` | Follow tempo for the master time effects (host slice of P4.3) | openhands | `electribeos` | `common/apps/electribeos/eos_fx_engine.h`, `eos_fx_engine.c`, `eos_proto.h`, `eos_sync.c`, `cpu/src/apps/electribeos/eos_ui.c`, `eos_patch.c`, `dsp/src/modules/electribeos/eos_dsp.h`, `eos_dsp_fx.c`, `eos_dsp_clock.c`, `test/test_engine.c`, `test/test_storage.c`, `test/test_ui.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md` | `SHIFT` + `MFX_SEND` toggles `EOS_M_TEMPO_SYNC`; A selects a note division from 1/1 to 1/64 including triplets for the chorus, flanger, phaser, tremolo and delays; the DSP receives the sync flag and tempo; the host suite passes | `MFX SEND` semantics and target verification remain in P4.3 | Run the tempo sync tests; leave the target gate blocked. |
 | S17 | `done` | `P3` | MIDI clock source setting and clock send (host slice of P4.2) | openhands | `electribeos` | `cpu/src/api/freetribe.c/h`, `cpu/src/apps/electribeos/eos_app_midi.c/h`, `electribeos.c`, `eos_app_panel.c`, `eos_screen.c/h`, `test/test_app_routes.c`, `test/test_screen.c`, `docs/TASKS.md`, `docs/STATUS.md`, `docs/PROGRESS.md`, `docs/ROADMAP.md`, `docs/UI.md`, `usermanual.md`, `ELECTRIBEOS-CONTROLS.md`, `TODO.md` | The `SYSTEM MIDI` page shows `CLOCK INT/MIDI` and `SEND ON/OFF`; `ENTER` switches the source and `WRITE` switches send; an internal transport sends start, 24 clock ticks per beat and stop, while an external source sends nothing; the host suite passes | A target MIDI port, persistence of the settings and the rest of the MIDI page remain in P4.2 | Run the MIDI page and clock send tests; leave the target gate blocked. |
-| B1 | `done` | `P1` | SD-card second-stage bootloader and host loader | openhands | `electribeos` | `cpu/bootloader.lds`, `cpu/src/bootloader/core/*`, `cpu/src/bootloader/cmd/program_loader.*`, `cpu/src/bootloader/ui/*`, `cpu/src/bootloader/cmd/handoff.c`, `CMakeLists.txt`, `CMakePresets.json`, `build.sh`, `Dockerfile`, `.github/workflows/tests.yml`, `AGENTS.md`, `README.md`, `.gitignore`, `tools/sysex_boot.cpp`, `tools/Makefile`, `bin/sysex_boot.bin`, `test/test_program_loader.c`, `test/Makefile`, `docs/BOOTLOADER.md`, `docs/README.md`, `docs/TASKS.md`, `docs/STATUS.md` | The bootloader links at `0x80000000` below the MMU page table; the program-loader host test passes; the host loader self-test passes; the bootloader scans the SD card, shows the browser and loads a selected `FTKERNL1` kernel `.bin` at `0xC0000000`; no kernel is sent over SysEx | SD mount, panel, LCD, UART timing and target handoff remain blocked on hardware | Merged to `electribeos`; do not claim a target run. |
+| B1 | `done` | `P1` | SD-card second-stage bootloader and host loader | openhands | `electribeos` | `cpu/bootloader.lds`, `cpu/src/bootloader/core/*`, `cpu/src/bootloader/cmd/program_loader.*`, `cpu/src/bootloader/ui/*`, `cpu/src/bootloader/cmd/handoff.c`, `CMakeLists.txt`, `CMakePresets.json`, `build.sh`, `Dockerfile`, `.github/workflows/tests.yml`, `AGENTS.md`, `README.md`, `.gitignore`, `tools/sysex_boot.cpp`, `tools/Makefile`, `bin/sysex_boot.bin`, `test/test_program_loader.c`, `test/Makefile`, `docs/BOOTLOADER.md`, `docs/README.md`, `docs/TASKS.md`, `docs/STATUS.md` | The bootloader links at `0x80000000` below the MMU page table; the program-loader host test passes; the host loader self-test passes; the bootloader scans the SD card, shows the browser and loads a selected `FTKERNL1` kernel `.bin` at `0xC0000000`; no kernel is sent over SysEx | A board report shows the bootloader starts, mounts the card, lists `kernel.bin` and freezes after the boot action; the kernel jump is not verified | Merged to `electribeos`; read the B2 `EOSBOOT.LOG` before claiming the jump. |
+| B2 | `done` | `P1` | Bootloader handoff fix and SD boot log | openhands | `bootloader-handoff-log` | `cpu/src/bootloader/cmd/boot_log.*`, `cpu/src/bootloader/cmd/handoff.c`, `cpu/src/bootloader/ui/ui_controller.c`, `docs/BOOTLOADER.md`, `docs/TASKS.md`, `docs/STATUS.md`, `bin/sysex_boot.bin`, `.gitignore` | The bootloader appends `EOSBOOT.LOG` through the file load and before the jump; the handoff disables the MMU and caches and leaves GPIO, pinmux, AINTC and vectors to the kernel; the production image builds and the host loader self-test passes | The board run after this change; the kernel screen is not yet seen | Load the new image, select `kernel.bin`, read `EOSBOOT.LOG` and report where it stops. |
 | P1.0a | `blocked` | `P0` | Sysex debug log over TRS MIDI: ring, MIDI task drain, monitor script | openhands | `electribeos` | `svc_debug.*`, `svc_midi.c/h`, `knl_tasks.*`, `svc_dsp.c`, `main.c`, `svc_panel.c`, `tools/sysex_monitor.py`, `tools/verify_bringup_log.py`, `test/test_uevent.c`, `test/test_svc_midi.c`, `docs/DEBUG.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the ring, the drain, the four-service task table and the verifier self-test pass; the boot ring is forwarded to sysex and cross-built; board: a MIDI monitor sees the boot lines | No board or TRS monitor | Follow `docs/BRINGUP.md`, capture the boot log with `tools/sysex_monitor.py` and check it with `tools/verify_bringup_log.py`. |
 | P1.2a | `blocked` | `P0` | BF523 fallback image and boot diagnostics: second `.ldr`, one retry, both reasons logged | openhands | `electribeos` | `dev_dsp_boot.*`, `svc_dsp.c`, `CMakeLists.txt`, `dsp/dsp.lds`, `dsp/src/modules/attenuate/*`, `dsp/firmware/*`, `test/test_proto.c`, `docs/DSP.md`, `docs/TASKS.md`, `docs/STATUS.md` | Host: the fallback policy tests pass and the primary and `attenuate` images cross-build; board: the primary and the fallback both boot | No board | Boot the primary and the `attenuate` fallback on target and capture the sysex log. |
 | P1.1 | `blocked` | `P0` | Boot log from the kernel, startup, panel and DSP tasks | Buffy | `electribeos` | `cpu/src/kernel/main.c`, `knl_tasks.c`, `knl_bootlog.*`, `svc_panel.c`, `svc_dsp.c`, `cpu/src/user/usr_main.c`, `test/test_bootlog.c`, `tools/verify_bringup_log.py` | A host-tested 32-entry ring records the board, startup, task, panel and DSP stages and names failures; the ring is forwarded to sysex; a board sysex log shows the same | `No Electribe 2 board; the sysex debug channel and the failure paths are host-tested only.` | Flash the kernel on a board, follow `docs/BRINGUP.md`, run `tools/sysex_monitor.py`, and record the task lines and any failure name. |
@@ -1378,8 +1382,8 @@ Next action:
 ## B1 evidence
 
 - `cmake --build build-boot --target bootloader` links `bootloader.elf` at
-  `0x80000000`; the production `bootloader.bin` is 95,908 B, OC_RAM uses
-  95,908 B of 112 KiB (83.63%), and the linker assertions keep it below the
+  `0x80000000`; the production `bootloader.bin` is 96,848 B, OC_RAM uses
+  96,848 B of 112 KiB (84.44%), and the linker assertions keep it below the
   16 KiB MMU page table.
 - The program loader accepts an ELF image, a VSB image and a flat
   `FTKERNL1` kernel `.bin`, checks the trailer version, size and DDR range,
@@ -1389,12 +1393,27 @@ Next action:
   ELF and VSB detection, the load address, the raw copy and the malformed
   trailer and header cases.
 - `make -C tools test` passes the C++ codec self-test.
-  `./tools/sysex_boot --dry-run bin/sysex_boot.bin` reports a 95,908 B
+  `./tools/sysex_boot --dry-run bin/sysex_boot.bin` reports a 96,848 B
   bootloader at entry `0x80000000`; the helper sends no kernel.
 - `make -C test clean test dsp sanitize syntax kernel_syntax docs`: 3548
   logic, 64 queue, 10 MIDI, 24 program loader and 220 render checks pass;
   sanitize is 3545 logic, 220 render, 64 queue, 10 MIDI and 24 program
   loader; both syntax passes and the 30 Markdown checks pass.
-- No target run. The first-stage Hacktribe handoff, the SD-card mount, the
-  panel and LCD, the UART timing and the kernel jump are not verified on a
-  board.
+- A board report shows the first-stage Hacktribe handoff, the SD-card mount,
+  the browser and the `kernel.bin` selection working; the kernel jump froze.
+  The B2 `EOSBOOT.LOG` and the MMU/cache-off handoff are the next test; the
+  kernel screen is not verified.
+
+## B2 evidence
+
+- `cpu/src/bootloader/cmd/boot_log.c` opens `EOSBOOT.LOG` append-only, writes
+  the boot, program, size, identify, load, entry and handoff lines, and calls
+  `f_sync` after every line.
+- `handoff_program` cleans and flushes the caches, drains the write buffer,
+  then disables the D-cache, I-cache and MMU before `bx` to the entry. The
+  disassembly keeps the entry in `r4` across the CP15 calls.
+- The production image is 96,848 B and the debug image is 96,864 B; both fit
+  below the 112 KiB bootloader region.
+- `make -C test clean test dsp sanitize syntax kernel_syntax docs` passes,
+  and `make -C tools test` passes. The board run is not done; read
+  `EOSBOOT.LOG` after selecting `kernel.bin`.

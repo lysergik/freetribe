@@ -40,22 +40,13 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "ft.h"
 
-#include <hw_syscfg0_AM1808.h>
-#include <hw_aintc.h>
-#include <soc_AM1808.h>
 #include <csl_interrupt.h>
 #include <csl_cp15.h>
 #include <csl_cpu.h>
-#include <csl_gpio.h>
 
 #include "per_uart.h"
 #include "per_spi.h"
-#include "per_timer.h"
-#include "per_aintc.h"
-#include "per_gpio.h"
-#include "per_pinmux.h"
 
-#include "dev_lcd.h"
 #include "dev_sdcard.h"
 
 #include "usb/boot_usb.h"
@@ -163,20 +154,18 @@ void handoff_program(u32 entry_addr)
 	per_uart_terminate(0);
 	dev_sdcard_terminate();
 	
-	// Match GPIO
-	GPIOBankOutputDataSet(SOC_GPIO_0_REGS, 0, 0x0);
-	GPIOBankDirModeSet(SOC_GPIO_0_REGS, 0, 0xffffffff);
-
-	// Match pinmux. Factory flash driver bitbangs SPI CS pins
-	HWREG(SOC_SYSCFG_0_REGS + SYSCFG0_PINMUX(5)) = 0x81118188;
-
-	// Point vector table to DDR
+	// The kernel initializes GPIO, pinmux, AINTC and its own vectors.
+	// Leave those registers alone and enter it from the same physical
+	// state its reset path expects: MMU and caches off.
 	CP15HighVectorDisable();
-	HWREG(SOC_AINTC_0_REGS + AINTC_VBR) = 0xC0000000;
 
 	CP15DCacheCleanFlush();
 	_drain_write_buffer();
 	CP15ICacheFlush();
+
+	CP15DCacheDisable();
+	CP15ICacheDisable();
+	CP15MMUDisable();
 
 	asm volatile(
 		"bx %0"

@@ -13,6 +13,7 @@ test/icount
 
 # Firmware build
 build/
+build-boot/
 build-emulator/
 test/test_svc_midi
 test/test_svc_midi_san

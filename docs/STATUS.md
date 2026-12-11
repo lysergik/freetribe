@@ -15,10 +15,13 @@ Status words are defined in `docs/README.md`: `SPEC`, `BUILT-HOST`, `WIRED`,
 ## Current headline
 
 The portable logic and the DSP render path are well covered on the host. The
-ARM application and the DSP kernel have been cross-linked, but **no part of
-this firmware has been flashed or run on an Electribe 2**. The instrument is
-therefore not `TARGET-VERIFIED` in any area. The board procedure and evidence
-capture for the blocked P1 tasks are in `docs/BRINGUP.md`.
+ARM application and the DSP kernel have been cross-linked. The SD-card
+bootloader has been started on an Electribe 2: it mounted the card, listed
+`kernel.bin` and reached the boot action; the kernel jump then appeared to
+freeze. The bootloader now writes `EOSBOOT.LOG` to the card and enters the
+kernel with the MMU and caches off. No kernel or DSP behaviour is
+`TARGET-VERIFIED`. The board procedure and evidence capture for the blocked
+P1 tasks are in `docs/BRINGUP.md`.
 
 Last recorded host suite, on the current tree:
 
@@ -40,7 +43,7 @@ count is needed, link here.
 | --- | --- | --- | --- | --- |
 | Build and link | ARM kernel and DSP images cross-link with the recorded toolchains; the DSP uses `-mcpu=bf523` | build log: `kernel.bin` 1,102,370 B; primary DSP `boot.ldr` 52,996 B; `attenuate.ldr` 19,764 B | `BUILT-HOST` | A clean build in CI from a fresh checkout |
 | Boot and DSP handshake | The loader result, the ready deadline, the bounded retry, the protocol version check, the profile request and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy and version checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` and its version observed; the fault screen seen |
-| SD-card bootloader | The second-stage image links at `0x80000000` and keeps code and BSS below the MMU page table; it mounts the card, browses directories and files with the encoder and `ENTER`, and loads ELF, VSB or a flat `FTKERNL1` `.bin` into the DDR window at `0xC0000000`; the host loader sends only the bootloader | `cmake --build build-boot --target bootloader`: 95,908 B `.bin`, 95,908 B OC_RAM; `make -C test test_program_loader`: 24 checks; `make -C tools test` | `BUILT-HOST` | Load it through the Hacktribe first stage, select `kernel.bin` from a FAT card and boot on a board |
+| SD-card bootloader | The second-stage image links at `0x80000000` and keeps code and BSS below the MMU page table; it mounts the card, browses directories and files with the encoder and `ENTER`, and loads ELF, VSB or a flat `FTKERNL1` `.bin` into the DDR window at `0xC0000000`; the host loader sends only the bootloader. A board report shows the first-stage load, SD mount, browser and `kernel.bin` selection working; the kernel jump froze. The bootloader appends `EOSBOOT.LOG` and disables the MMU and caches before the jump. | Board report; `cmake --build build-boot --target bootloader`: 96,848 B `.bin`, 96,848 B OC_RAM; `make -C test test_program_loader`: 24 checks; `make -C tools test` | `WIRED`; `BLOCKED` on the kernel jump | Rebuild, load it through the Hacktribe first stage, select `kernel.bin`, read `EOSBOOT.LOG` and confirm the kernel reaches a visible screen |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
 | DSP engine | Voices, oscillators, filters, envelopes, effects, the per-part master send, tempo sync and the sampler render on the host; the BF523 cross-build links | `make -C test dsp`, 220 checks; `dsp.elf` 178,461 B, `boot.ldr` 52,996 B | `BUILT-HOST` | BF523 cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |
@@ -66,7 +69,7 @@ count is needed, link here.
 | Songs | The song model, bar-clock playback (repeats, transpose, scene, bars, loop), the song file format, the chain that belongs to the song, the card save/load with the pattern's atomic order, the recovery/erase pass, the LIBRARY songs list and chain editor draw the live entries; the song list save, load and erase panel routes against the RAM card are host-tested; a pattern no longer holds a chain and version 1 files still load; no card or LCD has run them | `test_song`, `test_ui`, `test_app_routes` | `BUILT-HOST` | Save and load a song on a card; play it on target |
 | Projects | A `PRJ_nnn.eosproj` file carries the name, tempo, key root, scale and the pattern, song and sample slot lists with a fixed layout and CRC32; save, overwrite, load, erase, the `PRJ.LAST` pointer, COLLECT, a copied card image, the panel boot load, the retry for a card that mounts after attach, its corrupt-file and bad-CRC stop cases, its give-up after the paint limit, a mounted empty card that gets a default pattern and project in slot 0, the second boot that loads it, an existing pattern that is not claimed, a failed factory save that leaves the live pattern and retries, and the SYSTEM PROJECT page save, load and collect are host-tested; the page draws the loaded project name, tempo, key and counts | `test_project`, `test_app_routes` | `BUILT-HOST` | Boot a blank card to the factory project and power-cycle it |
 | Diagnostics | A 32-entry boot log ring records the board, startup, task, panel and DSP stages and names failures; the same lines queue for the TRS sysex drain; a DSP boot fault logs its reason and traps with it; the watchdog is still specified | `knl_bootlog.*`, `test_bootlog`, `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `dev_dsp_boot.c`, `svc_debug.c`, `tools/verify_bringup_log.py` self-test; kernel syntax only | `WIRED` for the log, the fault and the sysex drain; `SPEC` for the watchdog | A sysex log from a board; the fault screen seen |
-| Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
+| Hardware | The SD-card bootloader has run from RAM on a board: it mounted the card, listed `kernel.bin` and reached the boot action; the kernel did not reach a visible screen. No kernel, DSP, application panel or card write has run. | Board report; `EOSBOOT.LOG` is the next evidence | `BLOCKED` | Read the boot log, then confirm the kernel screen and the DSP handshake |
 
 ## What is not verified
 

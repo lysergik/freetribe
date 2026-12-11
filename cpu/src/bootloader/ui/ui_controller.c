@@ -48,6 +48,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "svc_panel.h"
 #include "shutdown.h"
 
+#include "cmd/boot_log.h"
 #include "cmd/install.h"
 #include "cmd/program_loader.h"
 #include "cmd/handoff.h"
@@ -108,6 +109,10 @@ static const char *_program_error_message(progldr_status_t status);
 void ui_controller_init(void)
 {
 	file_browser_init();
+
+	boot_log_init();
+	boot_log_event("boot", "bootloader ready");
+
 	gui_init();
 
 	svc_panel_register_callback(ENCODER_EVENT, _encoder_callback);
@@ -254,13 +259,22 @@ static void _dispatch_fb_command(const fb_command_t *command)
 {
 	switch (command->type) {
 	case FB_COMMAND_BOOT_FLASH: {
+		boot_log_init();
+		boot_log_event("flash", "read start");
+
 		flashio_status_t status = flashio_read_safe(
 			0x20000, (u8*)0xC0000000, 0x200000, 3, _progress_callback
 		);
+		boot_log_status("flash", (int)status);
 		if (FLASHIO_SUCCESS != status) {
 			_show_modal("Boot failed", "Flash read failed", MODAL_DISMISS);
 			break;
 		}
+
+		boot_log_hex("entry", 0xC0000000u);
+		boot_log_event("handoff", "jump");
+		boot_log_close();
+
 		handoff_program(0xC0000000);
 	} break;
 
@@ -305,8 +319,12 @@ static void _run_flash_dump(const char *path)
 
 static void _run_program_file(const fb_command_t *command)
 {
+	boot_log_init();
+	boot_log_event("program", command->path);
+
 	FRESULT file_result = f_open(&s_program_source.file, command->path, FA_READ);
 	if (FR_OK != file_result) {
+		boot_log_status("open", (int)file_result);
 		_show_modal("Boot failed", "Could not open file", MODAL_DISMISS);
 		return;
 	}
@@ -315,11 +333,13 @@ static void _run_program_file(const fb_command_t *command)
 		.read_bytes_cb = _read_program_bytes,
 		.source_size   = (u32)f_size(&s_program_source.file)
 	};
+	boot_log_hex("size", loader.source_size);
 
 	progldr_status_t status = program_identify(
 		&loader,
 		&s_program_source.descriptor
 	);
+	boot_log_status("identify", (int)status);
 	if (PROGRAM_VALID_ELF != status
 	 && PROGRAM_VALID_VSB != status
 	 && PROGRAM_VALID_RAW != status) {
@@ -332,9 +352,11 @@ static void _run_program_file(const fb_command_t *command)
 
 	_show_modal("Loading...", "Loading program", MODAL_UNSKIPPABLE);
 	_render();
+	boot_log_event("load", "start");
 
 	status = program_load(&loader, &s_program_source.descriptor);
 	file_result = f_close(&s_program_source.file);
+	boot_log_status("load", (int)status);
 
 	if (PROGRAM_OK != status) {
 		_show_modal("Boot failed", _program_error_message(status), MODAL_DISMISS);
@@ -342,9 +364,14 @@ static void _run_program_file(const fb_command_t *command)
 	}
 
 	if (FR_OK != file_result) {
+		boot_log_status("close", (int)file_result);
 		_show_modal("Boot failed", "Could not close file", MODAL_DISMISS);
 		return;
 	}
+
+	boot_log_hex("entry", s_program_source.descriptor.entry);
+	boot_log_event("handoff", "jump");
+	boot_log_close();
 
 	program_boot(&s_program_source.descriptor);
 }

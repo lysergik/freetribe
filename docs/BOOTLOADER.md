@@ -1,6 +1,6 @@
 # SD-card bootloader
 
-Status: built on the host
+Status: built on the host; started on a board
 Owner: platform/boot
 Last reviewed: 2026-12-11
 
@@ -43,6 +43,33 @@ no trailer and is rejected. The bootloader does not verify the trailer's
 SHA-256 checksum; the size and the short-read check catch a truncated file,
 not a corrupt bit.
 
+## Boot log
+
+When the card is mounted, the bootloader appends to `EOSBOOT.LOG` in the card
+root. It syncs every line, so the last line survives a reset or a jump that
+never returns. A normal boot writes:
+
+```text
+boot: bootloader ready
+program: /kernel.bin
+size: 0x10d1e2
+identify: 3
+load: start
+load: 0
+entry: 0xc0000000
+handoff: jump
+```
+
+The values are the program-loader status (`0` is `PROGRAM_OK`) and the entry
+address. If the file stops at `load: start`, the SD read did not finish. If it
+stops after `handoff: jump`, the bootloader reached the kernel; the next
+failure is in the kernel or in the hardware state it inherits. Remove or
+rename the file to start a fresh log.
+
+The handoff disables the MMU and caches before `bx` and leaves GPIO, pinmux,
+AINTC and the vector table to the kernel. The kernel reset path expects that
+physical state; it reconfigures those peripherals itself.
+
 ## Memory layout
 
 | Region | Address | Limit |
@@ -54,8 +81,8 @@ not a corrupt bit.
 | Kernel entry | `0xC0000000` | exact |
 
 The linker asserts that the bootloader image and BSS stay below the page table.
-The production image uses 95,908 bytes of the 112 KiB region and produces a
-95,908 byte `.bin`. The bootloader's own BSS lives in `DDR2_RESERVED` at
+The production image uses 96,848 bytes of the 112 KiB region and produces a
+96,848 byte `.bin`. The bootloader's own BSS lives in `DDR2_RESERVED` at
 `0xC3C00000`, outside the program load window.
 
 ## First-stage protocol
@@ -121,10 +148,10 @@ removed second-stage SysEx receiver.
 
 ## Limits and unverified parts
 
-- This has never run on an Electribe 2. The bootloader cross-builds, the
-  program detector has host tests, and the first-stage codec is tested, but
-  the panel, LCD, SD-card mount, UART timing, first-stage handoff and kernel
-  jump are not target-verified.
+- A board report shows the bootloader starting, mounting the card, listing
+  `kernel.bin` and reaching the boot action. The kernel jump then froze. The
+  `EOSBOOT.LOG` trace and the MMU/cache-off handoff are the next test; the
+  kernel screen is not yet target-verified.
 - The transfer is RAM only. A power cycle loses the kernel and returns to
   Hacktribe.
 - The first-stage Hacktribe loader must be present. The bootloader does not
