@@ -37,10 +37,12 @@
 #define STATUS_MASK 0xf0u
 #define CHANNEL_MASK 0x0fu
 #define STATUS_CONTROL_CHANGE 0xb0u
+#define STATUS_PROGRAM_CHANGE 0xc0u
 #define STATUS_SYSTEM 0xf0u
 #define STATUS_REALTIME 0xf8u
 #define STATUS_RESET 0xffu
 
+#define CC_BANK_SELECT 0u
 #define CC_DATA_MSB 6u
 #define CC_DATA_LSB 38u
 #define CC_NRPN_LSB 98u
@@ -85,6 +87,17 @@ void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
 
     input->change = change;
     input->change_ctx = ctx;
+}
+
+void eos_midi_set_program(t_eos_midi_input *input, t_eos_midi_program program,
+                          void *ctx) {
+
+    if (input == NULL) {
+        return;
+    }
+
+    input->program = program;
+    input->program_ctx = ctx;
 }
 
 void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel) {
@@ -147,6 +160,11 @@ bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte) {
     data2 = input->data[1];
     input->count = 0u;
 
+    if ((status & STATUS_MASK) == STATUS_PROGRAM_CHANGE) {
+        (void)eos_midi_receive_program(input, status & CHANNEL_MASK, data1);
+        return false;
+    }
+
     if ((status & STATUS_MASK) != STATUS_CONTROL_CHANGE) {
         return false;
     }
@@ -167,6 +185,25 @@ bool eos_midi_receive_cc(t_eos_midi_input *input, uint8_t channel, uint8_t cc,
 
     return _control_change(input, (uint8_t)(cc & 0x7fu),
                            (uint8_t)(value & 0x7fu));
+}
+
+bool eos_midi_receive_program(t_eos_midi_input *input, uint8_t channel,
+                              uint8_t program) {
+
+    if (input == NULL) {
+        return false;
+    }
+
+    if ((channel & CHANNEL_MASK) != input->channel) {
+        return false;
+    }
+
+    if (input->program != NULL) {
+        input->program(input->program_ctx, (uint8_t)(channel & CHANNEL_MASK),
+                       (uint8_t)(program & 0x7fu), input->bank);
+    }
+
+    return true;
 }
 
 /*----- Static function implementations ------------------------------*/
@@ -273,6 +310,10 @@ static bool _control_change(t_eos_midi_input *input, uint8_t cc,
     uint16_t param;
 
     switch (cc) {
+
+    case CC_BANK_SELECT:
+        input->bank = (uint8_t)(value & 0x0fu);
+        return false;
 
     case CC_DATA_MSB:
         if (!input->nrpn_ready) {

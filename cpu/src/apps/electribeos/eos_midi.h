@@ -22,16 +22,18 @@
 /**
  * @file    eos_midi.h
  *
- * @brief   Transport-independent MIDI CC and NRPN input.
+ * @brief   Transport-independent MIDI CC, NRPN and program-change input.
  *
  * The router consumes a byte stream. It does not know whether the bytes come
  * from TRS MIDI, USB or a test. A control change on the selected channel is
  * resolved through the parameter registry and written to one part. NRPN uses
  * CC 99 and 98 for the address, CC 6 and 38 for the value, and CC 101 and 100
- * cancel the selection.
+ * cancel the selection. CC 0 selects a bank for the next program change.
  *
  * The optional change callback runs after a mapped value is written. A
- * transport uses it to mark the pattern dirty and request a publish.
+ * transport uses it to mark the pattern dirty and request a publish. The
+ * optional program callback reports the selected channel, the program and
+ * the bank so the app can load a pattern slot.
  */
 
 #ifndef EOS_MIDI_H
@@ -47,11 +49,18 @@
 /** Called after a mapped parameter reaches the target part. */
 typedef void (*t_eos_midi_change)(void *ctx, uint16_t param, uint16_t value);
 
+/** Called for a program change on the selected channel. */
+typedef void (*t_eos_midi_program)(void *ctx, uint8_t channel,
+                                   uint8_t program, uint8_t bank);
+
 typedef struct {
     t_eos_part_patch *target;
     t_eos_midi_change change;
     void *change_ctx;
+    t_eos_midi_program program;
+    void *program_ctx;
     uint8_t channel;
+    uint8_t bank;
     uint8_t running_status;
     uint8_t data[2];
     uint8_t count;
@@ -71,6 +80,8 @@ void eos_midi_init(t_eos_midi_input *input, t_eos_part_patch *target,
                    uint8_t channel);
 void eos_midi_set_change(t_eos_midi_input *input, t_eos_midi_change change,
                          void *ctx);
+void eos_midi_set_program(t_eos_midi_input *input, t_eos_midi_program program,
+                          void *ctx);
 void eos_midi_set_channel(t_eos_midi_input *input, uint8_t channel);
 
 /**
@@ -91,6 +102,18 @@ bool eos_midi_receive(t_eos_midi_input *input, uint8_t byte);
  */
 bool eos_midi_receive_cc(t_eos_midi_input *input, uint8_t channel, uint8_t cc,
                          uint8_t value);
+
+/**
+ * @brief   Consume one parsed program change.
+ *
+ * A transport whose parser already removed the status byte can call this
+ * instead of rebuilding the byte stream. The bank is the last CC 0 seen on
+ * the selected channel, 0..15.
+ *
+ * @return  true when the channel matched and the program callback ran.
+ */
+bool eos_midi_receive_program(t_eos_midi_input *input, uint8_t channel,
+                              uint8_t program);
 
 /*----- End of file --------------------------------------------------*/
 

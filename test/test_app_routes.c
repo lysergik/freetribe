@@ -84,6 +84,7 @@ static void (*g_trigger_callback)(uint8_t, uint8_t, bool);
 static void (*g_knob_callback)(uint8_t, uint8_t);
 static void (*g_encoder_callback)(uint8_t, uint8_t);
 static t_midi_event_callback g_midi_callback;
+static t_midi_event_callback g_program_callback;
 static t_eos_storage_mount g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
 static uint32_t g_led_calls;
 static uint32_t g_pixel_calls;
@@ -427,6 +428,8 @@ void ft_register_midi_callback(event_type event,
 
     if (event == EVT_CHAN_CONTROL_CHANGE) {
         g_midi_callback = callback;
+    } else if (event == EVT_CHAN_PROGRAM_CHANGE) {
+        g_program_callback = callback;
     }
 }
 
@@ -506,6 +509,8 @@ void run_app_routes(void) {
           "the app registers its button callback", __LINE__);
     check(g_midi_callback != NULL,
           "the app registers its MIDI CC callback", __LINE__);
+    check(g_program_callback != NULL,
+          "the app registers its MIDI program callback", __LINE__);
 
     if (g_button_callback == NULL) {
         eos_display_init(NULL);
@@ -696,6 +701,55 @@ void run_app_routes(void) {
             check(g_shared.params.part[2][cutoff] == info->min,
                   "an NRPN publishes the new parameter", __LINE__);
         }
+    }
+
+    /* A bank-select CC then a program change loads the mapped pattern. */
+    if ((g_midi_callback != NULL) && (g_program_callback != NULL)) {
+        static t_eos_pattern program_pattern;
+
+        _reset_panel_state();
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+        eos_patch_defaults(&program_pattern);
+        program_pattern.bpm = 111u;
+
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 1u,
+                                       &program_pattern) == 0,
+              "the program-change pattern saves", __LINE__);
+
+        g_ui.part = 0u;
+        g_pattern.part[0].midi_ch = 0u;
+        eos_app_midi_attach();
+
+        g_midi_callback(0, 0, 0);
+        g_pattern.bpm = 120u;
+        g_dirty = 0;
+        g_unsaved = 1;
+        g_program_callback(0, 2, 0);
+
+        check(g_pattern.bpm == 111u,
+              "a program change loads the mapped slot", __LINE__);
+        check((g_dirty != 0) && (g_unsaved == 0),
+              "a program change marks the loaded pattern", __LINE__);
+
+        g_pattern.bpm = 120u;
+        g_program_callback(1, 2, 0);
+        check(g_pattern.bpm == 120u,
+              "a program change on another channel is ignored", __LINE__);
+
+        g_program_callback(0, 0, 0);
+        check(g_pattern.bpm == 120u,
+              "program zero is ignored", __LINE__);
+
+        g_midi_callback(0, 0, 15);
+        g_program_callback(0, 16, 0);
+        check(g_pattern.bpm == 120u,
+              "an out-of-range pattern slot is ignored", __LINE__);
+
+        _ram_clear();
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
     }
 
     /* WRITE on a non-FAT card: the save route shows the mount reason. */

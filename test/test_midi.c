@@ -41,6 +41,10 @@
 static uint8_t g_change_count;
 static uint16_t g_change_param;
 static uint16_t g_change_value;
+static uint8_t g_program_count;
+static uint8_t g_program_channel;
+static uint8_t g_program_value;
+static uint8_t g_program_bank;
 
 /*----- Static function implementations ------------------------------*/
 
@@ -51,6 +55,17 @@ static void _record_change(void *ctx, uint16_t param, uint16_t value) {
     g_change_count++;
     g_change_param = param;
     g_change_value = value;
+}
+
+static void _record_program(void *ctx, uint8_t channel, uint8_t program,
+                            uint8_t bank) {
+
+    (void)ctx;
+
+    g_program_count++;
+    g_program_channel = channel;
+    g_program_value = program;
+    g_program_bank = bank;
 }
 
 static uint8_t _feed(t_eos_midi_input *input, const uint8_t *bytes,
@@ -87,6 +102,7 @@ void run_midi(void) {
     eos_patch_defaults(&pattern);
     eos_midi_init(&input, &pattern.part[0], 0u);
     eos_midi_set_change(&input, _record_change, NULL);
+    eos_midi_set_program(&input, _record_program, NULL);
 
     info = eos_param_info(cutoff);
 
@@ -298,6 +314,53 @@ void run_midi(void) {
         check(!eos_midi_receive_cc(NULL, 4u, 74u, 127u),
               "a missing parsed input is ignored", __LINE__);
         check(g_change_count == 2u, "only the matching parsed CCs report",
+              __LINE__);
+    }
+
+    /* Bank select and program change reach the program callback. */
+    {
+        const uint8_t bytes[] = {0xb0u, 0u, 2u, 0xc0u, 10u};
+
+        g_program_count = 0u;
+        applied = _feed(&input, bytes, (uint8_t)sizeof(bytes));
+        check(applied == 0u, "a program change is not a parameter", __LINE__);
+        check(g_program_count == 1u, "the program callback runs once",
+              __LINE__);
+        check((g_program_channel == 0u) && (g_program_value == 10u) &&
+                  (g_program_bank == 2u),
+              "the callback reports channel, program and bank", __LINE__);
+        check(eos_midi_receive_program(&input, 1u, 3u) == false,
+              "a parsed program on another channel is ignored", __LINE__);
+        check(g_program_count == 1u, "the mismatch does not report", __LINE__);
+        check(eos_midi_receive_program(&input, 0u, 3u) == true,
+              "a parsed program on the selected channel reports", __LINE__);
+        check((g_program_count == 2u) && (g_program_value == 3u),
+              "the parsed program reaches the callback", __LINE__);
+    }
+
+    /* Running status carries the next program change. */
+    {
+        const uint8_t bytes[] = {0xc0u, 1u, 2u};
+
+        g_program_count = 0u;
+        applied = _feed(&input, bytes, (uint8_t)sizeof(bytes));
+        check(applied == 0u, "running program changes are not parameters",
+              __LINE__);
+        check(g_program_count == 2u,
+              "running status reports both program changes", __LINE__);
+        check((g_program_value == 2u) && (g_program_bank == 2u),
+              "the bank survives running status", __LINE__);
+    }
+
+    /* A program change on another channel does nothing. */
+    {
+        const uint8_t bytes[] = {0xc1u, 5u};
+
+        g_program_count = 0u;
+        applied = _feed(&input, bytes, (uint8_t)sizeof(bytes));
+        check(applied == 0u, "a channel-mismatched program is not a parameter",
+              __LINE__);
+        check(g_program_count == 0u, "the mismatched program is ignored",
               __LINE__);
     }
 
