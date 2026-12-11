@@ -23,7 +23,7 @@ Last recorded host suite, on the merged `electribeos` tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 3168 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the song model, the song file, the song card path, song recovery and the LIBRARY songs list, and the project container |
+| Host logic (`make -C test`) | 3182 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the song model, the song file, the song card path, song recovery and the LIBRARY songs list, and the project container |
 | Sanitizers | all three suites | ASan and UBSan pass |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
@@ -53,7 +53,7 @@ count is needed, link here.
 | Samples | WAV parse/import, whole-frame and arena bounds, bank, loop seam, last half-word padding | `test_sample` | `BUILT-HOST` | WAV import and playback on target |
 | MIDI and USB | Mostly stubs; no end-to-end path | `svc_usb`, TODO item 8 | `SPEC` / `BLOCKED` | MIDI note and CC from a controller; USB mode |
 | Songs | The song model, bar-clock playback (repeats, transpose, scene, bars, loop), the song file format, the chain that belongs to the song, the card save/load with the pattern's atomic order, the recovery/erase pass, the LIBRARY songs list and chain editor, and the song list save, load and erase panel routes against the RAM card are host-tested; a pattern no longer holds a chain and version 1 files still load; no card or LCD has run them | `test_song`, `test_ui`, `test_app_routes` | `BUILT-HOST` | Save and load a song on a card; play it on target |
-| Projects | A `PRJ_nnn.eosproj` file carries the name, tempo, key root, scale and the pattern, song and sample slot lists with a fixed layout and CRC32; save, overwrite, load, erase, the `PRJ.LAST` pointer, COLLECT, a copied card image, the panel boot load, the retry for a card that mounts after attach, and the SYSTEM PROJECT page save, load and collect are host-tested | `test_project`, `test_app_routes` | `BUILT-HOST` | Boot into the last project from a real card after a power cycle |
+| Projects | A `PRJ_nnn.eosproj` file carries the name, tempo, key root, scale and the pattern, song and sample slot lists with a fixed layout and CRC32; save, overwrite, load, erase, the `PRJ.LAST` pointer, COLLECT, a copied card image, the panel boot load, the retry for a card that mounts after attach, its no-last and corrupt-file stop cases, and the SYSTEM PROJECT page save, load and collect are host-tested | `test_project`, `test_app_routes` | `BUILT-HOST` | Boot into the last project from a real card after a power cycle |
 | Diagnostics | The boot log runs in the real startup path and names each task and failure; a DSP boot fault logs its reason and traps with it; the watchdog is still specified | `main.c`, `knl_tasks.c`, `svc_panel.c`, `svc_dsp.c`, `dev_dsp_boot.c`; kernel syntax only | `WIRED` for the log and the fault, `SPEC` for the watchdog | A serial log from a board; the fault screen seen |
 | Hardware | Nothing flashed, no card touched, no panel input read | — | `BLOCKED` | P0 gates in `docs/ROADMAP.md` |
 
