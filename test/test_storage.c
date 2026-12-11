@@ -67,6 +67,8 @@ static void test_sync(void) {
     uint32_t ctx_calls = 0;
 
     eos_patch_defaults(&pattern);
+    check(pattern.master[EOS_M_TEMPO_SYNC] == 0,
+          "new patterns start free of tempo sync", __LINE__);
     eos_sync_init(&sync, _sync_sink, &ctx_calls);
 
     pattern.part[2].p[EOS_P_CUTOFF] = 512;
@@ -96,8 +98,8 @@ static void test_sync(void) {
     pattern.master[EOS_M_FX_MIX] = 600;
     g_sync_calls = 0;
 
-    check(eos_sync_master(&sync, &pattern) == 5, "five master params", __LINE__);
-    check(g_sync_index == EOS_DSP_MFX_C_PARAM, "last master slot", __LINE__);
+    check(eos_sync_master(&sync, &pattern) == 6, "six master params", __LINE__);
+    check(g_sync_index == EOS_DSP_MFX_SYNC_PARAM, "last master slot", __LINE__);
 
     g_sync_calls = 0;
     eos_sync_master(&sync, &pattern);

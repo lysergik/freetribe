@@ -51,6 +51,10 @@ static float _allpass(t_eos_master_fx *fx, float *line, uint32_t *pos,
 static void _reverb(t_eos_master_fx *fx, float *left, float *right);
 static int _is_insert_type(uint8_t type);
 static float _insert_shaper(t_eos_insert_fx *fx, float input);
+static float _sync_beats(uint16_t value);
+static float _tempo_bpm(uint32_t tempo_milli);
+static float _lfo_rate_hz(uint8_t type, float a, uint32_t tempo_milli,
+                          uint8_t sync);
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -63,6 +67,7 @@ void eos_fx_master_init(t_eos_master_fx *fx, uint32_t sample_rate) {
     memset(fx, 0, sizeof(*fx));
 
     fx->sample_rate = (sample_rate == 0) ? 48000u : sample_rate;
+    fx->tempo_milli = EOS_TEMPO_DEFAULT_MILLI;
     fx->type = EOS_FX_NONE;
     fx->mix = 0.0f;
     fx->a = 0.5f;
@@ -88,35 +93,30 @@ void eos_fx_master_set(t_eos_master_fx *fx, uint8_t type, float mix, float a,
     fx->b = _clamp01(b);
     fx->c = _clamp01(c);
 
-    switch (type) {
+    fx->lfo_inc = EOS_TWO_PI *
+                  _lfo_rate_hz(type, fx->a, fx->tempo_milli, fx->tempo_sync) /
+                  (float)fx->sample_rate;
+}
 
-    case EOS_FX_CHORUS:
-        fx->lfo_inc = EOS_TWO_PI * (0.1f + (fx->a * 3.0f)) /
-                      (float)fx->sample_rate;
-        break;
+void eos_fx_master_set_tempo(t_eos_master_fx *fx, uint32_t tempo_milli,
+                             uint8_t sync) {
 
-    case EOS_FX_FLANGER:
-        fx->lfo_inc = EOS_TWO_PI * (0.05f + (fx->a * 1.5f)) /
-                      (float)fx->sample_rate;
-        break;
-
-    case EOS_FX_PHASER:
-        fx->lfo_inc = EOS_TWO_PI * (0.05f + (fx->a * 2.0f)) /
-                      (float)fx->sample_rate;
-        break;
-
-    case EOS_FX_TREMOLO:
-        fx->lfo_inc = EOS_TWO_PI * (0.5f + (fx->a * 12.0f)) /
-                      (float)fx->sample_rate;
-        break;
-
-    case EOS_FX_TAPE_ECHO:
-        fx->lfo_inc = EOS_TWO_PI * 0.5f / (float)fx->sample_rate;
-        break;
-
-    default:
-        break;
+    if (fx == 0) {
+        return;
     }
+
+    if (tempo_milli < EOS_TEMPO_MIN_MILLI) {
+        tempo_milli = EOS_TEMPO_MIN_MILLI;
+    }
+
+    if (tempo_milli > EOS_TEMPO_MAX_MILLI) {
+        tempo_milli = EOS_TEMPO_MAX_MILLI;
+    }
+
+    fx->tempo_milli = tempo_milli;
+    fx->tempo_sync = (sync != 0u) ? 1u : 0u;
+
+    eos_fx_master_set(fx, fx->type, fx->mix, fx->a, fx->b, fx->c);
 }
 
 void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right) {
@@ -222,6 +222,12 @@ void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right) {
         float seconds = 0.03f + (fx->a * 0.45f);
         float feedback = 0.05f + (fx->b * 0.85f);
         float tone = 0.1f + (fx->c * 0.85f);
+
+        if (fx->tempo_sync != 0u) {
+            float beats = _sync_beats((uint16_t)(fx->a * EOS_PARAM_MAX));
+
+            seconds = beats * 60.0f / _tempo_bpm(fx->tempo_milli);
+        }
 
         if (fx->type == EOS_FX_PINGPONG) {
             tone = 1.0f;
@@ -436,6 +442,60 @@ float eos_fx_insert_process(t_eos_insert_fx *fx, float input) {
 }
 
 /*----- Static function implementations ------------------------------*/
+
+static float _sync_beats(uint16_t value) {
+
+    static const float divisions[] = {
+        4.0f, (8.0f / 3.0f), 2.0f, (4.0f / 3.0f), 1.0f, (2.0f / 3.0f),
+        0.5f, (1.0f / 3.0f), 0.25f, (1.0f / 6.0f), 0.125f,
+        (1.0f / 12.0f), 0.0625f, (1.0f / 24.0f),
+    };
+
+    uint32_t count = (uint32_t)(sizeof(divisions) / sizeof(divisions[0]));
+    uint32_t index = ((uint32_t)value * count) / (EOS_PARAM_MAX + 1u);
+
+    if (index >= count) {
+        index = count - 1u;
+    }
+
+    return divisions[index];
+}
+
+static float _tempo_bpm(uint32_t tempo_milli) {
+
+    float bpm = (float)tempo_milli / 1000.0f;
+
+    return (bpm > 0.0f) ? bpm : 120.0f;
+}
+
+static float _lfo_rate_hz(uint8_t type, float a, uint32_t tempo_milli,
+                          uint8_t sync) {
+
+    if ((sync != 0u) && (type != EOS_FX_TAPE_ECHO)) {
+        float beats = _sync_beats((uint16_t)(a * EOS_PARAM_MAX));
+
+        return (_tempo_bpm(tempo_milli) / 60.0f) / beats;
+    }
+
+    switch (type) {
+
+    case EOS_FX_CHORUS:
+        return 0.1f + (a * 3.0f);
+
+    case EOS_FX_FLANGER:
+        return 0.05f + (a * 1.5f);
+
+    case EOS_FX_PHASER:
+        return 0.05f + (a * 2.0f);
+
+    case EOS_FX_TREMOLO:
+        return 0.5f + (a * 12.0f);
+
+    case EOS_FX_TAPE_ECHO:
+    default:
+        return 0.5f;
+    }
+}
 
 static float _saturate(float value) {
 

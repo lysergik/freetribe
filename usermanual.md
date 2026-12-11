@@ -1005,19 +1005,20 @@ The insert effect page follows section 3.4; the graph shows the effect response.
 
 | Effect | A | B | C | Tempo sync |
 | --- | --- | --- | --- | --- |
-| `CHORUS` | Rate | Depth | Feedback | No |
-| `FLANGER` | Rate | Depth | Feedback | No |
-| `PHASER` | Rate | Depth | Feedback | No |
-| `TREMOLO` | Rate | Depth | Shape | No |
-| `DELAY` | Time | Feedback | Tone | No |
-| `PINGPONG` | Time | Feedback | Width | No |
-| `TAPE ECHO` | Time | Feedback | Wow | No |
+| `CHORUS` | Rate | Depth | Feedback | Yes |
+| `FLANGER` | Rate | Depth | Feedback | Yes |
+| `PHASER` | Rate | Depth | Feedback | Yes |
+| `TREMOLO` | Rate | Depth | Shape | Yes |
+| `DELAY` | Time | Feedback | Tone | Yes |
+| `PINGPONG` | Time | Feedback | Width | Yes |
+| `TAPE ECHO` | Time | Feedback | Wow | Yes |
 | `PLATE` | Size | Damp | Predelay | No |
 | `HALL` | Size | Damp | Predelay | No |
 | `SPRING` | Size | Damp | Predelay | No |
 
 The master effect has a mix, A, B and C. `MFX_SEND` cycles the type.
-`MFX_HOLD` gives knobs 1 to 4 to mix, A, B and C. The screen shows:
+`SHIFT` + `MFX_SEND` toggles tempo sync. `MFX_HOLD` gives knobs 1 to 4 to
+mix, A, B and C. The screen shows:
 
 The master effect page follows section 3.4; the graph shows the effect response.
 
@@ -1027,9 +1028,10 @@ and the master mix sets how much of the effect return you hear. The default
 send is full, so a newly loaded part is heard by the master effect until you
 turn it down.
 
-The effect parameter labels now match the DSP. Tempo sync is not
-implemented yet: the modulation rates and delay times are free-running.
-`M9` tracks the remaining work.
+The effect parameter labels match the DSP. With tempo sync on, A selects a
+note division from 1/1 to 1/64, including triplets, for the chorus, flanger,
+phaser, tremolo and delay effects. The delay time is clamped by the 0.5 s
+delay buffer. Reverbs and the compressor do not follow tempo.
 
 ### 9.3 Effect workflows
 

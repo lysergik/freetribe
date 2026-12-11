@@ -41,7 +41,8 @@
 
 t_eos_master_fx g_master_fx __attribute__((section(".sdram")));
 t_eos_insert_fx g_insert[EOS_PART_COUNT];
-float g_mfx[5];
+float g_mfx[6];
+static uint32_t g_mfx_tempo = EOS_TEMPO_DEFAULT_MILLI;
 
 /*----- Extern function implementations ------------------------------*/
 
@@ -56,6 +57,9 @@ void eos_dsp_fx_init(void) {
     }
 
     g_mfx[0] = (float)EOS_FX_NONE;
+    g_mfx[5] = 0.0f;
+    g_mfx_tempo = EOS_TEMPO_DEFAULT_MILLI;
+    eos_fx_master_set_tempo(&g_master_fx, g_mfx_tempo, 0u);
 }
 
 void eos_dsp_fx_set_global(uint16_t param_index, int32_t value) {
@@ -74,12 +78,27 @@ void eos_dsp_fx_set_global(uint16_t param_index, int32_t value) {
             (float)((value < 0) ? 0 : value) / 1023.0f;
         break;
 
+    case EOS_DSP_MFX_SYNC_PARAM:
+        g_mfx[5] = (value != 0) ? 1.0f : 0.0f;
+        break;
+
     default:
         break;
     }
 
+    eos_fx_master_set_tempo(&g_master_fx, g_mfx_tempo, (g_mfx[5] != 0.0f));
     eos_fx_master_set(&g_master_fx, (uint8_t)g_mfx[0], g_mfx[1], g_mfx[2],
                       g_mfx[3], g_mfx[4]);
+}
+
+void eos_dsp_fx_set_tempo(uint32_t tempo_milli) {
+
+    if (tempo_milli == g_mfx_tempo) {
+        return;
+    }
+
+    g_mfx_tempo = tempo_milli;
+    eos_fx_master_set_tempo(&g_master_fx, g_mfx_tempo, (g_mfx[5] != 0.0f));
 }
 
 /*----- End of file --------------------------------------------------*/

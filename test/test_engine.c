@@ -407,6 +407,48 @@ static void test_fx(void) {
         check(comp2 > comp1, "compressor makeup lifts", __LINE__);
     }
 
+    /* Tempo sync maps A to note divisions for the LFOs and delays. */
+    {
+        float expected;
+        uint32_t first;
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set_tempo(&master, 120000, 1);
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 0.0f, 0.5f, 0.0f);
+        expected = 6.28318530718f * 0.5f / 48000.0f;
+        check(fabsf(master.lfo_inc - expected) < 1.0e-8f,
+              "sync whole note rate", __LINE__);
+
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 1.0f, 0.5f, 0.0f);
+        expected = 6.28318530718f * 48.0f / 48000.0f;
+        check(fabsf(master.lfo_inc - expected) < 1.0e-8f,
+              "sync fastest division", __LINE__);
+
+        eos_fx_master_set_tempo(&master, 120000, 0);
+        eos_fx_master_set(&master, EOS_FX_CHORUS, 1.0f, 0.0f, 0.5f, 0.0f);
+        expected = 6.28318530718f * 0.1f / 48000.0f;
+        check(fabsf(master.lfo_inc - expected) < 1.0e-8f,
+              "sync off restores free rate", __LINE__);
+
+        eos_fx_master_init(&master, 48000);
+        eos_fx_master_set_tempo(&master, 120000, 1);
+        eos_fx_master_set(&master, EOS_FX_DELAY, 1.0f, 0.5f, 0.5f, 0.5f);
+        l = 1.0f;
+        r = 1.0f;
+        eos_fx_master_process(&master, &l, &r);
+        first = 0u;
+        for (i = 0; i < 14000u; i++) {
+            l = 0.0f;
+            r = 0.0f;
+            eos_fx_master_process(&master, &l, &r);
+            if ((first == 0u) && (fabsf(l) > 0.01f)) {
+                first = i + 1u;
+            }
+        }
+        check((first > 11900u) && (first < 12100u),
+              "sync delay follows the beat", __LINE__);
+    }
+
     /* Inserts stay bounded and actually change the signal. */
     eos_fx_insert_init(&insert, 48000);
     eos_fx_insert_set(&insert, EOS_FX_OVERDRIVE, 1.0f, 1.0f, 0.5f, 0.5f);

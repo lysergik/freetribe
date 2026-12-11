@@ -170,7 +170,13 @@ void eos_patch_defaults(t_eos_pattern *pattern) {
     pattern->flags = 0;
 
     for (i = 0; i < EOS_MASTER_PARAM_COUNT; i++) {
-        pattern->master[i] = (i == EOS_M_FX_MIX) ? EOS_PARAM_MAX : 512;
+        if (i == EOS_M_FX_MIX) {
+            pattern->master[i] = EOS_PARAM_MAX;
+        } else if (i == EOS_M_TEMPO_SYNC) {
+            pattern->master[i] = 0;
+        } else {
+            pattern->master[i] = 512;
+        }
     }
 
     pattern->master[EOS_M_FX_TYPE] = EOS_FX_NONE;

@@ -107,6 +107,7 @@ function of the control under your finger.
 | Knob 1 / knob 2 (`TOUCH_SCALE` lit) | Mod wheel 0..127 / aftertouch 0..127, published with the transport for the `Mod Whl` and `Aftertch` matrix sources; the panel shows `TOUCH CTL ON`, `1 MOD WHEEL nnn` and `2 AFTERTOUCH nnn` so the taken knobs and their values are visible |
 | `MASTER_FX` | In the sequencer, pads mark slide (glide) steps |
 | `MFX_SEND` | Step the master effect through the sixteen models |
+| `SHIFT` + `MFX_SEND` | Toggle tempo sync for the master time effects |
 | `MFX_HOLD` | Knobs 1..4 edit master mix, A, B and C |
 | `ENTER` (part or perform) | Copy the selected part |
 | `SHIFT` + `ENTER` (part or perform) | Paste the copied part onto the selected part |

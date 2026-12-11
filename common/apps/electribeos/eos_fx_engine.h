@@ -31,6 +31,7 @@
 
 #include <stdint.h>
 
+#include "eos_pattern.h"
 #include "eos_proto.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -50,6 +51,8 @@ typedef struct {
     float b;
     float c;
     uint32_t sample_rate;
+    uint32_t tempo_milli;
+    uint8_t tempo_sync;
 
     /* Delay line, shared by chorus, flanger, echo and pingpong. */
     float delay_l[EOS_FX_DELAY_MAX];
@@ -104,6 +107,10 @@ typedef struct {
 void eos_fx_master_init(t_eos_master_fx *fx, uint32_t sample_rate);
 void eos_fx_master_set(t_eos_master_fx *fx, uint8_t type, float mix, float a,
                        float b, float c);
+
+/** Set the tempo and whether the time controls follow it. */
+void eos_fx_master_set_tempo(t_eos_master_fx *fx, uint32_t tempo_milli,
+                             uint8_t sync);
 void eos_fx_master_process(t_eos_master_fx *fx, float *left, float *right);
 
 /** Process a send bus and leave only the wet master output. */

@@ -701,10 +701,10 @@ the manual's first fix order is `R1`, `R2`, `M1`, `M2`, `R5`, `R6`, `R9`,
 
 - [ ] **M10 Effect split, labels and parameters.** The insert catalog offers
   only bypass and the six shaping effects, a time-based insert value clamps
-  to bypass, the insert A, B and C controls reach the DSP, and the master A,
-  B and C controls now match their labels. `MFX SEND` is still read as a
-  per-part aux send, and delay times do not sync to tempo. Done when `MFX
-  SEND` has its own meaning and delay times sync to tempo.
+  to bypass, the insert A, B and C controls reach the DSP, the master A, B
+  and C controls match their labels, and the master time effects follow
+  tempo through the tempo-sync parameter. `MFX SEND` is still read as a
+  per-part aux send. Done when `MFX SEND` has its own meaning.
 
 - [ ] **M11 Sample manager.** Import is hidden on `SHIFT` + `WRITE`, only
   OSC1 can play a sample, the registry update stops every sample voice, and

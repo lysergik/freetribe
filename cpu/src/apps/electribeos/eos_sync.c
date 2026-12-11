@@ -96,6 +96,7 @@ uint32_t eos_sync_master(t_eos_sync *sync, const t_eos_pattern *pattern) {
         EOS_DSP_MFX_A_PARAM,
         EOS_DSP_MFX_B_PARAM,
         EOS_DSP_MFX_C_PARAM,
+        EOS_DSP_MFX_SYNC_PARAM,
     };
 
     static const uint8_t source[] = {
@@ -104,6 +105,7 @@ uint32_t eos_sync_master(t_eos_sync *sync, const t_eos_pattern *pattern) {
         EOS_M_FX_A,
         EOS_M_FX_B,
         EOS_M_FX_C,
+        EOS_M_TEMPO_SYNC,
     };
 
     uint32_t sent = 0;

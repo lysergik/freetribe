@@ -181,7 +181,7 @@ extern float g_scene_gain[EOS_PART_COUNT];
 extern t_eos_sample_bank g_samples;
 extern t_eos_master_fx g_master_fx;
 extern t_eos_insert_fx g_insert[EOS_PART_COUNT];
-extern float g_mfx[5];
+extern float g_mfx[6];
 
 /* The module's public entry points are module_*; these are internal to the
  * module and hidden from its exported symbol table. */
@@ -245,6 +245,9 @@ EOS_DSP_INTERNAL void eos_dsp_fx_init(void);
 /** Apply a global effect parameter and reload the master effect. */
 EOS_DSP_INTERNAL void eos_dsp_fx_set_global(uint16_t param_index,
                                             int32_t value);
+
+/** Tell the master effect the current tempo. */
+EOS_DSP_INTERNAL void eos_dsp_fx_set_tempo(uint32_t tempo_milli);
 
 /*----- End of file --------------------------------------------------*/
 

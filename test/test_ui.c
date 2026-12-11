@@ -321,6 +321,25 @@ static void test_ui(void) {
               __LINE__);
     }
 
+    /* SHIFT + MFX_SEND toggles tempo sync without changing the model. */
+    {
+        uint16_t type = pattern.master[EOS_M_FX_TYPE];
+
+        pattern.master[EOS_M_TEMPO_SYNC] = 0;
+        ui.shift = true;
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_MFX_SEND, true),
+              "shift mfx toggles sync", __LINE__);
+        check(pattern.master[EOS_M_TEMPO_SYNC] == EOS_PARAM_MAX,
+              "tempo sync turns on", __LINE__);
+        check(pattern.master[EOS_M_FX_TYPE] == type,
+              "sync toggle leaves the model alone", __LINE__);
+        check(eos_ui_button(&ui, &pattern, EOS_BTN_MFX_SEND, true),
+              "shift mfx toggles sync again", __LINE__);
+        check(pattern.master[EOS_M_TEMPO_SYNC] == 0,
+              "tempo sync turns off", __LINE__);
+        ui.shift = false;
+    }
+
     /* MFX_SEND steps the master effect through every model and wraps. */
     {
         uint16_t type;

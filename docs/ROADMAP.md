@@ -154,8 +154,8 @@ power cycle, and a controller can change a parameter and load a pattern.
 1. USB MIDI and mass storage mode.
 2. MIDI clock, program change and learn.
 3. Effect routing and per-part sends. The per-part send, the insert
-   catalog, the insert B/C controls and the master A/B/C controls are done
-   on the host; tempo sync remains.
+   catalog, the insert B/C controls, the master A/B/C controls and tempo
+   sync are done on the host; `MFX SEND` semantics remain.
 4. Oscillator, filter, LFO and matrix completeness.
 5. Voice modes and the measured voice cap.
 6. Diagnostics: boot log, panic screen, watchdog, self test.

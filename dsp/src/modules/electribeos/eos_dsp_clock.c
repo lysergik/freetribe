@@ -198,6 +198,9 @@ void eos_dsp_sync_shared(void) {
                                   (int32_t)g_params_stage.master[EOS_M_FX_B]);
             eos_dsp_fx_set_global(EOS_DSP_MFX_C_PARAM,
                                   (int32_t)g_params_stage.master[EOS_M_FX_C]);
+            eos_dsp_fx_set_global(
+                EOS_DSP_MFX_SYNC_PARAM,
+                (int32_t)g_params_stage.master[EOS_M_TEMPO_SYNC]);
         }
     }
 
@@ -266,6 +269,7 @@ void eos_dsp_sync_shared(void) {
     eos_playhead_set_gate_mask(&g_playhead, g_control.gate_mask);
     eos_playhead_set_fill(&g_playhead, g_control.fill != 0);
     eos_playhead_set_tempo(&g_playhead, g_control.tempo_milli);
+    eos_dsp_fx_set_tempo(g_control.tempo_milli);
 }
 
 /*----- Static function implementations ------------------------------*/

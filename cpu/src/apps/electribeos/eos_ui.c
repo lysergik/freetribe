@@ -781,12 +781,21 @@ bool eos_ui_button(t_eos_ui *ui, t_eos_pattern *pattern, uint8_t index,
 
     case EOS_BTN_MFX_SEND:
 
-        /* Steps the master effect through the sixteen models. */
+        /* Shift toggles whether the time controls follow the tempo. */
         if (pattern != 0) {
-            uint16_t type = pattern->master[EOS_M_FX_TYPE];
+            if (ui->shift) {
+                pattern->master[EOS_M_TEMPO_SYNC] =
+                    (pattern->master[EOS_M_TEMPO_SYNC] != 0u) ? 0u
+                                                             : EOS_PARAM_MAX;
+                return true;
+            }
 
-            pattern->master[EOS_M_FX_TYPE] =
-                (uint16_t)(((uint32_t)type + 1u) % EOS_FX_COUNT);
+            {
+                uint16_t type = pattern->master[EOS_M_FX_TYPE];
+
+                pattern->master[EOS_M_FX_TYPE] =
+                    (uint16_t)(((uint32_t)type + 1u) % EOS_FX_COUNT);
+            }
             return true;
         }
         return false;
