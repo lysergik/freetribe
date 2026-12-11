@@ -63,7 +63,7 @@ under the terms of the GNU Affero General Public License as published by
 
 /*----- Static function prototypes -----------------------------------*/
 
-/*----- Static function prototypes -----------------------------------*/
+static void _drain_write_buffer(void);
 
 #if 0
 extern void boot_sanitize_and_jump(void) __attribute__((noreturn));
@@ -71,6 +71,11 @@ void boot_sanitize_ddr_and_caches(void);
 #endif
 
 /*----- Extern function implementations ------------------------------*/
+
+static void _drain_write_buffer(void)
+{
+        asm volatile("mcr p15, 0, r0, c7, c10, 4" : : : "r0");
+}
 
 #if 0
 
@@ -170,7 +175,7 @@ void handoff_program(u32 entry_addr)
 	HWREG(SOC_AINTC_0_REGS + AINTC_VBR) = 0xC0000000;
 
 	CP15DCacheCleanFlush();
-	CP15WriteBufferDrain();
+	_drain_write_buffer();
 	CP15ICacheFlush();
 
 	asm volatile(
@@ -209,7 +214,7 @@ void boot_sanitize_ddr_and_caches(void)
 	u32 *end = (u32 *)0xC8000000;
 	while (ptr < end)
 		*ptr++ = 0;
-	CP15WriteBufferDrain();
+	_drain_write_buffer();
 
 	CP15ICacheFlush();
 }

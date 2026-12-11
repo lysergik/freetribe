@@ -79,7 +79,7 @@ SOURCES := test_eos.c \
            ../cpu/src/kernel/device/dev_dsp_boot.c \
            ../cpu/src/kernel/device/dev_dsp_guard.c
 
-.PHONY: all test dsp sanitize syntax kernel_syntax docs clean
+.PHONY: all test dsp sanitize syntax kernel_syntax docs clean test_boot_proto test_boot_proto_san
 
 all: test dsp
 
@@ -87,10 +87,11 @@ docs:
 	python3 check_docs.py
 	python3 ../tools/verify_bringup_log.py --self-test
 
-test: test_eos test_uevent test_svc_midi
+test: test_eos test_uevent test_svc_midi test_boot_proto
 	./test_eos
 	./test_uevent
 	./test_svc_midi
+	./test_boot_proto
 
 # The DSP engine, run on the host against the shared block mapped at the
 # address it uses on target. It makes sound, so the checks are about samples.
@@ -237,11 +238,12 @@ test_svc_midi_san: test_svc_midi.c ../cpu/src/kernel/service/svc_midi.c
 	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ test_svc_midi.c \
 	    ../cpu/src/kernel/service/svc_midi.c $(LDFLAGS)
 
-sanitize: test_eos_san test_dsp_san test_uevent_san test_svc_midi_san
+sanitize: test_eos_san test_dsp_san test_uevent_san test_svc_midi_san test_boot_proto_san
 	./test_eos_san
 	./test_dsp_san
 	./test_uevent_san
 	./test_svc_midi_san
+	./test_boot_proto_san
 
 test_eos: $(SOURCES)
 	$(CC) $(CFLAGS) -o $@ $(SOURCES) -lm $(LDFLAGS)
@@ -258,9 +260,23 @@ test_svc_midi: test_svc_midi.c ../cpu/src/kernel/service/svc_midi.c
 	$(CC) $(CFLAGS) $(KERNEL_INCLUDES) -o $@ test_svc_midi.c \
 	    ../cpu/src/kernel/service/svc_midi.c
 
+# The SysEx bootloader protocol is portable: no target registers or UART.
+test_boot_proto: test_boot_proto.c ../cpu/src/sysex_boot/boot_proto.c \
+                 ../cpu/lib/sysex_codec.c
+	$(CC) $(CFLAGS) -I../cpu/src/sysex_boot -o $@ test_boot_proto.c \
+		../cpu/src/sysex_boot/boot_proto.c ../cpu/lib/sysex_codec.c
+
+test_boot_proto_san: CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+test_boot_proto_san: LDFLAGS += -fsanitize=address,undefined
+test_boot_proto_san: test_boot_proto.c ../cpu/src/sysex_boot/boot_proto.c \
+                     ../cpu/lib/sysex_codec.c
+	$(CC) $(CFLAGS) -I../cpu/src/sysex_boot -o $@ test_boot_proto.c \
+		../cpu/src/sysex_boot/boot_proto.c ../cpu/lib/sysex_codec.c $(LDFLAGS)
+
 clean:
 	rm -f test_eos test_eos_san test_dsp test_dsp_san test_uevent \
 	      test_uevent_san test_svc_midi test_svc_midi_san \
+	      test_boot_proto test_boot_proto_san \
 	      bench_dsp bench_pcs icount
 
 # What the engine costs. The benchmark times a 128 frame block at a chosen

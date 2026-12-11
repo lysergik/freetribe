@@ -78,6 +78,21 @@ under the terms of the GNU Affero General Public License as published by
 
 start:
 
+@
+@ A debugger or the previous firmware image may leave the MMU and caches
+@ enabled. Start from a known physical-memory state before touching OCRAM.
+@
+         MRC   p15, 0, r0, c1, c0, 0
+         BIC   r0, r0, #0x00001000         @ Disable I-cache
+         BIC   r0, r0, #0x00000004         @ Disable D-cache
+         BIC   r0, r0, #0x00000001         @ Disable MMU
+         MCR   p15, 0, r0, c1, c0, 0
+         MOV   r0, #0
+         MCR   p15, 0, r0, c7, c5, 0       @ Invalidate I-cache
+         MCR   p15, 0, r0, c7, c6, 0       @ Invalidate D-cache
+         MCR   p15, 0, r0, c8, c7, 0       @ Invalidate TLB
+         MCR   p15, 0, r0, c7, c10, 4      @ Drain write buffer
+
 #ifdef BOOT_DEBUG_DELAY
 @
 @ Startup delay useful for JTAG debugging without RESET functionality

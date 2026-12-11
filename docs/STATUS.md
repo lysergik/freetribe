@@ -20,14 +20,15 @@ this firmware has been flashed or run on an Electribe 2**. The instrument is
 therefore not `TARGET-VERIFIED` in any area. The board procedure and evidence
 capture for the blocked P1 tasks are in `docs/BRINGUP.md`.
 
-Last recorded host suite, on the merged `electribeos` tree:
+Last recorded host suite, on the current tree:
 
 | Suite | Count | Meaning |
 | --- | ---: | --- |
-| Host logic (`make -C test`) | 3548 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the insert effect catalog and its B/C controls, the master effect controls and tempo sync, the transport-free MIDI input router and its task/app bridge, MIDI program-change pattern loading, MIDI clock input and output timing, the clock source and transport bridge, the live SONG and SYSTEM screens, the song model, the song file, the song card path, song recovery, the LIBRARY songs list, the project container, project recovery, and the first-run factory project on an empty card |
+| Host logic (`test_eos`) | 3548 checks | Portable sequencing, formats, storage, UI model, shared layout, boot policy, panel paint, panel routes, the sample manager, the pattern lifecycle, the performance controls, the parameter registry, the insert effect catalog and its B/C controls, the master effect controls and tempo sync, the transport-free MIDI input router and its task/app bridge, MIDI program-change pattern loading, MIDI clock input and output timing, the clock source and transport bridge, the live SONG and SYSTEM screens, the song model, the song file, the song card path, song recovery, the LIBRARY songs list, the project container, project recovery, and the first-run factory project on an empty card |
 | MIDI service (`test_svc_midi`) | 10 checks | The real `svc_midi_process` initialises once, reaches the run state and passes one queued byte to the FSM; stubs replace the FSM and UART |
 | DSP render (`make -C test dsp`) | 220 checks | The real DSP engine renders blocks on the host; the BF523 cross-build links |
-| Sanitizers | all host suites | ASan and UBSan pass: 3545 logic, 220 render, 64 queue, 10 MIDI |
+| SysEx bootloader protocol (`test_boot_proto`) | 48 checks | The second-stage parser, address window, execute entry and response builders; no UART or target register is involved |
+| Sanitizers | all host suites | ASan and UBSan pass: 3545 logic, 220 render, 64 queue, 10 MIDI, 48 boot protocol |
 | Syntax | target sources | `-Werror -fsyntax-only`; not a link or a run |
 
 Counts move as tests are added. Do not copy them into five documents. If a
@@ -39,6 +40,7 @@ count is needed, link here.
 | --- | --- | --- | --- | --- |
 | Build and link | ARM kernel and DSP images cross-link with the recorded toolchains; the DSP uses `-mcpu=bf523` | build log: `kernel.bin` 1,102,370 B; primary DSP `boot.ldr` 52,996 B; `attenuate.ldr` 19,764 B | `BUILT-HOST` | A clean build in CI from a fresh checkout |
 | Boot and DSP handshake | The loader result, the ready deadline, the bounded retry, the protocol version check, the profile request and the fault reason are host-tested; the state machine is parsed | `test_proto` boot policy and version checks, `svc_dsp` and `dev_dsp` syntax checks; no hardware log | `WIRED`, `BLOCKED` on hardware | Boot log from a board; DSP `SYSTEM_READY` and its version observed; the fault screen seen |
+| SysEx RAM bootloader | The second-stage image links at `0x80000000` and keeps code and BSS below the MMU page table; it accepts only the DDR load window, requires the `0xC0000000` entry and acknowledges each write; the host loader verifies and strips the kernel trailer | `cmake --build build-boot --target sysex_boot`: 6,248 B `.bin`, 9,808 B RAM; `make -C test test_boot_proto`: 48 checks; `python3 tools/sysex_boot.py --self-test` | `BUILT-HOST` | Load it through the Hacktribe first stage, then load and jump to the kernel on a board |
 | Shared block ABI | Sizes and offsets are pinned by the host suite; version is checked | `test_proto` | `BUILT-HOST` | Both processors running the same version on target |
 | DSP engine | Voices, oscillators, filters, envelopes, effects, the per-part master send, tempo sync and the sampler render on the host; the BF523 cross-build links | `make -C test dsp`, 220 checks; `dsp.elf` 178,461 B, `boot.ldr` 52,996 B | `BUILT-HOST` | BF523 cycle count at 48 kHz, no overrun |
 | DSP cost | Instruction counts and host timing exist for named patches; the oscillator common/special split is ported | `ELECTRIBEOS.md` measurement tables, `bench_dsp` | `BUILT-HOST` (proxy) | Target cycle counter; replace the 400 MHz and 1 IPC assumptions |

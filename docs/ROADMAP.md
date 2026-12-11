@@ -30,7 +30,9 @@ Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
 has its profile request in but needs a target. The sysex debug channel
 (P1.0a), the BF523 primary DSP and the `attenuate` fallback are built, so
-P1.1 and P1.2 now wait only on the board; the evidence procedure is `docs/BRINGUP.md`. P3.2 (pattern lifecycle), P3.3a
+P1.1 and P1.2 now wait only on the board; the evidence procedure is `docs/BRINGUP.md`. B1, the SysEx RAM
+bootloader and host loader, is built and host-tested on the `bootloader` branch;
+it is not merged and has no target run. P3.2 (pattern lifecycle), P3.3a
 (song model and file), P3.3b1 (song card path), P3.3b2a (song recovery and
 erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
 P3.4 (project container), P3.5 (performance controls), P3.6 (parameter

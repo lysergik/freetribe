@@ -87,7 +87,8 @@ anything:
 
 `./build.sh host` runs the first of those. On a machine with both toolchains,
 `./build.sh firmware` configures with `cmake --preset electribeos-debug` and
-builds the `electribeos-kernel` preset (targets `kernel` and `dsp`).
+builds the `electribeos-kernel` preset (targets `kernel`, `dsp` and
+`sysex_boot`).
 
 The ARM kernel also builds for the Unicorn emulator in `tools/emulator/`:
 
