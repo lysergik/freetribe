@@ -25,9 +25,9 @@ This file is for whoever, or whatever, is changing the code.
 
 ## Current integration state (2026-12-10)
 
-`electribeos` is the integration branch; this pass recorded its head as
-`ca6c9bf`. Always fetch and branch from `origin/electribeos`, not from a
-stale local branch. There are no active claims. Three tasks are `ready` and
+`electribeos` is the integration branch; the code head before this
+documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
+head and branch from it, not from a stale local branch. There are no active claims. Three tasks are `ready` and
 their primary files do not overlap:
 
 | Task | Primary files | Do not touch in the same branch |

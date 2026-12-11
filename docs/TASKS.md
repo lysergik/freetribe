@@ -9,7 +9,9 @@ This board holds the work that is ready or in progress. The order comes from
 
 ## Current state (2026-12-10)
 
-Integration head: `electribeos`, recorded at `ca6c9bf`. No active claims.
+Integration branch: `electribeos`; the code head before this documentation
+pass was `ca6c9bf`. Fetch `origin/electribeos` for the current head. No
+active claims.
 Ready and parallel-safe: P3.4 (project container), P3.6 (registry and MIDI
 map) and P3.3c (song panel route test). Their primary files do not overlap;
 `docs/WORKFLOW.md` has the branch names and the merge loop.

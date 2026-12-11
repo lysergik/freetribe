@@ -23,8 +23,9 @@ the documents and files it names.
 
 ## Current parallel start (2026-12-10)
 
-The integration head is `electribeos`, recorded at `ca6c9bf`. No task is
-claimed. Three ready tasks have disjoint primary files:
+The integration branch is `electribeos`; the code head before this
+documentation pass was `ca6c9bf`. Fetch `origin/electribeos` for the current
+head. No task is claimed. Three ready tasks have disjoint primary files:
 
 - P3.4 project container: `eos_project.*`, `eos_storage.*`,
   `eos_app_panel.c`, `test/test_project.c`.
