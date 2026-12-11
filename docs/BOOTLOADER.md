@@ -43,6 +43,12 @@ Responses use:
 F0 42 30 00 01 <status> F7
 ```
 
+The search response keeps the Korg search shape:
+
+```text
+F0 42 50 01 30 <echo> 24 01 01 00 00 00 00 00 F7
+```
+
 | Command | Meaning |
 | --- | --- |
 | `0x50` | Search device request, `F0 42 50 00 <echo> F7` |
@@ -63,7 +69,10 @@ that is the known-working size for the Hacktribe first-stage loader.
 
 ## Build and run
 
+The host loader needs `mido` and a MIDI backend:
+
 ```sh
+pip install mido python-rtmidi
 ./build.sh --install
 ./build.sh firmware
 python3 tools/sysex_boot.py \
