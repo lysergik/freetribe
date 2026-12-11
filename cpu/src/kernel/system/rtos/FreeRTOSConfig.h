@@ -66,7 +66,13 @@
 /* Set configUSE_PREEMPTION to 1 to use pre-emptive scheduling.  Set
  * configUSE_PREEMPTION to 0 to use co-operative scheduling.
  * See https://www.freertos.org/single-core-amp-smp-rtos-scheduling.html. */
+#ifdef FREETRIBE_EMULATOR
+/* The emulator's tick ISR does not save the interrupted task context, so use
+ * cooperative scheduling and switch only from explicit yields. */
+#define configUSE_PREEMPTION                       0
+#else
 #define configUSE_PREEMPTION                       1
+#endif
 
 /* Set configUSE_TIME_SLICING to 1 to have the scheduler switch between Ready
  * state tasks of equal priority on every tick interrupt.  Set

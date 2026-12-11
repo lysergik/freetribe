@@ -140,6 +140,7 @@ int main(void);
 /*----- Static function prototypes -----------------------------------*/
 
 static void _copy_vector_table(void);
+static void _copy_vector_table_to(u32 address);
 static int _psc_module_enabled(u32 base_addr, u32 module_id);
 static void _config_cache_mmu(void);
 static void _ddr_memtest(void);
@@ -167,10 +168,15 @@ void start_boot(void)
 
 	/// TODO: Configure Master Priority Control
 
+#ifdef FREETRIBE_EMULATOR
+	/* The host emulator provides RAM and clocks, and has no MMU or VTP.
+	 * Keep exceptions at the low vector table so Unicorn can deliver them. */
+	_copy_vector_table_to(0x00000000u);
+#else
 	// Detect whether an initialization sequence was already ran.
 	// By the bootloader, or debug bringup for example.
 	// In this case, there's no need to initialize PSC, clocks, and DDR.
-	if (!_psc_module_enabled(SOC_PSC_0_REGS, HW_PSC_CC0)) { 
+	if (!_psc_module_enabled(SOC_PSC_0_REGS, HW_PSC_CC0)) {
 
 		_psc0_init();
 
@@ -190,6 +196,7 @@ void start_boot(void)
 	_copy_vector_table();
 	CP15HighVectorEnable();
 	CP15ICacheFlush();
+#endif
 
 	main();
 
@@ -480,15 +487,20 @@ void _pll1_init(unsigned char pllm, unsigned char postdiv,
 		SYSCFG_CFGCHIP3_PLL1_MASTER_LOCK;
 }
 
-static void _copy_vector_table(void)
+static void _copy_vector_table_to(u32 address)
 {
-	u32 *dest = (u32 *)0xFFFF0000;
+	u32 *dest = (u32 *)address;
 	u32 *src = (u32 *)vecTbl;
 	u32 count;
 
 	for (count = 0; count < sizeof(vecTbl) / sizeof(vecTbl[0]); count++) {
 		dest[count] = src[count];
 	}
+}
+
+static void _copy_vector_table(void)
+{
+	_copy_vector_table_to(0xFFFF0000u);
 }
 
 /**

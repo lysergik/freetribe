@@ -162,11 +162,13 @@ static void _hardware_init(void)
 	// ADC MCLK on ??
 	per_gpio_set_indexed(PIN_BOARD_ADC_MCLK, 1);
 
+#ifndef FREETRIBE_EMULATOR
 	/// TODO: Timeout error.
 	//
 	// Wait until B8P15 is high.
 	while (!per_gpio_get_indexed(PIN_GP8_15))
 		;
+#endif
 
 	dev_delay_spin_us(10);
 

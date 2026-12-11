@@ -28,6 +28,7 @@ question, not all of them:
 | How do several agents work without collisions? | [docs/WORKFLOW.md](docs/WORKFLOW.md) |
 | What does every physical control do? | [ELECTRIBEOS-CONTROLS.md](ELECTRIBEOS-CONTROLS.md) |
 | How is the system built and measured? | [ELECTRIBEOS.md](ELECTRIBEOS.md) |
+| How do I run the ARM kernel without hardware? | [tools/emulator/README.md](tools/emulator/README.md) |
 | What is the player-facing manual? | [usermanual.md](usermanual.md) |
 
 `main` is the legacy upstream branch. `electribeos` is the integration branch;
@@ -72,6 +73,7 @@ makes parameter locks land on the step they belong to.
 | `cpu/src/` | Kernel, drivers, bootloader (freetribe) |
 | `dsp/src/` | Blackfin DSP kernel (freetribe) |
 | `test/` | Host tests for everything portable |
+| `tools/emulator/` | Unicorn-based ARM kernel emulator and its documentation |
 
 ## Building
 
@@ -143,6 +145,22 @@ The DSP engine is compiled as-is for the host and run against the same shared
 block layout it maps on target, and the tests measure what comes out of it:
 pitch, filters, envelopes, effects, sample playback, and the period of a
 plucked string to a hundredth of a sample. Everything runs on every push.
+
+**ARM kernel emulator.** `tools/emulator/` contains a Unicorn-based model of
+the AM1802. It runs the ARM kernel far enough to exercise the scheduler, the
+display, the panel and the DSP task. It does not emulate the Blackfin, the
+codec, the SD card or the real panel MCU, and an emulator boot is host
+evidence only:
+
+```sh
+python3 -m pip install -r tools/emulator/requirements.txt
+cmake --preset electribeos-emulator
+cmake --build --preset electribeos-emulator
+python3 tools/emulator/eos_emu.py
+```
+
+See [tools/emulator/README.md](tools/emulator/README.md) for the options and
+current limits.
 
 ## Documentation
 

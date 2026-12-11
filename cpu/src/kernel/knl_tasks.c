@@ -77,9 +77,9 @@ static uint32_t g_user_event_drops;
  * audio deadline: the Blackfin owns the clock.
  */
 static const t_knl_task g_tasks[] = {
-    {svc_display_task, "display", 512, KNL_PRIO_DISPLAY},
+    {svc_display_task, "display", 1024, KNL_PRIO_DISPLAY},
     {svc_panel_task, "panel", 4096, KNL_PRIO_PANEL},
-    {svc_dsp_task, "dsp", 1024, KNL_PRIO_DSP},
+    {svc_dsp_task, "dsp", 2048, KNL_PRIO_DSP},
 };
 
 #define KNL_TASK_COUNT (sizeof(g_tasks) / sizeof(g_tasks[0]))

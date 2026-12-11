@@ -45,6 +45,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "svc_sysex.h"
 
 #include "midi_fsm.h"
+#include "svc_debug.h"
 #include "svc_midi.h"
 #include "svc_panel.h"
 #include "sysex_codec.h"
@@ -76,6 +77,10 @@ void _respond_search_device(u8 echo_id);
 e_sysex_parse_result sysex_parse(u8 *msg, u32 length)
 {
 	ft_set_led(LED_REC, 1);
+
+	if ((length > 0) && (msg[0] == EOS_SYSEX_MANUFACTURER)) {
+		return svc_debug_sysex(msg, length);
+	}
 
 	u32 product_id;
 

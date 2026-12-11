@@ -120,6 +120,12 @@ void svc_panel_task(void *param)
 
 	DLOG("panel task running");
 
+#ifdef FREETRIBE_EMULATOR
+	/* No panel MCU is attached to the emulator yet. */
+	while (true) {
+		vTaskDelay(pdMS_TO_TICKS(100));
+	}
+#else
 	/* dev_mcu has no receive callback yet, so the loop below polls. When it
 	 * does, this task can wait on a notification from it instead. */
 
@@ -133,6 +139,7 @@ void svc_panel_task(void *param)
 		(void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(4));
 #endif
 	}
+#endif
 }
 
 void svc_panel_process(void)

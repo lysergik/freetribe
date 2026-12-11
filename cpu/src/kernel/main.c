@@ -45,6 +45,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "dev_lcd.h"
 #include "dev_dsp_ipc.h"
 
+#include "svc_debug.h"
 #include "svc_system.h"
 
 #include "system/fatal_error.h"
@@ -79,6 +80,7 @@ static void _create_user_task(void);
 int main(void)
 {
 	dev_board_init();
+	svc_debug_init();
 	dev_lcd_set_backlight(true, true, true);
 	dev_dsp_ipc_init();
 	
@@ -152,7 +154,7 @@ static void _create_startup_task(void)
 
 static void _create_user_task(void)
 {
-	#define USER_TASK_STACK_WORDS    1024
+	#define USER_TASK_STACK_WORDS    2048
 	#define USER_TASK_PRIORITY          KNL_PRIO_USER
 	
 	BaseType_t result = xTaskCreate(

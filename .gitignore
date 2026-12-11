@@ -11,3 +11,8 @@ test/icount
 
 # Firmware build
 build/
+build-emulator/
+
+# Python tool caches
+__pycache__/
+*.pyc

@@ -72,6 +72,7 @@ static char trs_tx_rbmem[TRS_TX_BUF_LEN];
 static u8 g_trs_rx_byte;
 
 static bool g_trs_tx_complete = false;
+static bool g_trs_ready = false;
 
 static void (*p_trs_rx_callback)(void) = NULL;
 
@@ -94,6 +95,10 @@ static void _trs_rx_callback(void);
 //
 void dev_trs_init(void)
 {
+	if (g_trs_ready) {
+		return;
+	}
+
 	static t_uart_config uart_cfg = {
 		.instance = TRS_UART,
 		.baud = 31250,
@@ -120,9 +125,22 @@ void dev_trs_init(void)
 		                           _trs_rx_callback);
 
 		g_trs_tx_complete = true;
+		g_trs_ready = true;
 
 		// Enable Rx callback.
 		_trs_rx_byte();
+	}
+}
+
+bool dev_trs_ready(void)
+{
+	return g_trs_ready;
+}
+
+void dev_trs_tx_bytes(const u8 *data, u32 length)
+{
+	while (length--) {
+		dev_trs_tx_enqueue((u8 *)data++);
 	}
 }
 

@@ -59,6 +59,16 @@ anything:
 `./build.sh firmware` configures with `cmake --preset electribeos-debug` and
 builds the `electribeos-kernel` preset (targets `kernel` and `dsp`).
 
+The ARM kernel also builds for the Unicorn emulator in `tools/emulator/`:
+
+    python3 -m pip install -r tools/emulator/requirements.txt
+    cmake --preset electribeos-emulator
+    cmake --build --preset electribeos-emulator
+    python3 tools/emulator/eos_emu.py
+
+The emulator does not model the Blackfin, the codec, the SD card or the real
+panel MCU. Its output is host evidence, never target verification.
+
 ## The rules that are not style
 
 - **No FPU on the DSP.** Every float is library code there. Floats are fine
@@ -90,6 +100,7 @@ builds the `electribeos-kernel` preset (targets `kernel` and `dsp`).
 | `common/apps/electribeos/eos_proto.h` | the shared block ABI, parameters, limits |
 | `cpu/src/apps/electribeos/` | the ARM side: UI, storage, sample loading |
 | `test/test_*.c` | host suites; `bench_dsp.c`, `icount.c` and `icount_report.py` are the cost tools |
+| `tools/emulator/` | Unicorn-based ARM kernel emulator and its usage notes |
 | `cmake/` | toolchain files and the link scripts |
 
 ## Measuring instead of guessing
