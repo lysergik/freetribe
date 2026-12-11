@@ -109,6 +109,7 @@ typedef struct {
     uint16_t sample_tune;
     uint8_t song;
     uint8_t entry;
+    uint8_t project;
     uint8_t system_page;
     uint8_t focus;
     bool dialog_open;

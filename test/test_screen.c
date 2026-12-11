@@ -646,6 +646,24 @@ void run_screen(void) {
             previous = _hash(&g_gfx);
         }
 
+        /* The project page reads its slot, so a pad changes the drawing. */
+        g_screen.overlay = false;
+        g_screen.overlay_ms = 0u;
+        g_screen.dialog_open = false;
+        g_screen.dialog_depth = 0u;
+        g_screen.system_page = 5u;
+        g_screen.project = 0u;
+        _draw(EOS_SCREEN_SYSTEM);
+        {
+            uint32_t first = _hash(&g_gfx);
+
+            g_screen.project = 1u;
+            _draw(EOS_SCREEN_SYSTEM);
+            check(_hash(&g_gfx) != first,
+                  "the project page shows the selected slot", __LINE__);
+        }
+        g_screen.project = 0u;
+
         g_ui.part_page = EOS_PAGE_SOUND;
         g_screen.system_page = 0;
     }

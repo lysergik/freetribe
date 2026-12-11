@@ -27,7 +27,7 @@ reports implementation and target evidence separately.
 | UI shell and screens | 14% | 85% | 0% | ten screens, hashes, live wiring; no LCD |
 | Panel and controls | 10% | 90% | 0% | every route host-tested; no panel |
 | Boot and DSP handshake | 8% | 70% | 0% | host policy; no serial log or ready observation |
-| Songs, projects, system menu | 5% | 80% | 0% | song model, tick, file, card, recovery, LIBRARY list and editor; project container, COLLECT and boot load |
+| Songs, projects, system menu | 5% | 82% | 0% | song model, tick, file, card, recovery, LIBRARY list and editor; project container, COLLECT, boot load with a late-mount retry and the SYSTEM PROJECT page |
 | MIDI and USB | 3% | 10% | 0% | registry and CC/NRPN map data; no input path |
 | Docs and workflow | 2% | 90% | — | this pass |
 | **Weighted** | **100%** | **~85%** | **0%** | |

@@ -254,6 +254,17 @@ loop, tune, channels, root and rate. A slot opened from the list is a preview
 until it is assigned; the trim knobs then ask for assignment instead of
 editing another part's sampler settings.
 
+### SYSTEM overlay (`SHIFT` + `MASTER_FX`)
+
+| Control | Action |
+| --- | --- |
+| `LEFT` / `RIGHT` | Previous / next page: `GLOBAL`, `MIDI`, `USB`, `CARD`, `INFO`, `PROJECT` |
+| `EXIT` | Close the overlay |
+| Pads (`PROJECT`) | Select project slot 1..16 |
+| `ENTER` (`PROJECT`) | Load the slot: its tempo, key and first pattern |
+| `WRITE` (`PROJECT`) | Save the working project into the slot |
+| `SHIFT` + `WRITE` (`PROJECT`) | Collect the used patterns, songs and samples from the card, then save |
+
 ### SCENE overlay (mute scenes)
 
 `PART_MUTE` opens the overlay over the current workspace. Scenes are 8

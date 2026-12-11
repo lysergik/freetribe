@@ -273,8 +273,12 @@ the name, tempo, key root and scale, then the pattern, song and sample slot
 lists. The referenced pattern, song and sample files stay on the card, so a
 project is the manifest of a set, not a copy of it. `PRJ.LAST` is two bytes,
 the slot and its complement; the boot load reads that slot, applies the
-settings and loads the first pattern in the list. `COLLECT` fills the lists
-from the file names the card reports.
+settings and loads the first pattern in the list. When the card is not ready
+at attach, the boot load retries from the 30 Hz paint path for up to ten
+seconds. `COLLECT` fills the lists from the file names the card reports. The
+SYSTEM `PROJECT` page selects one of the sixteen slots with the pads; `ENTER`
+loads it, `WRITE` saves the working project and `SHIFT` + `WRITE` collects
+first.
 
 Samples are 16 bit PCM with a 44 byte header (`EOSS`, rate, frames, loop
 points, root note, name, CRC32) and travel to the DSP in 4 KiB chunks of

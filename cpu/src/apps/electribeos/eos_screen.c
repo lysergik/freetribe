@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "eos_param.h"
+#include "eos_project.h"
 #include "eos_screen.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -1630,6 +1631,22 @@ static void _draw_system(t_eos_gfx *gfx, const t_eos_screen *screen,
     _append_num(line, &pos, status->bpm, 3);
     _append(line, &pos, " BPM");
     _header(gfx, line);
+
+    if (page == 5u) {
+
+        pos = 0;
+        _append(line, &pos, "PROJECT ");
+        _append_num(line, &pos, (uint16_t)(screen->project + 1u), 2);
+        _append(line, &pos, "/");
+        _append_num(line, &pos, (uint16_t)EOS_PROJECT_SLOTS, 2);
+        eos_gfx_text(gfx, 1, 14, line, 1);
+
+        eos_gfx_text(gfx, 1, 24, "PAD SELECT SLOT", 1);
+        eos_gfx_text(gfx, 1, 34, "ENTER LOAD  WRITE SAVE", 1);
+        eos_gfx_text(gfx, 1, 44, "SHIFT WRITE COLLECT", 1);
+        _footer(gfx, "LEFT RIGHT PAGE  EXIT");
+        return;
+    }
 
     pos = 0;
     _append(line, &pos, "TEMPO ");

@@ -1158,6 +1158,168 @@ void run_app_routes(void) {
         check(g_unsaved == 0, "a boot load is not dirty", __LINE__);
     }
 
+    /* SHIFT + MASTER_FX opens SYSTEM; the project page saves, loads and
+     * collects through the panel keys. */
+    {
+        const t_eos_storage *storage;
+        t_eos_project project;
+        t_eos_song song;
+        uint8_t page;
+
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+        _ram_clear();
+        _reset_panel_state();
+        storage = eos_storage_fatfs();
+
+        g_pattern.bpm = 140u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "PROJPAT");
+        check(eos_storage_save_pattern(storage, 0, 4u, &g_pattern) ==
+                  EOS_STORAGE_OK,
+              "the project route saves a pattern", __LINE__);
+
+        eos_song_init(&song);
+        snprintf(song.name, sizeof(song.name), "%s", "ROUTE SET");
+        song.length = 1u;
+        song.entry[0].pattern = 4u;
+        song.entry[0].repeats = 1u;
+        song.entry[0].bars = 1u;
+        check(eos_storage_save_song(storage, 0, 2u, &song) == EOS_STORAGE_OK,
+              "the project route saves a song", __LINE__);
+
+        g_button_callback(EOS_BTN_SHIFT, true);
+        check(g_ui.shift, "SHIFT is held for the overlay", __LINE__);
+        g_button_callback(EOS_BTN_MASTER_FX, true);
+        g_button_callback(EOS_BTN_MASTER_FX, false);
+        g_button_callback(EOS_BTN_SHIFT, false);
+        check(g_screen.kind == EOS_SCREEN_SYSTEM,
+              "SHIFT + MASTER_FX opens SYSTEM", __LINE__);
+        check(g_screen.system_page == 0u,
+              "SYSTEM opens on the first page", __LINE__);
+
+        for (page = 0u; page < 5u; page++) {
+            g_button_callback(EOS_BTN_RIGHT, true);
+            g_button_callback(EOS_BTN_RIGHT, false);
+        }
+
+        check(g_screen.system_page == 5u,
+              "RIGHT walks to the project page", __LINE__);
+
+        g_trigger_callback(1u, 100u, true);
+        g_trigger_callback(1u, 100u, false);
+        check(g_screen.project == 1u,
+              "a pad selects the project slot", __LINE__);
+
+        g_button_callback(EOS_BTN_SHIFT, true);
+        g_button_callback(EOS_BTN_WRITE, true);
+        g_button_callback(EOS_BTN_WRITE, false);
+        g_button_callback(EOS_BTN_SHIFT, false);
+        check(strcmp(g_screen.toast_text, "PROJECT COLLECTED") == 0,
+              "SHIFT + WRITE collects the card", __LINE__);
+        check(eos_storage_has_project(storage, 0, 1u),
+              "the collected project has a file", __LINE__);
+
+        eos_project_init(&project);
+        check(eos_storage_load_project(storage, 0, 1u, &project) ==
+                  EOS_STORAGE_OK,
+              "the collected project reads back", __LINE__);
+        check((project.pattern_count == 1u) && (project.patterns[0] == 4u),
+              "collect keeps the used pattern", __LINE__);
+        check((project.song_count == 1u) && (project.songs[0] == 2u),
+              "collect keeps the used song", __LINE__);
+        check(project.bpm == 140u, "collect keeps the live tempo", __LINE__);
+
+        /* SHIFT released: WRITE saves the working project without a rescan. */
+        check(!g_ui.shift, "SHIFT releases after the collect", __LINE__);
+        g_pattern.bpm = 150u;
+        g_button_callback(EOS_BTN_WRITE, true);
+        g_button_callback(EOS_BTN_WRITE, false);
+        check(strcmp(g_screen.toast_text, "PROJECT SAVED") == 0,
+              "WRITE saves the project", __LINE__);
+
+        eos_project_init(&project);
+        check((eos_storage_load_project(storage, 0, 1u, &project) ==
+               EOS_STORAGE_OK) && (project.bpm == 150u),
+              "the saved project keeps the new tempo", __LINE__);
+
+        /* An empty slot reports a miss and leaves the live pattern alone. */
+        g_trigger_callback(0u, 100u, true);
+        g_trigger_callback(0u, 100u, false);
+        g_pattern.bpm = 111u;
+        g_button_callback(EOS_BTN_ENTER, true);
+        g_button_callback(EOS_BTN_ENTER, false);
+        check(g_screen.dialog_open,
+              "a missing project opens a message", __LINE__);
+        check(strcmp(g_screen.dialog_title[g_screen.dialog_depth - 1u],
+                     "NO FILE") == 0,
+              "the message names the missing file", __LINE__);
+        check(g_pattern.bpm == 111u,
+              "a missing project keeps the live tempo", __LINE__);
+        _clear_dialogs(&g_screen);
+
+        /* ENTER loads the chosen project and its first pattern. */
+        g_trigger_callback(1u, 100u, true);
+        g_trigger_callback(1u, 100u, false);
+        g_pattern.bpm = 90u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "LIVE");
+        g_button_callback(EOS_BTN_ENTER, true);
+        g_button_callback(EOS_BTN_ENTER, false);
+        check(strcmp(g_screen.toast_text, "PROJECT LOADED") == 0,
+              "ENTER loads the project", __LINE__);
+        check(g_pattern.bpm == 150u, "the load applies the tempo", __LINE__);
+        check(strcmp(g_pattern.name, "PROJPAT") == 0,
+              "the load applies the first pattern", __LINE__);
+
+        g_button_callback(EOS_BTN_EXIT, true);
+        g_button_callback(EOS_BTN_EXIT, false);
+        check(g_screen.kind == EOS_SCREEN_HOME,
+              "EXIT closes the SYSTEM overlay", __LINE__);
+    }
+
+    /* A card that mounts after attach still boots the last project once. */
+    {
+        t_eos_project project;
+
+        g_ram_present = false;
+        g_mount_status = EOS_STORAGE_MOUNT_NO_CARD;
+        eos_app_panel_attach();
+
+        _ram_clear();
+        g_ram_present = true;
+        g_mount_status = EOS_STORAGE_MOUNT_OK;
+
+        g_pattern.bpm = 160u;
+        snprintf(g_pattern.name, sizeof(g_pattern.name), "%s", "LATEPAT");
+        check(eos_storage_save_pattern(eos_storage_fatfs(), 0, 6u,
+                                       &g_pattern) == EOS_STORAGE_OK,
+              "the late pattern is saved", __LINE__);
+        eos_project_init(&project);
+        project.bpm = 161u;
+        project.root = 2u;
+        project.scale = 4u;
+        check(eos_project_add_pattern(&project, 6u),
+              "the late pattern is in the project", __LINE__);
+        check(eos_storage_save_project(eos_storage_fatfs(), 0, 5u,
+                                       &project) == EOS_STORAGE_OK,
+              "the late project is saved", __LINE__);
+
+        g_pattern.bpm = 77u;
+        eos_app_panel_paint(1000000u);
+        check(g_pattern.bpm == 161u,
+              "a late mount applies the project tempo", __LINE__);
+        check((g_pattern.root == 2u) && (g_pattern.scale == 4u),
+              "a late mount applies the project key", __LINE__);
+        check(strcmp(g_pattern.name, "LATEPAT") == 0,
+              "a late mount loads the first pattern", __LINE__);
+        check(g_screen.project == 5u,
+              "a late mount selects its slot", __LINE__);
+
+        g_pattern.bpm = 99u;
+        eos_app_panel_paint(1001000u);
+        check(g_pattern.bpm == 99u,
+              "the boot retry stops after the load", __LINE__);
+    }
+
     g_ram_present = false;
 
     /* Do not leave the display sink pointing at the test callback. */

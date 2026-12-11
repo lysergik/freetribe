@@ -60,6 +60,11 @@
 /* 30 Hz: fast enough to see, slow enough to leave the loop alone. */
 #define EOS_PANEL_PAINT_HALF_MS 66u
 
+/* The SYSTEM list: the project page is the last of six. The boot load retries
+ * for ten seconds; a card that arrives later than that needs a power cycle. */
+#define EOS_PROJECT_PAGE 5u
+#define EOS_PROJECT_BOOT_TRIES 300u
+
 /*----- Static function prototypes -----------------------------------*/
 
 static void _paint_leds(uint16_t elapsed_ms);
@@ -79,10 +84,16 @@ static void _mark_unsaved(void);
 static void _scan_bank(void);
 static void _load_pattern(void);
 static void _save_slot(uint8_t slot);
+static bool _project_boot_try(void);
+static void _project_apply(const t_eos_project *project);
+static void _project_name(void);
+static void _project_load(void);
+static void _project_save(bool collect);
+static void _system_button(uint8_t index, bool state);
 static void _paste_slot(uint8_t slot);
 static void _erase_slot(uint8_t slot);
 static bool _slot_occupied(uint8_t slot);
-static void _project_restore(void);
+
 
 /*----- Static variable definitions ----------------------------------*/
 
@@ -109,6 +120,13 @@ static bool g_save_as_pending;
 static bool g_paste_pending;
 static bool g_slot_clear_pending;
 static bool g_init_pending;
+
+/* The project page works on one loaded project, and the boot load retries
+ * while the card is not ready at attach. */
+static t_eos_project g_project;
+static bool g_project_loaded;
+static bool g_project_boot_pending;
+static uint16_t g_project_boot_tries;
 
 /* The browser chain edits this song; the live pattern no longer owns it. */
 t_eos_song g_chain_song;
@@ -138,12 +156,22 @@ void eos_app_panel_attach(void) {
     g_clear_pending = false;
 
     eos_display_init(_display_pixel);
-    _project_restore();
+
+    eos_project_init(&g_project);
+    g_project_loaded = false;
+    g_project_boot_pending = true;
+    g_project_boot_tries = 0u;
+
+    if (_project_boot_try()) {
+        g_project_boot_pending = false;
+    }
 }
 
 void eos_app_project_restore(void) {
 
-    _project_restore();
+    g_project_boot_pending = false;
+    g_project_boot_tries = 0u;
+    (void)_project_boot_try();
 }
 
 void eos_app_panel_paint(uint32_t now_half_ms) {
@@ -163,6 +191,17 @@ void eos_app_panel_paint(uint32_t now_half_ms) {
 
     g_last_paint = now_half_ms;
     g_painted_once = true;
+
+    /* A card can finish mounting after attach. Retry at 30 Hz, then give up
+     * so a missing card costs nothing after the window. */
+    if (g_project_boot_pending) {
+
+        if (_project_boot_try()) {
+            g_project_boot_pending = false;
+        } else if (++g_project_boot_tries >= EOS_PROJECT_BOOT_TRIES) {
+            g_project_boot_pending = false;
+        }
+    }
 
     tick_ms = elapsed_half / 2u;
 
@@ -423,37 +462,193 @@ static void _erase_slot(uint8_t slot) {
     }
 }
 
-/** Boot load: the last saved project, its settings and its first pattern. */
-static void _project_restore(void) {
+/** Put a loaded project on the live pattern: settings and first pattern. */
+static void _project_apply(const t_eos_project *project) {
 
     const t_eos_storage *storage = eos_storage_fatfs();
-    t_eos_project project;
-    uint8_t slot;
 
     if (storage == 0) {
         return;
     }
 
-    if (!eos_storage_last_project(storage, 0, &slot)) {
-        return;
-    }
-
-    if (eos_storage_load_project(storage, 0, slot, &project) != 0) {
-        return;
-    }
-
-    if (project.pattern_count > 0u) {
-        if (eos_storage_load_pattern(storage, 0, project.patterns[0],
+    if ((project != 0) && (project->pattern_count > 0u)) {
+        if (eos_storage_load_pattern(storage, 0, project->patterns[0],
                                      &g_pattern) == 0) {
             g_dirty = 1;
             g_unsaved = 0;
         }
     }
 
-    g_pattern.bpm = project.bpm;
-    g_pattern.root = project.root;
-    g_pattern.scale = project.scale;
+    if (project != 0) {
+        g_pattern.bpm = project->bpm;
+        g_pattern.root = project->root;
+        g_pattern.scale = project->scale;
+    }
+
     eos_app_sample_import_pattern();
+}
+
+/** The project name follows the live pattern name on a new save. */
+static void _project_name(void) {
+
+    size_t i;
+
+    memset(g_project.name, 0, sizeof(g_project.name));
+
+    for (i = 0u; (i + 1u < sizeof(g_project.name)) &&
+                 (g_pattern.name[i] != '\0'); i++) {
+        g_project.name[i] = g_pattern.name[i];
+    }
+
+    if (g_project.name[0] == '\0') {
+        memcpy(g_project.name, "PROJECT", 8u);
+    }
+}
+
+/** Boot load: the last saved project, its settings and its first pattern.
+ *
+ * @return true when the card is ready, or when there is nothing to load.
+ *         false asks the paint path to try again.
+ */
+static bool _project_boot_try(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    uint8_t slot;
+
+    if (storage == 0) {
+        return false;
+    }
+
+    if (eos_storage_fatfs_status() != EOS_STORAGE_MOUNT_OK) {
+        return false;
+    }
+
+    if (!eos_storage_last_project(storage, 0, &slot)) {
+        return true;
+    }
+
+    /* A bad file does not get better; keep the defaults and stop. */
+    if (eos_storage_load_project(storage, 0, slot, &g_project) != 0) {
+        return true;
+    }
+
+    g_project_loaded = true;
+    g_screen.project = slot;
+    _project_apply(&g_project);
+
+    return true;
+}
+
+/** ENTER on the project page: load the selected slot into the live state. */
+static void _project_load(void) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    t_eos_project project;
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    result = eos_storage_load_project(storage, 0, g_screen.project, &project);
+
+    if (result != EOS_STORAGE_OK) {
+        eos_panel_storage_message(&g_screen, result, false);
+        return;
+    }
+
+    g_project = project;
+    g_project_loaded = true;
+    g_project_boot_pending = false;
+    _project_apply(&g_project);
+    eos_screen_toast(&g_screen, "PROJECT LOADED");
+}
+
+/** WRITE saves the working project; SHIFT + WRITE collects first. */
+static void _project_save(bool collect) {
+
+    const t_eos_storage *storage = eos_storage_fatfs();
+    int result;
+
+    if (storage == 0) {
+        eos_panel_storage_mount_message(&g_screen, eos_storage_fatfs_status());
+        return;
+    }
+
+    if (collect || !g_project_loaded) {
+        eos_project_init(&g_project);
+        _project_name();
+    }
+
+    if (collect) {
+        result = eos_storage_collect_project(storage, 0, &g_project);
+
+        if (result != EOS_STORAGE_OK) {
+            eos_project_init(&g_project);
+            g_project_loaded = false;
+            eos_panel_storage_message(&g_screen, result, false);
+            return;
+        }
+    }
+
+    g_project.bpm = g_pattern.bpm;
+    g_project.root = g_pattern.root;
+    g_project.scale = g_pattern.scale;
+
+    result = eos_storage_save_project(storage, 0, g_screen.project, &g_project);
+
+    if (result != EOS_STORAGE_OK) {
+        eos_panel_storage_message(&g_screen, result, true);
+        return;
+    }
+
+    g_project_loaded = true;
+    g_project_boot_pending = false;
+    eos_screen_toast(&g_screen, collect ? "PROJECT COLLECTED"
+                                       : "PROJECT SAVED");
+}
+
+/** The SYSTEM overlay: page keys, and the project page actions. */
+static void _system_button(uint8_t index, bool state) {
+
+    /* SHIFT is a held modifier; its release must reach the latch. */
+    if (index == EOS_BTN_SHIFT) {
+        (void)eos_ui_button(&g_ui, &g_pattern, index, state);
+        return;
+    }
+
+    if (!state) {
+        return;
+    }
+
+    if (index == EOS_BTN_EXIT) {
+        (void)eos_screen_back(&g_screen);
+        return;
+    }
+
+    if (index == EOS_BTN_LEFT) {
+        g_screen.system_page = (uint8_t)((g_screen.system_page + 5u) % 6u);
+        return;
+    }
+
+    if (index == EOS_BTN_RIGHT) {
+        g_screen.system_page = (uint8_t)((g_screen.system_page + 1u) % 6u);
+        return;
+    }
+
+    if (g_screen.system_page != EOS_PROJECT_PAGE) {
+        return;
+    }
+
+    if (index == EOS_BTN_ENTER) {
+        _project_load();
+        return;
+    }
+
+    if (index == EOS_BTN_WRITE) {
+        _project_save(g_ui.shift);
+    }
 }
 
 static void _paint_leds(uint16_t elapsed_ms) {
@@ -718,6 +913,12 @@ static void _button_callback(uint8_t index, bool state) {
         g_pattern = g_temp_pattern;
         _mark_unsaved();
         eos_screen_toast(&g_screen, "RELOADED");
+        return;
+    }
+
+    /* The SYSTEM overlay owns its keys while no dialog waits. */
+    if ((g_screen.kind == EOS_SCREEN_SYSTEM) && (!g_screen.dialog_open)) {
+        _system_button(index, state);
         return;
     }
 
@@ -1114,6 +1315,17 @@ static void _button_callback(uint8_t index, bool state) {
         return;
     }
 
+    case EOS_BTN_MASTER_FX:
+
+        /* SHIFT + MASTER_FX opens the utility pages; the plain key stays
+         * with the layer (slide marking in the sequencer). */
+        if (state && g_ui.shift && (g_screen.kind != EOS_SCREEN_SYSTEM)) {
+            g_screen.system_page = 0u;
+            eos_screen_open(&g_screen, EOS_SCREEN_SYSTEM);
+            return;
+        }
+        break;
+
     default:
         break;
     }
@@ -1187,6 +1399,16 @@ static void _trigger_callback(uint8_t pad, uint8_t vel, bool state) {
     if (eos_ui_naming(&g_ui)) {
         if (eos_ui_pad(&g_ui, &g_pattern, pad, state)) {
             _mark_unsaved();
+        }
+        return;
+    }
+
+    /* On the project page a pad picks one of the sixteen slots. */
+    if ((g_screen.kind == EOS_SCREEN_SYSTEM) &&
+        (g_screen.system_page == EOS_PROJECT_PAGE)) {
+        if (state) {
+            g_screen.project = (uint8_t)(pad & 0x0fu);
+            eos_screen_toast(&g_screen, "PROJECT SLOT");
         }
         return;
     }

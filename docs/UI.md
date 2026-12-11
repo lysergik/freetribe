@@ -421,9 +421,14 @@ song, not the pattern.
 ## System overlay
 
 `SHIFT` + `MASTER_FX` opens a utility list, not a fifth workspace. It has six
-pages: `GLOBAL`, `MIDI`, `USB`, `CARD`, `INFO`, `PROJECT`. The screen uses
-one row per setting, with the focused row inverted. `LEFT`/`RIGHT` change
-page; `ENTER` opens or confirms; `EXIT` backs out.
+pages: `GLOBAL`, `MIDI`, `USB`, `CARD`, `INFO`, `PROJECT`. `LEFT`/`RIGHT`
+change page; `EXIT` backs out.
+
+The `PROJECT` page works on one of the sixteen project slots. The pads select
+the slot; `ENTER` loads it with its settings and first pattern, `WRITE` saves
+the working project, and `SHIFT` + `WRITE` collects the card's used patterns,
+songs and samples before it saves. A toast names the result. The page shows
+the selected slot as `PROJECT nn/16`.
 
 A destructive action asks twice. The first dialog names the action and the
 object; the second requires `ENTER` again on a different line. A card format
