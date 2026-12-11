@@ -2,7 +2,7 @@
 
 Status: active order
 Owner: integrator
-Last reviewed: 2026-12-10
+Last reviewed: 2026-12-11
 
 This is the only order work is done in. `TODO.md` holds detailed engineering
 notes and historical item numbers; it does not set the order. `docs/TASKS.md`
@@ -16,22 +16,23 @@ host suite does not open the next phase; the gate names the evidence.
 Host-only work that needs no board may land ahead of a hardware gate; it does
 not satisfy the gate or change a target claim.
 
-## Current position (2026-12-10)
+## Current position (2026-12-11)
 
-Host-side, P2.1 to P2.8, P3.1, P3.2, P3.4, P3.5 and P3.6 are done and merged
-into `electribeos`: the UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY, the scene
-overlay, the feedback audit, the sample manager, the pattern lifecycle, the
-project container, the performance controls and the parameter registry. The
-test-use priorities are in `docs/TASKS.md`; the owner's planning estimate is
-in `docs/PROGRESS.md`.
+Host-side, P2.1 to P2.8, P3.1, P3.2, P3.3, P3.4, P3.5 and P3.6 are done and
+merged into `electribeos`: the UI frame, PERFORM, SEQUENCE, SOUND, LIBRARY,
+the scene overlay, the feedback audit, the sample manager, the pattern
+lifecycle, the project container, the performance controls and the parameter
+registry. The test-use priorities are in `docs/TASKS.md`; the owner's planning
+estimate is in `docs/PROGRESS.md`.
 
 Phase 1 is not done: no board has run the firmware. P1.1, P1.2 and P1.4 to
 P1.7 are blocked on hardware, and P1.3 (the audio clock and cost measurement)
 has its profile request in but needs a target. P3.2 (pattern lifecycle), P3.3a
 (song model and file), P3.3b1 (song card path), P3.3b2a (song recovery and
-erase), P3.3b2b (LIBRARY song list and editor), P3.4 (project container),
-P3.5 (performance controls) and P3.6 (parameter registry and MIDI map) are
-done on the host. The next host work is P3.3c (song panel route test).
+erase), P3.3b2b (LIBRARY song list and editor), P3.3c (song panel route test),
+P3.4 (project container), P3.5 (performance controls) and P3.6 (parameter
+registry and MIDI map) are done on the host. No host task is ready; the next
+work is the hardware gates in Phase 1.
 
 ## Phase 0 — Truth and control
 
