@@ -47,6 +47,7 @@ under the terms of the GNU Affero General Public License as published by
 
 
 #include "dev_delay.h"
+#include "knl_sdlog.h"
 #include "svc_display.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -81,6 +82,8 @@ void svc_display_task(void *param)
 {
 	(void)param;
 
+	knl_sdlog_line("display", "task");
+
 	while (true) {
 		svc_display_process();
 		vTaskDelay(pdMS_TO_TICKS(16));
@@ -103,6 +106,7 @@ void svc_display_process(void)
 
 	case STATE_ASSERT_RESET:
 
+		knl_sdlog_line("display", "reset");
 		dev_lcd_reset(true);
 
 		dev_delay_start(&reset_delay, 5);
@@ -126,6 +130,7 @@ void svc_display_process(void)
 		// Wait 5 us after reset released.
 		if (dev_delay_us(&reset_delay)) {
 			if (_display_init()) {
+				knl_sdlog_line("display", "run");
 				state = STATE_RUN;
 			}
 		} // Remain in INIT state until initialisation successful.
@@ -248,7 +253,9 @@ static bool _display_init(void)
 	u8 *page_buffer;
 	u8 page_index;
 
+	knl_sdlog_line("display", "lcd_start");
 	dev_lcd_init();
+	knl_sdlog_line("display", "lcd_ready");
 
 	for (page_index = 0; page_index < 8; page_index++) {
 
@@ -256,6 +263,7 @@ static bool _display_init(void)
 		dev_lcd_set_page(page_index, page_buffer);
 	}
 
+	knl_sdlog_line("display", "init_ok");
 	return true;
 }
 

@@ -72,24 +72,66 @@ vectors and mounts the card:
 ```text
 kernel start_boot
 kernel main
+kernel board pinmux
+kernel board aintc
+kernel board timer
+kernel board delay
+kernel board gpio
+kernel board hardware
+kernel board spi
 kernel board
 kernel lcd
 kernel dsp
 kernel scheduler
 kernel startup
 kernel tasks ok
+kernel display task
+kernel display reset
+kernel display lcd_start
+kernel display lcd_ready
+kernel display init_ok
+kernel display run
+kernel panel task
+kernel panel init_start
+kernel panel ack
+kernel dsp task
+kernel dsp init
+kernel dsp reset
+kernel dsp boot
+kernel dsp boot_ok
+kernel dsp ready
+kernel user task
+kernel user init_start
+kernel user init_ok
 ```
+
+The task lines after `kernel tasks ok` are written by the tasks themselves,
+so their order depends on the scheduler. A busy card drops a line rather
+than corrupting the FatFS state; the dropped line is diagnostic loss, not a
+boot failure.
 
 `kernel start_boot` means the MMU, caches and high vectors are set. `kernel
 main` is the first line from `main`, before the board setup; `kernel board`
-is written after `dev_board_init` returns. If the log stops at `kernel main`,
-the board setup is stuck. The B8P15 wait there is now bounded at one second
-and writes `kernel board B8P15 timeout` if the input never goes high. If it
-stops at `kernel lcd` or `kernel dsp`, the display or DSP setup did not
-return. `kernel scheduler` is written just before `vTaskStartScheduler`, and
-`kernel startup` and `kernel tasks` are written from the startup task. A
-missing `kernel` line at all means the jump did not reach `start_boot` or the
-card could not be mounted.
+is written after `dev_board_init` returns, and the `kernel board <stage>`
+lines narrow that function down. If the log stops at `kernel main`, the
+board setup is stuck before the first sub-stage. The B8P15 wait there is
+bounded at one second and writes `kernel board B8P15 timeout` if the input
+never goes high.
+
+If the log stops at `kernel lcd` or `kernel dsp`, the display or DSP setup
+did not return. After the scheduler starts, the useful last lines are:
+
+- `kernel display lcd_start` — `dev_lcd_init` did not return.
+- `kernel display lcd_ready` without `kernel display init_ok` — LCD page setup hung.
+- `kernel display run` — the LCD initialised and the display task is running.
+- `kernel panel no_ack` — the panel MCU did not answer within 100 ms.
+- `kernel dsp boot` — the DSP loader did not return.
+- `kernel dsp boot_fail` or a fault name — the DSP image failed.
+- `kernel dsp ready` — the DSP handshake completed.
+- `kernel user init_start` without `kernel user init_ok` — application init hung.
+
+A missing `kernel` line at all means the jump did not reach `start_boot` or
+the card could not be mounted.
 
 The handoff disables the MMU and caches before `bx` and leaves GPIO, pinmux,
 AINTC and the vector table to the kernel. The kernel reset path expects that
@@ -176,8 +218,9 @@ removed second-stage SysEx receiver.
 - A board report shows the bootloader starting, mounting the card, listing
   `kernel.bin` and reaching the boot action. The kernel jump then froze. The
   bootloader and kernel now both append to `EOSBOOT.LOG`; the kernel also
-  bounds the B8P15 wait and records a timeout. The next test is the card log
-  after selecting `kernel.bin`; the kernel screen is not yet target-verified.
+  bounds the B8P15 wait, records a timeout, and logs board, display, panel,
+  DSP and user-task stages. The next test is the card log after selecting
+  `kernel.bin`; the kernel screen is not yet target-verified.
 - The transfer is RAM only. A power cycle loses the kernel and returns to
   Hacktribe.
 - The first-stage Hacktribe loader must be present. The bootloader does not

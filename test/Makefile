@@ -189,6 +189,7 @@ KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/device/dev_board.c \
                   ../cpu/src/kernel/device/dev_dsp_boot.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
+                  ../cpu/src/kernel/service/svc_display.c \
                   ../cpu/src/kernel/service/svc_dsp.c \
                   ../cpu/src/kernel/service/svc_midi.c \
                   ../cpu/src/kernel/service/svc_panel.c \

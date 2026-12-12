@@ -80,8 +80,10 @@ extern void vPortTickISR( void *context );
 void dev_board_init(void)
 {
 	per_pinmux_init();
+	knl_sdlog_line("board", "pinmux");
 
 	per_aintc_init();
+	knl_sdlog_line("board", "aintc");
 	
 	// FreeRTOS tick timer
 	per_timer2_init(TIMER0_BASE, &(timer_config_t){
@@ -93,17 +95,22 @@ void dev_board_init(void)
 			.on_period    = vPortTickISR
 		}
 	});
+	knl_sdlog_line("board", "timer");
 	
 	dev_delay_init();
+	knl_sdlog_line("board", "delay");
 
 	per_gpio_init();
+	knl_sdlog_line("board", "gpio");
 
 	_hardware_init();
+	knl_sdlog_line("board", "hardware");
 
 	spi_config_t config = {
 		.instance = 1
 	};
 	per_spi2_init(&config);
+	knl_sdlog_line("board", "spi");
 
 
 }

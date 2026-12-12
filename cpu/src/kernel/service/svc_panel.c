@@ -46,6 +46,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "task.h"
 
 #include "knl_bootlog.h"
+#include "knl_sdlog.h"
 #include "svc_debug.h"
 
 #ifdef FREETRIBE_FREERTOS
@@ -123,6 +124,7 @@ void svc_panel_task(void *param)
 
 	DLOG("panel task running");
 	knl_boot_log_stage(KNL_BOOT_PANEL, true, "task");
+	knl_sdlog_line("panel", "task");
 	svc_debug_log("boot panel: ok");
 
 #ifdef FREETRIBE_EMULATOR
@@ -270,6 +272,16 @@ void svc_panel_set_trigger_mode(u8 mode)
 
 static bool _panel_init(void)
 {
+	static bool s_init_logged;
+#ifdef FREETRIBE_FREERTOS
+	static bool s_no_ack_logged;
+#endif
+
+	if (!s_init_logged) {
+		knl_sdlog_line("panel", "init_start");
+		s_init_logged = true;
+	}
+
 	dev_mcu_init();
 
 	u8 panel_msg[5] = {0};
@@ -287,6 +299,8 @@ static bool _panel_init(void)
 
 		if (dev_mcu_rx_dequeue(panel_msg)) {
 			_panel_parse(panel_msg);
+			knl_sdlog_line("panel", "ack");
+			s_no_ack_logged = false;
 			return true;
 		}
 
@@ -294,6 +308,10 @@ static bool _panel_init(void)
 	}
 
 	DLOG("panel MCU did not answer in %u ms", PANEL_INIT_TIMEOUT_MS);
+	if (!s_no_ack_logged) {
+		knl_sdlog_line("panel", "no_ack");
+		s_no_ack_logged = true;
+	}
 
 	return false;
 #else

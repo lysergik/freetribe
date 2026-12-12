@@ -35,7 +35,9 @@
  *
  * The function is safe to call before the scheduler: it mounts the card,
  * appends the line, closes the file and unmounts again. A missing card or a
- * failed mount simply drops the line; it never blocks the boot.
+ * failed mount simply drops the line; it never blocks the boot. Calls from
+ * tasks are serialised; a line that arrives while the card is busy is
+ * dropped rather than corrupting the FatFS state.
  */
 void knl_sdlog_line(const char *stage, const char *detail);
 

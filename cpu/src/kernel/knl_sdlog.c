@@ -31,6 +31,11 @@
 
 #ifndef FREETRIBE_EMULATOR
 
+#ifdef FREETRIBE_FREERTOS
+#include <FreeRTOS.h>
+#include <task.h>
+#endif
+
 #include <ff.h>
 #include <string.h>
 
@@ -47,8 +52,14 @@
 static FATFS s_fs;
 static FIL s_file;
 
+/* A second task that arrives while the card is busy drops its line rather
+ * than corrupting the FatFS state. Logging must never wait on logging. */
+static volatile bool s_sdlog_busy;
+
 /*----- Static function prototypes -----------------------------------*/
 
+static bool _lock(void);
+static void _unlock(void);
 static void _append(char *line, u32 *used, const char *text);
 
 /*----- Extern function implementations ------------------------------*/
@@ -64,33 +75,79 @@ void knl_sdlog_line(const char *stage, const char *detail)
                 return;
         }
 
-        result = f_mount(&s_fs, "", 1);
-        if (result != FR_OK) {
+        if (!_lock()) {
                 return;
         }
 
-        result = f_open(&s_file, KNL_SDLOG_FILE, FA_OPEN_ALWAYS | FA_WRITE);
+        result = f_mount(&s_fs, "", 1);
         if (result == FR_OK) {
-                (void)f_lseek(&s_file, f_size(&s_file));
+                result = f_open(&s_file, KNL_SDLOG_FILE,
+                                FA_OPEN_ALWAYS | FA_WRITE);
+                if (result == FR_OK) {
+                        (void)f_lseek(&s_file, f_size(&s_file));
 
-                _append(line, &used, "kernel ");
-                _append(line, &used, stage);
-                if ((detail != NULL) && (detail[0] != '\0')) {
-                        _append(line, &used, " ");
-                        _append(line, &used, detail);
+                        _append(line, &used, "kernel ");
+                        _append(line, &used, stage);
+                        if ((detail != NULL) && (detail[0] != '\0')) {
+                                _append(line, &used, " ");
+                                _append(line, &used, detail);
+                        }
+                        _append(line, &used, "\n");
+
+                        (void)f_write(&s_file, line, (UINT)used, &written);
+                        (void)f_sync(&s_file);
+                        (void)f_close(&s_file);
                 }
-                _append(line, &used, "\n");
 
-                (void)f_write(&s_file, line, (UINT)used, &written);
-                (void)f_sync(&s_file);
-                (void)f_close(&s_file);
+                (void)f_mount(NULL, "", 0);
         }
 
-        (void)f_mount(NULL, "", 0);
         (void)dev_sdcard_terminate();
+
+        _unlock();
 }
 
 /*----- Static function implementations ------------------------------*/
+
+static bool _lock(void)
+{
+#ifdef FREETRIBE_FREERTOS
+        /* Before the scheduler there is only one thread, and entering a
+         * critical section this early would enable interrupts before AINTC
+         * is configured. */
+        if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) {
+                taskENTER_CRITICAL();
+                if (s_sdlog_busy) {
+                        taskEXIT_CRITICAL();
+                        return false;
+                }
+                s_sdlog_busy = true;
+                taskEXIT_CRITICAL();
+                return true;
+        }
+#endif
+
+        if (s_sdlog_busy) {
+                return false;
+        }
+
+        s_sdlog_busy = true;
+        return true;
+}
+
+static void _unlock(void)
+{
+#ifdef FREETRIBE_FREERTOS
+        if (xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED) {
+                taskENTER_CRITICAL();
+                s_sdlog_busy = false;
+                taskEXIT_CRITICAL();
+                return;
+        }
+#endif
+
+        s_sdlog_busy = false;
+}
 
 static void _append(char *line, u32 *used, const char *text)
 {

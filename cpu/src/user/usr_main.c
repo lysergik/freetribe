@@ -46,6 +46,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "FreeRTOS.h"
 #include "task.h"
 
+#include "knl_sdlog.h"
 #include "knl_tasks.h"
 #include "usr_main.h"
 
@@ -71,10 +72,13 @@ void usr_main_task(void *param)
 	(void)param;
 
 	DLOG("user task running");
+	knl_sdlog_line("user", "task");
 
 	knl_register_user_task();
 
+	knl_sdlog_line("user", "init_start");
 	bool initialised = _usr_init();
+	knl_sdlog_line("user", initialised ? "init_ok" : "init_failed");
 
 	DLOG("user init %s", initialised ? "ok" : "failed");
 	(void)initialised;

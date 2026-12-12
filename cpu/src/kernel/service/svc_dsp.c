@@ -55,6 +55,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "svc_debug.h"
 #include "svc_dsp.h"
 #include "knl_bootlog.h"
+#include "knl_sdlog.h"
 
 #include "knl_tasks.h"
 #include "bfin_ldr.h"
@@ -205,6 +206,7 @@ void svc_dsp_task(void *param)
 
 	DLOG("dsp task running");
 	knl_boot_log_stage(KNL_BOOT_DSP, true, "task");
+	knl_sdlog_line("dsp", "task");
 	svc_debug_log("boot dsp: ok");
 
 #ifdef FREETRIBE_EMULATOR
@@ -231,6 +233,7 @@ void svc_dsp_task(void *param)
 void svc_dsp_process(void)
 {
 	static t_dsp_task_state state = STATE_INIT;
+	static bool s_fault_logged;
 
 	static t_delay_state reset_delay;
 
@@ -252,6 +255,8 @@ void svc_dsp_process(void)
 		g_fallback_used = false;
 		g_fallback_active = false;
 		g_primary_fault = DSP_FAULT_NONE;
+		s_fault_logged = false;
+		knl_sdlog_line("dsp", "init");
 		svc_debug_log("eos dsp boot");
 		state = STATE_ASSERT_RESET;
 		break;
@@ -259,6 +264,7 @@ void svc_dsp_process(void)
 	case STATE_ASSERT_RESET:
 		/* A ready message from the previous attempt is stale once the DSP
 		 * goes back into reset; drop it with the receive ring. */
+		knl_sdlog_line("dsp", "reset");
 		g_dsp_ready = false;
 		_dsp_parser_reset();
 		g_profile_requested = false;
@@ -366,6 +372,10 @@ void svc_dsp_process(void)
 			              (unsigned)g_boot.expected_version);
 		}
 
+		if (!s_fault_logged) {
+			knl_sdlog_line("dsp", dev_dsp_fault_name(g_boot.fault));
+			s_fault_logged = true;
+		}
 		_dsp_signal_fault(g_boot.fault);
 
 		if (g_fallback_used) {
@@ -564,7 +574,10 @@ static bool _dsp_boot(void)
 
 	/* The boot SPI needs the ENA handshake, which is too slow for the
 	 * hardware's interrupt timeout, so the loader polls it. */
-	return dev_dsp_spi_boot(image, length);
+	knl_sdlog_line("dsp", "boot");
+	bool ok = dev_dsp_spi_boot(image, length);
+	knl_sdlog_line("dsp", ok ? "boot_ok" : "boot_fail");
+	return ok;
 }
 
 static bool _dsp_try_fallback(const char *reason)
@@ -891,6 +904,7 @@ static void _dsp_signal_ready(void)
 	taskEXIT_CRITICAL();
 
 	if (became_ready) {
+		knl_sdlog_line("dsp", "ready");
 		svc_debug_log("eos dsp ready");
 	}
 
