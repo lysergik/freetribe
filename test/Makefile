@@ -177,12 +177,16 @@ KERNEL_INCLUDES := -Istubs \
                    -I../cpu/src/user \
                    -I../cpu/src/resources \
                    -I../cpu/lib \
+                   -I../cpu/lib/am1802-csl/src \
+                   -I../cpu/lib/am1802-csl/src/hardware \
                    -I../cpu/lib/FatFS \
                    -I../cpu/src/bootloader
 
 KERNEL_SOURCES := ../cpu/src/kernel/main.c \
                   ../cpu/src/kernel/knl_bootlog.c \
+                  ../cpu/src/kernel/knl_sdlog.c \
                   ../cpu/src/kernel/knl_tasks.c \
+                  ../cpu/src/kernel/device/dev_board.c \
                   ../cpu/src/kernel/device/dev_dsp_boot.c \
                   ../cpu/src/kernel/device/dev_dsp_ipc.c \
                   ../cpu/src/kernel/service/svc_dsp.c \

@@ -49,6 +49,8 @@ under the terms of the GNU Affero General Public License as published by
 #include "dev_board.h"
 
 #include "dev_delay.h"
+#include "knl_bootlog.h"
+#include "knl_sdlog.h"
 
 /*----- Macros -------------------------------------------------------*/
 
@@ -163,11 +165,23 @@ static void _hardware_init(void)
 	per_gpio_set_indexed(PIN_BOARD_ADC_MCLK, 1);
 
 #ifndef FREETRIBE_EMULATOR
-	/// TODO: Timeout error.
-	//
-	// Wait until B8P15 is high.
-	while (!per_gpio_get_indexed(PIN_GP8_15))
-		;
+	/* B8P15 is a board-ready input, not a power rail. A missing
+	 * handshake must not hide every later stage, so bound the wait. */
+	{
+		u32 waited_ms = 0;
+
+		while (!per_gpio_get_indexed(PIN_GP8_15) &&
+		       (waited_ms < 1000u)) {
+			dev_delay_block_us(1000u);
+			waited_ms++;
+		}
+
+		if (waited_ms >= 1000u) {
+			knl_boot_log_stage(KNL_BOOT_BOARD, false,
+					   "B8P15 timeout");
+			knl_sdlog_line("board", "B8P15 timeout");
+		}
+	}
 #endif
 
 	dev_delay_spin_us(10);

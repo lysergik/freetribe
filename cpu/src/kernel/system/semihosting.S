@@ -43,6 +43,9 @@ print_semihosting:
         STR      r2, [sp, #8]             @ Reuse the saved R0 slot after formatting.
         MOV      r4, sp
         MOV      r0, #SH_SYS_WRITE0
+        @ SWIHandler treats r12 == 0 as the FreeRTOS yield. Logging must
+        @ never take that path, including before the scheduler starts.
+        MOV      r12, #1
         SWI      0x123456
         MOV      sp, r4
         LDR      r2, [sp, #8]

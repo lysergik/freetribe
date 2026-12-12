@@ -88,6 +88,8 @@ under the terms of the GNU Affero General Public License as published by
 
 #include "per_ddr.h"
 
+#include "knl_sdlog.h"
+
 #include "startup.h"
 
 /*----- Macros -------------------------------------------------------*/
@@ -196,6 +198,8 @@ void start_boot(void)
 	_copy_vector_table();
 	CP15HighVectorEnable();
 	CP15ICacheFlush();
+
+	knl_sdlog_line("start_boot", NULL);
 #endif
 
 	main();

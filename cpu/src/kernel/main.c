@@ -52,6 +52,7 @@ under the terms of the GNU Affero General Public License as published by
 #include "svc_debug.h"
 
 #include "knl_bootlog.h"
+#include "knl_sdlog.h"
 #include "knl_tasks.h"
 
 #include "usr_main.h"
@@ -83,14 +84,22 @@ int main(void)
 {
 #ifndef FREETRIBE_EMULATOR
 	knl_boot_log_reset();
+	knl_sdlog_line("main", NULL);
 #endif
 
 	dev_board_init();
 #ifndef FREETRIBE_EMULATOR
 	knl_boot_log_stage(KNL_BOOT_BOARD, true, "devices");
+	knl_sdlog_line("board", NULL);
 #endif
 	dev_lcd_set_backlight(true, true, true);
+#ifndef FREETRIBE_EMULATOR
+	knl_sdlog_line("lcd", NULL);
+#endif
 	dev_dsp_ipc_init();
+#ifndef FREETRIBE_EMULATOR
+	knl_sdlog_line("dsp", NULL);
+#endif
 
 #ifdef FREETRIBE_EMULATOR
 	svc_debug_init();
@@ -100,6 +109,9 @@ int main(void)
 	_create_startup_task();
 	
 	DLOG("starting scheduler");
+#ifndef FREETRIBE_EMULATOR
+	knl_sdlog_line("scheduler", NULL);
+#endif
 	vTaskStartScheduler();
 	
 	return 0;
@@ -119,6 +131,7 @@ static void _startup_task(void *params)
     DLOG("startup task running");
 #ifndef FREETRIBE_EMULATOR
     knl_boot_log_stage(KNL_BOOT_STARTUP, true, "scheduler");
+    knl_sdlog_line("startup", NULL);
 #endif
 	
 	// @TODO: wait for MCU to be ready
@@ -138,6 +151,7 @@ static void _startup_task(void *params)
 
 #ifndef FREETRIBE_EMULATOR
             knl_boot_log_stage(KNL_BOOT_TASKS, tasks_ok, "services");
+            knl_sdlog_line("tasks", tasks_ok ? "ok" : "failed");
 #endif
 
             if (!tasks_ok) {

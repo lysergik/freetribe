@@ -66,6 +66,31 @@ not finish. If it stops after `handoff: jump`, the bootloader reached the
 kernel; the next failure is in the kernel or in the hardware state it
 inherits. Remove or rename the file to start a fresh log.
 
+The kernel appends its own stages to the same file after it enables its
+vectors and mounts the card:
+
+```text
+kernel start_boot
+kernel main
+kernel board
+kernel lcd
+kernel dsp
+kernel scheduler
+kernel startup
+kernel tasks ok
+```
+
+`kernel start_boot` means the MMU, caches and high vectors are set. `kernel
+main` is the first line from `main`, before the board setup; `kernel board`
+is written after `dev_board_init` returns. If the log stops at `kernel main`,
+the board setup is stuck. The B8P15 wait there is now bounded at one second
+and writes `kernel board B8P15 timeout` if the input never goes high. If it
+stops at `kernel lcd` or `kernel dsp`, the display or DSP setup did not
+return. `kernel scheduler` is written just before `vTaskStartScheduler`, and
+`kernel startup` and `kernel tasks` are written from the startup task. A
+missing `kernel` line at all means the jump did not reach `start_boot` or the
+card could not be mounted.
+
 The handoff disables the MMU and caches before `bx` and leaves GPIO, pinmux,
 AINTC and the vector table to the kernel. The kernel reset path expects that
 physical state; it reconfigures those peripherals itself.
@@ -150,8 +175,9 @@ removed second-stage SysEx receiver.
 
 - A board report shows the bootloader starting, mounting the card, listing
   `kernel.bin` and reaching the boot action. The kernel jump then froze. The
-  `EOSBOOT.LOG` trace and the MMU/cache-off handoff are the next test; the
-  kernel screen is not yet target-verified.
+  bootloader and kernel now both append to `EOSBOOT.LOG`; the kernel also
+  bounds the B8P15 wait and records a timeout. The next test is the card log
+  after selecting `kernel.bin`; the kernel screen is not yet target-verified.
 - The transfer is RAM only. A power cycle loses the kernel and returns to
   Hacktribe.
 - The first-stage Hacktribe loader must be present. The bootloader does not
